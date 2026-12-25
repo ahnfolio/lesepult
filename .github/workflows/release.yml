@@ -6,7 +6,6 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [Cargo.toml]
   workflow_dispatch:
 
 permissions:

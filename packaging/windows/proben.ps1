@@ -86,8 +86,11 @@ Pruefen ((Get-Content $aus -Raw).Trim() -eq "Lesepult $Version") "--version nenn
 
 StartenUndSchliessen { Start-Process $programm } 'Lesepult.exe'
 StartenUndSchliessen { Start-Process $menue } 'Startmenü'
-$bat = Resolve-Path (Join-Path $PSScriptRoot '..\..\lesepult-starten.bat')
-StartenUndSchliessen { Start-Process $bat -WindowStyle Hidden } 'lesepult-starten.bat'
+# Gehört zur alten Python-App und fehlt im öffentlichen Repository.
+$bat = Join-Path $PSScriptRoot '..\..\lesepult-starten.bat'
+if (Test-Path $bat) {
+  StartenUndSchliessen { Start-Process (Resolve-Path $bat) -WindowStyle Hidden } 'lesepult-starten.bat'
+}
 
 # Läuft Lesepult, ändert die Installation nichts und schließt es nicht (still: Abbruch;
 # mit Fenstern: Bitte, Lesepult zu schließen).
