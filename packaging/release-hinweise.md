@@ -1,5 +1,10 @@
 Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen, Desktop-App (Vorschau).
 
+## Neu in 0.3.0
+
+- **Automatische Aktualisierung:** Gibt es eine neue Fassung, erscheint oben rechts **Neue Fassung**, und ein Klick baut sie ein. Diese hier muss noch einmal von Hand installiert werden. Mehr dazu unter „Neue Fassung“.
+- **Windows:** Ein verbundenes KI-Programm muss für eine neue Fassung nicht mehr beendet werden.
+
 ## Welche Datei brauche ich?
 
 | Rechner | Datei |
