@@ -35,6 +35,8 @@ SolidCompression=yes
 ; Läuft Lesepult noch, bitten Installation und Deinstallation darum, es zu schließen (Name
 ; aus crates/lesepult-app/src/main.rs). Selbst schließen sie es nicht: Es soll vorher
 ; speichern, und Windows erreicht mit seinem automatischen Schließen das Fenster nicht.
+; Mit /AKTUALISIEREN (aus Lesepult selbst, siehe aktualisierung/einbau.rs) wartet das Setup
+; darauf und startet Lesepult danach wieder; siehe [Code].
 AppMutex=Lesepult-laeuft
 CloseApplications=no
 
@@ -54,5 +56,120 @@ Source: "packaging\FREMDLIZENZEN.txt"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{autoprograms}\Lesepult"; Filename: "{app}\Lesepult.exe"
 Name: "{autodesktop}\Lesepult"; Filename: "{app}\Lesepult.exe"; Tasks: schreibtisch
 
+[UninstallDelete]
+Type: files; Name: "{app}\Lesepult.alt-*.exe"
+
 [Run]
 Filename: "{app}\Lesepult.exe"; Description: "{cm:LaunchProgram,Lesepult}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  Fenster = 'Lesepult-laeuft';
+  // Lesepult im Hintergrund für ein KI-Programm (lesepult --mcp)
+  KI = 'Lesepult-ki-laeuft';
+
+var
+  Beiseite: String;
+  Fertig: Boolean;
+
+function Aktualisieren: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/AKTUALISIEREN') = 0 then
+      Result := True;
+end;
+
+// Läuft vor der Prüfung von AppMutex: Lesepult schließt sich gerade. Ist es nach 15 Sekunden
+// noch da, hat der Nutzer ein zweites Fenster offen.
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  if not Aktualisieren then
+    Exit;
+  while Result do
+  begin
+    for I := 1 to 60 do
+    begin
+      if not CheckForMutexes(Fenster) then
+        Exit;
+      Sleep(250);
+    end;
+    Result := MsgBox('Es ist noch ein Fenster von Lesepult offen. Bitte schließe es und klicke dann auf „OK“. Mit „Abbrechen“ bleibt die alte Fassung.',
+      mbInformation, MB_OKCANCEL) = IDOK;
+  end;
+end;
+
+// Beiseitegelegte Fassungen, die kein KI-Programm mehr benutzt. Erst wenn die neue liegt:
+// Bis dahin kann die eben beiseitegelegte die einzige sein.
+procedure Aufraeumen;
+var
+  Fund: TFindRec;
+begin
+  if FindFirst(ExpandConstant('{app}\Lesepult.alt-*.exe'), Fund) then
+  begin
+    repeat
+      DeleteFile(ExpandConstant('{app}\') + Fund.Name);
+    until not FindNext(Fund);
+    FindClose(Fund);
+  end;
+end;
+
+// Eine laufende Lesepult.exe lässt sich nicht überschreiben, aber umbenennen. Offen kann hier
+// nur noch die eines KI-Programms sein; es nimmt die neue nach seinem nächsten Neustart.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Exe: String;
+  I: Integer;
+begin
+  if CurStep = ssInstall then
+  begin
+    Exe := ExpandConstant('{app}\Lesepult.exe');
+    if CheckForMutexes(KI) and FileExists(Exe) then
+      for I := 1 to 99 do
+      begin
+        Beiseite := ExpandConstant('{app}\Lesepult.alt-') + IntToStr(I) + '.exe';
+        if not FileExists(Beiseite) and RenameFile(Exe, Beiseite) then
+          Break;
+        Beiseite := '';
+      end;
+  end;
+  if CurStep = ssPostInstall then
+  begin
+    Fertig := True;
+    Aufraeumen;
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  Exe: String;
+  Code: Integer;
+begin
+  if not Fertig and (Beiseite <> '') then
+  begin
+    Exe := ExpandConstant('{app}\Lesepult.exe');
+    DeleteFile(Exe);
+    RenameFile(Beiseite, Exe);
+  end;
+  // Neu oder, wenn es nicht ging, die alte Fassung ({app} gibt es dann vielleicht nicht).
+  if Aktualisieren then
+  begin
+    Exe := ExpandConstant('{param:PROGRAMM|{localappdata}\Programs\Lesepult\Lesepult.exe}');
+    if Fertig then
+      Exe := ExpandConstant('{app}\Lesepult.exe');
+    Exec(Exe, '', '', SW_SHOWNORMAL, ewNoWait, Code);
+  end;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  while Result and CheckForMutexes(KI) do
+    Result := SuppressibleMsgBox('Ein KI-Programm benutzt Lesepult gerade. Bitte beende es (zum Beispiel Claude Desktop) und klicke dann auf „OK“.',
+      mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
+end;

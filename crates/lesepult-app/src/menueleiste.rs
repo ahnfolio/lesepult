@@ -9,6 +9,7 @@
 
 use iced::Subscription;
 
+use crate::aktualisierung::AktualisierungNachricht;
 use crate::app::{Message, Workspace};
 use crate::felder_werkzeug::FeldNachricht;
 use crate::inspektor::InspektorNachricht;
@@ -57,6 +58,8 @@ pub const IDS: [&str; 32] = [
 
 /// Kennung von Hilfe › Tastenkürzel (getrennt, weil sie kein Projekt braucht).
 pub const ID_TASTENKUERZEL: &str = "tastenkuerzel";
+/// Kennung von Hilfe › „Nach neuer Fassung suchen“.
+pub const ID_NEUE_FASSUNG: &str = "neue-fassung";
 
 /// Kürzel (Zeichen klein, mit Umschalt?), die die Systemleiste selbst auslöst. Regel R34:
 /// „Suchen“ ist Cmd+Umschalt+F; Cmd+F gehört im Zeileneditor zu „falsch gelesen“.
@@ -109,6 +112,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "zeile-nach-unten" => Message::ZeileNachUnten,
         "zeile-loeschen" => Message::ZeileLoeschen,
         "felder-erkennen" => Message::Vorschau(VorschauNachricht::Erkennen),
+        ID_NEUE_FASSUNG => Message::Aktualisierung(AktualisierungNachricht::Suchen),
         ID_TASTENKUERZEL => Message::TastenkuerzelZeigen,
         _ => return None,
     })
@@ -353,7 +357,10 @@ mod macos {
         let hilfe = Submenu::with_items(
             "Hilfe",
             true,
-            &[&eintrag(super::ID_TASTENKUERZEL, "Tastenkürzel", None)],
+            &[
+                &eintrag(super::ID_TASTENKUERZEL, "Tastenkürzel", None),
+                &eintrag(super::ID_NEUE_FASSUNG, "Nach neuer Fassung suchen", None),
+            ],
         )?;
         hilfe.set_as_help_menu_for_nsapp();
 

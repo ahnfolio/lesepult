@@ -39,6 +39,44 @@ pub struct ProjektAnsicht {
     pub unterlage_ausblenden: Option<bool>,
 }
 
+/// Eine neuere Fassung von Lesepult, wie sie im öffentlichen Repository steht.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fassung {
+    /// Ohne „v“: `0.3.1`.
+    pub version: String,
+    /// Seite mit den Hinweisen zum Release.
+    pub seite: String,
+    /// Datei für dieses System.
+    pub url: String,
+    pub sha256: String,
+    /// Bytes.
+    pub groesse: u64,
+}
+
+/// Automatische Aktualisierung (`aktualisierung` der App). Tage als `2026-12-25`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Aktualisierung {
+    /// Beim Start nachsehen.
+    pub suchen: bool,
+    /// An diesem Tag wurde zuletzt nachgesehen.
+    pub gesucht: Option<String>,
+    /// An diesem Tag wurde „Später“ gewählt.
+    pub spaeter: Option<String>,
+    pub gefunden: Option<Fassung>,
+}
+
+impl Default for Aktualisierung {
+    fn default() -> Self {
+        Aktualisierung {
+            suchen: true,
+            gesucht: None,
+            spaeter: None,
+            gefunden: None,
+        }
+    }
+}
+
 /// Einstellungen der App.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -63,6 +101,7 @@ pub struct AppEinstellungen {
     /// Fotoordner je Projekt auf diesem Rechner (Schlüssel: kanonischer Datenordner). Geht
     /// vor dem der Python-App.
     pub fotos: BTreeMap<String, PathBuf>,
+    pub aktualisierung: Aktualisierung,
 }
 
 impl Default for AppEinstellungen {
@@ -78,6 +117,7 @@ impl Default for AppEinstellungen {
             export: BTreeMap::new(),
             ansicht: BTreeMap::new(),
             fotos: BTreeMap::new(),
+            aktualisierung: Aktualisierung::default(),
         }
     }
 }

@@ -10,6 +10,7 @@ serde_json.workspace = true
 regex.workspace = true
 thiserror.workspace = true
 sha1.workspace = true
+sha2.workspace = true
 uuid.workspace = true
 image.workspace = true
 unicode-normalization.workspace = true

@@ -13,6 +13,7 @@ pub mod ids;
 pub mod kurzschrift;
 pub mod layout;
 pub mod nachschlagen;
+pub mod netz;
 pub mod notablage;
 pub mod ort;
 pub mod paket;

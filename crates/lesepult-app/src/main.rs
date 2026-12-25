@@ -15,10 +15,10 @@ fn main() -> iced::Result {
         println!("Lesepult {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    #[cfg(windows)]
-    laeuft_anzeigen();
     // Ohne Fenster: Auskunft für KI-Programme (siehe `mcp`).
     if std::env::args().nth(1).as_deref() == Some("--mcp") {
+        #[cfg(windows)]
+        laeuft_anzeigen("Lesepult-ki-laeuft\0");
         let (einstellungen, arbeit_wurzel) = lesepult_app::app::ablageorte();
         let q = lesepult_app::mcp::Quellen {
             einstellungen,
@@ -30,6 +30,8 @@ fn main() -> iced::Result {
         }
         return Ok(());
     }
+    #[cfg(windows)]
+    laeuft_anzeigen("Lesepult-laeuft\0");
     let mut programm = iced::application(App::neu, App::update, App::view)
         .title(App::titel)
         .subscription(App::abo)
@@ -61,10 +63,11 @@ fn main() -> iced::Result {
 
 /// Meldet Windows unter einem festen Namen, dass Lesepult läuft, bis das Programm endet.
 /// Installation und Deinstallation (`AppMutex` in `packaging/windows/lesepult.iss`) bitten
-/// dann darum, es erst zu schließen. Mehrere Lesepulte dürfen weiter zugleich laufen.
+/// dann darum, es erst zu schließen. Mehrere Lesepulte dürfen weiter zugleich laufen. Unter
+/// dem Namen für KI-Programme hält es nur das Deinstallieren auf ([Code] ebenda).
 #[cfg(windows)]
-fn laeuft_anzeigen() {
-    let name: Vec<u16> = "Lesepult-laeuft\0".encode_utf16().collect();
+fn laeuft_anzeigen(name: &str) {
+    let name: Vec<u16> = name.encode_utf16().collect();
     // SAFETY: `name` endet mit 0 und lebt über den Aufruf. Das Handle bleibt absichtlich
     // offen; Windows schließt es mit dem Programm. Ein Fehler ist hier ohne Folgen.
     unsafe {

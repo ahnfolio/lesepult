@@ -104,8 +104,61 @@ Pruefen (-not $p.HasExited) 'Lesepult läuft weiter'
 $null = [Probe.Fenster]::PostMessageW($f, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 Pruefen ($p.WaitForExit(30000)) 'Lesepult geschlossen'
 
+# Aktualisieren aus Lesepult selbst: Das Setup wartet, bis das Fenster zu ist, und startet
+# Lesepult neu. Ein KI-Programm (lesepult --mcp) hält es nicht auf und läuft weiter.
+$ki = [Diagnostics.ProcessStartInfo]::new($programm, '--mcp')
+$ki.RedirectStandardInput = $true
+$ki.RedirectStandardOutput = $true
+$ki = [Diagnostics.Process]::Start($ki)
+$p = Start-Process $programm -PassThru
+$f = FensterSuchen
+$q = Start-Process (Resolve-Path $Setup) ('/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/AKTUALISIEREN') -PassThru
+$null = $q.Handle
+Start-Sleep 5
+Pruefen (-not $q.HasExited -and -not $p.HasExited) 'Aktualisieren wartet auf das Fenster'
+$null = [Probe.Fenster]::PostMessageW($f, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Pruefen ($p.WaitForExit(30000)) 'Lesepult geschlossen'
+Pruefen ($q.WaitForExit(90000) -and $q.ExitCode -eq 0) "aktualisiert (ExitCode $($q.ExitCode))"
+Pruefen (-not $ki.HasExited) 'das KI-Programm läuft weiter'
+Pruefen (Test-Path (Join-Path (Split-Path $programm) 'Lesepult.alt-1.exe')) 'seine Fassung liegt beiseite'
+StartenUndSchliessen { } 'Neustart'
+
+# Bricht der Einbau ab, bleibt die alte Fassung, auch wenn das KI-Programm noch eine
+# frühere benutzt.
+$sperre = [IO.File]::Open((Join-Path (Split-Path $programm) 'LICENSE.txt'), 'Open', 'Read', 'None')
+$q = Start-Process (Resolve-Path $Setup) $schalter -Wait -PassThru
+$sperre.Close()
+Pruefen ($q.ExitCode -ne 0) "Einbau bricht ab (ExitCode $($q.ExitCode))"
+$p = Start-Process $programm '--version' -Wait -PassThru
+Pruefen ($p.ExitCode -eq 0) 'die alte Fassung ist noch da'
+
+# Bleibt ein Fenster offen, fragt das Setup nach.
+$p = Start-Process $programm -PassThru
+$f = FensterSuchen
+$q = Start-Process (Resolve-Path $Setup) ('/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/AKTUALISIEREN') -PassThru
+$null = $q.Handle
+$frage = [IntPtr]::Zero
+foreach ($i in 1..60) {
+  $frage = [Probe.Fenster]::FindWindowW([IntPtr]::Zero, 'Setup')
+  if ($frage -ne [IntPtr]::Zero) { break }
+  Start-Sleep 1
+}
+Pruefen ($frage -ne [IntPtr]::Zero) 'Bitte, das offene Fenster zu schließen'
+Bildschirmfoto 'Nachfrage'
+$null = [Probe.Fenster]::PostMessageW($f, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Pruefen ($p.WaitForExit(30000)) 'Lesepult geschlossen'
+$null = [Probe.Fenster]::PostMessageW($frage, 0x111, [IntPtr] 1, [IntPtr]::Zero) # OK
+Pruefen ($q.WaitForExit(90000) -and $q.ExitCode -eq 0) "danach aktualisiert (ExitCode $($q.ExitCode))"
+StartenUndSchliessen { } 'Neustart nach der Nachfrage'
+
+$q = Start-Process (Join-Path (Split-Path $programm) 'unins000.exe') $schalter -Wait -PassThru
+Pruefen (Test-Path $programm) "Deinstallation wartet auf das KI-Programm (ExitCode $($q.ExitCode))"
+$ki.StandardInput.Close()
+Pruefen ($ki.WaitForExit(30000)) 'KI-Programm beendet'
+
 # Darüber installieren (neue Fassung), dann entfernen
 Ausfuehren (Resolve-Path $Setup) $schalter
+Pruefen (-not (Test-Path (Join-Path (Split-Path $programm) 'Lesepult.alt-*.exe'))) 'Beiseitegelegtes ist weg'
 Ausfuehren (Join-Path (Split-Path $programm) 'unins000.exe') $schalter
 foreach ($i in 1..20) { if (-not (Test-Path $programm)) { break }; Start-Sleep 1 }
 Pruefen (-not (Test-Path (Split-Path $programm))) 'Programmordner entfernt'

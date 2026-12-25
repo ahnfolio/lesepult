@@ -17,6 +17,7 @@ macro_rules! kuerzel {
 
 pub mod abschreiben;
 pub mod abschrift;
+pub mod aktualisierung;
 pub mod app;
 pub mod band;
 pub mod bildspeicher;

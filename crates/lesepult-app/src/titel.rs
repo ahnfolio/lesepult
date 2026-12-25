@@ -6,7 +6,8 @@
 //! (ab der Mindestbreite des Fensters, auch mit den Menüs im Fenster). Dafür wird die Zeile
 //! aus gemessenen Breiten geplant ([`plan`]): Zuerst wird der Status zum Symbol (Text im
 //! Tooltip), dann stehen statt aller Tabs der aktive und eine Auswahl da, dann „n zu prüfen“
-//! nur mit der Zahl, dann rücken die Menüs zusammen, zuletzt wird der Name des Tabs kürzer.
+//! nur mit der Zahl, dann rücken die Menüs zusammen, dann fehlt „Neue Fassung“, zuletzt wird
+//! der Name des Tabs kürzer.
 
 use iced::alignment::Vertical;
 use iced::widget::{
@@ -14,6 +15,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Color, Element, Length, Padding};
 
+use crate::aktualisierung::AktualisierungNachricht;
 use crate::app::{App, Menue, Message, Tab, Workspace};
 use crate::band::wortbreite;
 use crate::projekt::ProjektTab;
@@ -39,6 +41,9 @@ pub const JETZT: Id = Id::new("titel-jetzt-versuchen");
 /// „n zu prüfen“.
 pub const ZU_PRUEFEN: Id = Id::new("titel-zu-pruefen");
 
+/// „Neue Fassung“.
+pub const NEUE_FASSUNG: Id = Id::new("titel-neue-fassung");
+
 /// Rand links und rechts.
 const RAND: f32 = 12.0;
 /// Abstand der Teile rechts
@@ -59,6 +64,7 @@ const AUSWAHL_BREITE: f32 = 24.0;
 /// Breite ihrer Liste.
 const TABS_MENUE: f32 = 260.0;
 
+const NEU_WORT: &str = "Neue Fassung";
 const JETZT_WORT: &str = "jetzt versuchen";
 const JETZT_TIPP: &str = "Gleich noch einmal speichern; sonst versucht es die App nach 5 s selbst";
 const KONFLIKT_TIPP: &str = "Die Seite wurde anderswo geändert; gespeichert wird erst nach einer Entscheidung – Klick: Konfliktdialog";
@@ -81,6 +87,9 @@ pub struct Masse {
     pub status_kurz: f32,
     pub marke: f32,
     pub marke_kurz: f32,
+    /// „Neue Fassung“; kurz als Symbol, sobald auch der Status es ist.
+    pub neu: f32,
+    pub neu_kurz: f32,
 }
 
 /// Wie die Titelzeile bei einer Breite aussieht.
@@ -90,6 +99,8 @@ pub struct Plan {
     pub nur_aktiver: bool,
     pub marke_kurz: bool,
     pub links_eng: bool,
+    /// Platz für „Neue Fassung“?
+    pub neu: bool,
     /// Breite des aktiven Tabs (kleiner als sein Maß: der Name wird gekürzt).
     pub tab: f32,
     pub suche: f32,
@@ -108,7 +119,8 @@ pub fn plan(breite: f32, m: &Masse) -> Plan {
         };
         let status = if stufe >= 1 { m.status_kurz } else { m.status };
         let marke = if stufe >= 3 { m.marke_kurz } else { m.marke };
-        breite - 2.0 * RAND - links - tabs - teil(status) - teil(marke) - luecke
+        let neu = if stufe >= 1 { m.neu_kurz } else { m.neu };
+        breite - 2.0 * RAND - links - tabs - teil(status) - teil(marke) - teil(neu) - luecke
     };
     // In den ersten Stufen soll das Suchfeld bequem sein, später genügt das Nötige.
     let noetig = |stufe: usize| match (m.rechts, stufe) {
@@ -118,6 +130,17 @@ pub fn plan(breite: f32, m: &Masse) -> Plan {
         _ => SUCHE_MIN,
     };
     let stufe = (0..5).find(|&s| rest(s) >= noetig(s)).unwrap_or(5);
+    // „Neue Fassung“ ist hier das Unwichtigste.
+    if stufe == 5 && m.neu > 0.0 {
+        return plan(
+            breite,
+            &Masse {
+                neu: 0.0,
+                neu_kurz: 0.0,
+                ..*m
+            },
+        );
+    }
     let platz = rest(stufe.min(4));
     let zu_wenig = (noetig(4) - platz).max(0.0);
     Plan {
@@ -125,6 +148,7 @@ pub fn plan(breite: f32, m: &Masse) -> Plan {
         nur_aktiver: stufe >= 2,
         marke_kurz: stufe >= 3,
         links_eng: stufe >= 4,
+        neu: m.neu > 0.0,
         tab: (m.tab - zu_wenig).max(m.tab_rahmen),
         suche: platz.clamp(SUCHE_MIN, SUCHFELD_BREITE),
     }
@@ -247,6 +271,10 @@ pub fn masse(app: &App) -> Masse {
         tab_rahmen,
         ..Masse::default()
     };
+    if crate::aktualisierung::angebot(app).is_some() {
+        m.neu = 20.0 + 16.0 + 6.0 + wort(NEU_WORT, 14.0);
+        m.neu_kurz = 20.0 + 16.0;
+    }
     if let Some(p) = app.projekt().filter(|_| !app.datei_offen) {
         m.rechts = true;
         (m.status, m.status_kurz) = status_breiten(p);
@@ -488,6 +516,23 @@ fn zu_pruefen_marke<'a>(offen: u32, seite_offen: bool, kurz: bool) -> Element<'a
     container(hinweis(marke, tipp)).id(ZU_PRUEFEN).into()
 }
 
+/// Der Knopf „Neue Fassung“ ([`crate::aktualisierung`]).
+fn neue_fassung_knopf<'a>(version: &str, kurz: bool) -> Element<'a, Message> {
+    let mut inhalt = row![symbol(pfad::LADEN, 16.0, stil::BLAU)]
+        .spacing(6)
+        .align_y(Alignment::Center);
+    if !kurz {
+        inhalt = inhalt.push(text(NEU_WORT).size(14).wrapping(text::Wrapping::None));
+    }
+    let knopf = button(inhalt)
+        .padding([5, 10])
+        .style(stil::knopf)
+        .on_press(Message::Aktualisierung(AktualisierungNachricht::Zeigen));
+    container(hinweis(knopf, format!("Lesepult {version} ist da")))
+        .id(NEUE_FASSUNG)
+        .into()
+}
+
 /// Die Titelzeile.
 pub fn ansicht(app: &App) -> Element<'_, Message> {
     let leiste = responsive(move |platz| {
@@ -500,6 +545,11 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::Center)
         .padding([0.0, RAND])
         .height(HOEHE);
+        if let Some(f) = crate::aktualisierung::angebot(app).filter(|_| plan.neu) {
+            leiste = leiste
+                .push(space().width(abstand(plan.links_eng)))
+                .push(neue_fassung_knopf(&f.version, plan.status_kurz));
+        }
         if let Some(p) = app.projekt().filter(|_| !app.datei_offen) {
             let mut r = Row::new()
                 .spacing(abstand(plan.links_eng))

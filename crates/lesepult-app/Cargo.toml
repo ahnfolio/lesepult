@@ -40,6 +40,8 @@ iced_runtime.workspace = true
 tempfile.workspace = true
 # ODT des Exports in Tests auspacken (Task 33).
 zip.workspace = true
+# Prüfsumme einer Testdatei der Aktualisierung.
+sha2.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys.workspace = true

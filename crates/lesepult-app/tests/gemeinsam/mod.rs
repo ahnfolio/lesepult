@@ -211,3 +211,17 @@ pub fn testfoto(pfad: &Path, breite: u32, hoehe: u32, farbe: [u8; 3]) {
     bild.save_with_format(pfad, image::ImageFormat::Jpeg)
         .unwrap();
 }
+
+/// Eine Fassung im öffentlichen Repository, wie [`quelle::aus_antwort`] sie liefert.
+///
+/// [`quelle::aus_antwort`]: lesepult_app::aktualisierung::quelle::aus_antwort
+pub fn fassung(version: &str) -> lesepult_kern::einstellungen::Fassung {
+    use lesepult_app::aktualisierung::quelle::{DATEI, SEITE};
+    lesepult_kern::einstellungen::Fassung {
+        version: version.into(),
+        seite: format!("{SEITE}/tag/v{version}"),
+        url: format!("{SEITE}/download/v{version}/{}", DATEI.unwrap_or("x")),
+        sha256: "a1".repeat(32),
+        groesse: 46_200_000,
+    }
+}

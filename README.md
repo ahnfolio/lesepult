@@ -32,6 +32,8 @@ Die fertigen Dateien stehen unter [Releases](../../releases):
 
 Lesepult ist nicht bei Apple oder Microsoft angemeldet. Deshalb warnen Mac und Windows beim ersten Start. Was dann zu klicken ist, steht Schritt für Schritt in den [Hinweisen zum Release](packaging/release-hinweise.md).
 
+**Neue Fassungen** meldet Lesepult ab 0.3.0 selbst und baut sie auf Klick ein. Dafür fragt es beim Start, höchstens einmal am Tag, bei GitHub nach und schickt nichts über dich oder deine Projekte mit. Abschalten: Einstellungen › Allgemein.
+
 ## Erste Schritte
 
 1. Start › **Neues Projekt …**, Fotoordner, Name und Ablage wählen.

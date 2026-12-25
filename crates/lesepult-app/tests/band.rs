@@ -1001,11 +1001,16 @@ fn titelzeile_mit_status_passt_immer() {
             naechster_versuch: std::time::Instant::now(),
         },
     ];
-    for breite in [800.0_f32, 1024.0, 1280.0, 1440.0] {
+    // Auch mit dem Knopf „Neue Fassung“.
+    let faelle = [800.0_f32, 1024.0, 1280.0, 1440.0]
+        .into_iter()
+        .flat_map(|b| [(b, false), (b, true)]);
+    for (breite, neu) in faelle {
         senden(&mut app, Message::FensterGroesse(Size::new(breite, 900.0)));
+        app.einstellungen.aktualisierung.gefunden = neu.then(|| gemeinsam::fassung("99.0.0"));
         for zustand in &zustaende {
             offen_mut(&mut app).speicher = zustand.clone();
-            let wo = format!("{breite} {zustand:?}");
+            let wo = format!("{breite} {neu} {zustand:?}");
             let mut u = ui_bei(&app, breite);
             let mut ids = vec![titel::TAB_AKTIV, titel::ZU_PRUEFEN, SUCHFELD];
             if !matches!(zustand, SpeicherStatus::Sauber) {
@@ -1014,6 +1019,11 @@ fn titelzeile_mit_status_passt_immer() {
             let fehler = matches!(zustand, SpeicherStatus::Fehler { .. });
             if fehler {
                 ids.push(titel::JETZT);
+            }
+            // Neben Fehler und Konflikt ist im schmalsten Fenster kein Platz.
+            let voll = fehler || matches!(zustand, SpeicherStatus::Konflikt);
+            if neu && !(voll && breite == 800.0) {
+                ids.push(titel::NEUE_FASSUNG);
             }
             let mut orte = Vec::new();
             for id in ids {

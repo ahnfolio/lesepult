@@ -18,6 +18,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Task};
 
+use crate::aktualisierung::AktualisierungNachricht;
 use crate::app::{App, Dialog, Message, Tab};
 use crate::kopplung::Quelle;
 use crate::zusaetze::kontext::Kontext;
@@ -344,6 +345,13 @@ fn allgemein(app: &App) -> Element<'_, Message> {
             "Frist für den Speicherort",
             "So lange wartet Lesepult auf Dateien (etwa in der Nextcloud), bevor es meldet, dass der Speicherort nicht antwortet. Ganze Sekunden von 1 bis 600.",
             frist.into(),
+        ))
+        .push(space().height(8))
+        .push(schalter(
+            "Nach neuen Fassungen suchen",
+            "Beim Start, höchstens einmal am Tag. Lesepult fragt dafür bei GitHub nach und schickt nichts über dich oder deine Projekte mit. Eingebaut wird eine neue Fassung nur auf Klick.",
+            e.aktualisierung.suchen,
+            Some(|an| Message::Aktualisierung(AktualisierungNachricht::SuchenBeimStart(an))),
         ));
     if let Some(fehler) = &f.frist_fehler {
         c = c.push(text(fehler.as_str()).size(13).color(stil::ROT));

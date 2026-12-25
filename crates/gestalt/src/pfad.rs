@@ -24,6 +24,8 @@ pub const HAKEN: &str = r#"<path d="m5 12 5 5 9-10"/>"#;
 pub const PFEIL: &str = r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#;
 pub const STIFT: &str = r#"<path d="M4 20h4L19 9l-4-4L4 16z"/>"#;
 pub const ORDNER: &str = r#"<path d="M3 7h6l2 2h10v10H3z"/>"#;
+/// Laden: Pfeil nach unten in eine Ablage.
+pub const LADEN: &str = r#"<path d="M12 4v11M8 11l4 4 4-4"/><path d="M4 15v5h16v-5"/>"#;
 pub const EXPORT: &str = r#"<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v6h14v-6"/>"#;
 
 // Aus `bauen.py`.

@@ -33,11 +33,13 @@ Entfernen: unter Windows 11 **Einstellungen › Apps › Installierte Apps**, un
 1. Mit der rechten Maustaste auf `Lesepult-x86_64.AppImage` klicken, **Eigenschaften** wählen und **Als Programm ausführbar** einschalten (je nach Schreibtisch unter „Zugriffsrechte“). Im Terminal: `chmod +x Lesepult-x86_64.AppImage`.
 2. Die Datei doppelklicken.
 
-Passiert dabei nichts, fehlen meist zwei Bausteine des Systems. Unter Ubuntu, Debian und Linux Mint im Terminal: `sudo apt install fuse3 libxkbcommon-x11-0`. Andere Systeme nennen sie ähnlich (`fuse3`, `libxkbcommon-x11`). Nötig ist außerdem eine Grafikumgebung.
+Passiert dabei nichts, fehlen meist zwei Bausteine des Systems. Unter Ubuntu, Debian und Linux Mint im Terminal: `sudo apt install fuse3 libxkbcommon-x11-0`. Andere Systeme nennen sie ähnlich (`fuse3`, `libxkbcommon-x11`). Neue Fassungen und das Sprachmodell lädt Lesepult mit `curl`; fehlt es: `sudo apt install curl`. Nötig ist außerdem eine Grafikumgebung.
 
 ### Neue Fassung
 
-Lesepult schließen und die neue Datei genauso öffnen; sie ersetzt die alte Fassung (auf dem Mac beim Ziehen **Ersetzen** wählen). Einstellungen und Abschriften bleiben erhalten.
+Ab 0.3.0 meldet sich Lesepult selbst: Gibt es eine neue Fassung, erscheint oben rechts **Neue Fassung**. Ein Klick darauf und auf **Jetzt aktualisieren** genügt. Ungefragt wird nichts eingebaut. Nachgesehen wird beim Start, höchstens einmal am Tag, bei GitHub; dabei wird nichts über dich oder deine Projekte verschickt. Abschalten: Einstellungen › Allgemein. Der Mac fragt danach vielleicht noch einmal, ob Lesepult das Mikrofon benutzen darf.
+
+Von Hand, auch von einer älteren Fassung aus: Lesepult schließen und die neue Datei genauso öffnen; sie ersetzt die alte Fassung (auf dem Mac beim Ziehen **Ersetzen** wählen). Einstellungen und Abschriften bleiben erhalten.
 
 ## Zusammen arbeiten
 

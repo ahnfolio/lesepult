@@ -570,6 +570,7 @@ fn suchfeld_schrumpft_in_voller_leiste() {
         status_kurz: 24.0,
         marke: 130.0,
         marke_kurz: 50.0,
+        ..Masse::default()
     };
     assert_eq!(plan(1440.0, &m).suche, suche::SUCHFELD_BREITE);
     let mitte = plan(1024.0, &m);

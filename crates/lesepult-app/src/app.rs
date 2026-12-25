@@ -39,6 +39,7 @@ use lesepult_kern::speichern::SpeicherFehler;
 use lesepult_kern::zeilenmodell::FormatArt;
 
 use crate::abschrift;
+use crate::aktualisierung::AktualisierungNachricht;
 use crate::bildspeicher::{Bild, Bildspeicher, Schluessel, VORSCHAU_GROESSE};
 use crate::diktat::DiktatNachricht;
 use crate::editor::ERST_FERTIG;
@@ -210,6 +211,8 @@ pub enum Dialog {
     Weitergeben(crate::weitergabe::WeitergebenDialog),
     /// „Projektdatei einlesen“.
     PaketEinlesen(Box<crate::weitergabe::EinlesenDialog>),
+    /// Neue Fassung laden und einbauen (siehe [`crate::aktualisierung`]).
+    Aktualisierung,
     /// D-C1: Schließen wartet über die Frist auf die Notablage (oder andere
     /// Hintergrundarbeit): „Weiter warten“ oder „Trotzdem schließen“.
     Haengt { was: Schliessen },
@@ -652,6 +655,8 @@ pub enum Message {
     Abschreiben(crate::abschreiben::AbschreibenNachricht),
     /// Diktat (siehe [`crate::diktat`]).
     Diktat(DiktatNachricht),
+    /// Automatische Aktualisierung (siehe [`crate::aktualisierung`]).
+    Aktualisierung(AktualisierungNachricht),
     /// Takt: Wurde die offene Seite anderswo geändert (siehe [`crate::nachladen`])?
     PlattePruefen,
     /// Die offene Seite, wie sie auf der Platte steht; `None`: unverändert oder nicht lesbar.
@@ -871,6 +876,8 @@ pub struct App {
     pub(crate) notablage_frist: Arc<AtomicU64>,
     /// R49: Laufende Schreiber, unabhängig von Tab und Seite.
     pub(crate) laufende: Vec<LaufenderSchreiber>,
+    /// Automatische Aktualisierung.
+    pub aktualisierung: crate::aktualisierung::Zustand,
     /// Dialoge, die warten, bis der offene geschlossen ist (Klein a, Runde 2).
     pub(crate) dialoge_danach: Vec<Dialog>,
     /// R50: Die Notablage wird beim Start gerade gelesen; bis dahin sind Änderungen an
@@ -943,6 +950,8 @@ impl App {
         let task = match datei {
             Some(datei) => {
                 app.einstellungen_bereit = false;
+                app.aktualisierung.beim_start = true;
+                app.aktualisierung.ort = Some(crate::aktualisierung::einbau::ort);
                 Task::perform(
                     blockierend(move || einstellungen_laden(&datei, heim.as_deref())),
                     |ergebnis| match ergebnis {
@@ -1041,6 +1050,7 @@ impl App {
             export: Default::default(),
             einstellungen_fenster: Default::default(),
             diktat: Default::default(),
+            aktualisierung: Default::default(),
             platte_liest: Default::default(),
             lauf: None,
             lauf_nr: 0,
@@ -1246,6 +1256,7 @@ impl App {
                 )
         ) || match &m {
             Message::Neu(n) => n.hintergrund(),
+            Message::Aktualisierung(n) => n.hintergrund(),
             Message::Weitergabe(n) => n.hintergrund(),
             _ => false,
         };
@@ -1354,6 +1365,7 @@ impl App {
             }
             Message::MeldungSchliessen => self.meldung = None,
             Message::Diktat(n) => return self.diktat_nachricht(n),
+            Message::Aktualisierung(n) => return self.aktualisierung_nachricht(n),
             Message::Neu(n) => return self.neu_nachricht(n),
             Message::Weitergabe(n) => return self.weitergabe_nachricht(n),
             Message::PlattePruefen => return self.platte_pruefen(),
@@ -1460,6 +1472,7 @@ impl App {
             }
             // Erst speichern und auf das Ergebnis warten (R38 neu).
             Message::FensterSchliessen(_) | Message::Beenden => {
+                self.einbau_absagen();
                 return self.nach_speichern(Schliessen::Fenster);
             }
             // Die Seite ändert sich erst mit „Fertig“; vorher kein Rückgängig, das die Zeile
@@ -3273,6 +3286,7 @@ impl App {
         if self.einstellungen.programmordner.is_some() {
             tasks.push(self.python_lesen(erster_start));
         }
+        tasks.push(self.aktualisierung_beim_start());
         Task::batch(tasks)
     }
 
@@ -3842,8 +3856,8 @@ fn fehler_text(e: Fehler) -> String {
     }
 }
 
-/// Zeigt den Ordner im Dateimanager (läuft in `blockierend`).
-fn ordner_zeigen(ordner: &Path) -> Result<(), String> {
+/// Zeigt den Ordner im Dateimanager, eine Adresse im Browser (läuft in `blockierend`).
+pub(crate) fn ordner_zeigen(ordner: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let programm = "open";
     #[cfg(target_os = "windows")]

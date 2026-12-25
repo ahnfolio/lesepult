@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use iced::widget::{Column, Row, button, column, container, space, text};
 use iced::{Alignment, Element, Length, Padding};
 
+use crate::aktualisierung::AktualisierungNachricht;
 use crate::app::{App, Dialog, Meldung, Menue, Message, Workspace};
 use crate::bildspeicher::Bildspeicher;
 use crate::felder_werkzeug::FeldNachricht;
@@ -384,6 +385,14 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                     false
                 ),
                 eintrag(
+                    "Nach neuer Fassung suchen",
+                    Some("Auch ohne Klick sieht Lesepult einmal am Tag nach (abschaltbar unter Einstellungen › Allgemein)"),
+                    "",
+                    Some(Message::Aktualisierung(AktualisierungNachricht::Suchen)),
+                    None,
+                    false
+                ),
+                eintrag(
                     "Über Lesepult",
                     Some(concat!(
                         "Abschriften am Foto prüfen, Version ",
@@ -429,6 +438,7 @@ pub fn dialog<'a>(app: &'a App, d: &'a Dialog) -> Element<'a, Message> {
         Dialog::Weitergeben(d) => crate::weitergabe::weitergeben_dialog(app, d),
         Dialog::PaketEinlesen(d) => crate::weitergabe::einlesen_dialog(d),
         Dialog::DiktatRest => crate::diktat::rest_dialog(app),
+        Dialog::Aktualisierung => crate::aktualisierung::dialog(app),
         Dialog::DiktatModell => crate::diktat::modell_dialog(app),
         Dialog::Haengt { was } => speicherdienst::haengt_dialog(app, was),
     }

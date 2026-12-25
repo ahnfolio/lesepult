@@ -1685,7 +1685,8 @@ impl App {
         }
         self.wartemeldung_weg();
         match was {
-            Schliessen::Fenster => iced::exit(),
+            Schliessen::Fenster if self.einbauen_vor_dem_ende() => iced::exit(),
+            Schliessen::Fenster => Task::none(),
             Schliessen::Tab(id) => {
                 if let Some(i) = self
                     .tabs

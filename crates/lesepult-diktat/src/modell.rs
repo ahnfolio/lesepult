@@ -3,14 +3,11 @@
 //! Parakeet TDT 0.6B v3 von NVIDIA (Lizenz CC BY 4.0), auf 8 bit verkleinert und
 //! veröffentlicht vom Projekt sherpa-onnx.
 
-use std::fmt::Write as _;
-use std::io::{self, Read};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::atomic::AtomicBool;
 
-use sha2::{Digest, Sha256};
+use lesepult_kern::netz::{self, NetzFehler, passt};
 
 /// Größe des Downloads in MB, gerundet.
 pub const MB: u32 = 490;
@@ -94,54 +91,25 @@ pub fn laden(
     Ok(ziel)
 }
 
-/// Lädt mit curl (gehört zu Windows 10/11 und macOS).
 fn holen(
     archiv: &Path,
     abbrechen: &AtomicBool,
     melden: &mut dyn FnMut(Fortschritt),
 ) -> Result<(), ModellFehler> {
-    let mut curl = Command::new("curl");
-    curl.args(["--fail", "--location", "--retry", "3"])
-        .args(["--silent", "--show-error"])
-        .args(["--proto", "=https", "--continue-at", "-", "--output"])
-        .arg(archiv)
-        .arg(QUELLE)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        curl.creation_flags(CREATE_NO_WINDOW);
-    }
-    let mut kind = curl.spawn().map_err(ModellFehler::Curl)?;
     let mut zuletzt = None;
-    let ende = loop {
-        if abbrechen.load(Ordering::Relaxed) {
-            let _ = kind.kill();
-            let _ = kind.wait();
-            return Err(ModellFehler::Abgebrochen);
-        }
-        if let Some(e) = kind.try_wait()? {
-            break e;
-        }
-        let mb = std::fs::metadata(archiv).map_or(0, |m| (m.len() / 1_000_000) as u32);
+    netz::holen(QUELLE, archiv, abbrechen, &mut |bytes| {
+        let mb = (bytes / 1_000_000) as u32;
         if zuletzt != Some(mb) {
             zuletzt = Some(mb);
             melden(Fortschritt::Laden(mb));
         }
-        std::thread::sleep(Duration::from_millis(250));
-    };
-    if ende.success() {
-        return Ok(());
-    }
-    let mut grund = String::new();
-    if let Some(mut e) = kind.stderr.take() {
-        let _ = e.read_to_string(&mut grund);
-    }
-    let grund = grund.lines().last().unwrap_or("curl").trim().to_owned();
-    Err(ModellFehler::Netz(grund))
+    })
+    .map_err(|e| match e {
+        NetzFehler::Curl(e) => ModellFehler::Curl(e),
+        NetzFehler::Abgebrochen => ModellFehler::Abgebrochen,
+        NetzFehler::Netz(grund) => ModellFehler::Netz(grund),
+        NetzFehler::Datei(e) => ModellFehler::Datei(e),
+    })
 }
 
 /// Holt die Dateien des Modells aus dem Archiv. Der Ordner erscheint erst, wenn alle da sind.
@@ -170,27 +138,6 @@ fn auspacken(archiv: &Path, ziel: &Path) -> io::Result<()> {
         ));
     }
     std::fs::rename(neu, ziel)
-}
-
-/// Gibt es die Datei, und hat sie diese SHA-256-Prüfsumme?
-fn passt(pfad: &Path, sha256: &str) -> io::Result<bool> {
-    if !pfad.is_file() {
-        return Ok(false);
-    }
-    let mut f = std::fs::File::open(pfad)?;
-    let mut h = Sha256::new();
-    let mut puffer = vec![0; 1 << 20];
-    loop {
-        match f.read(&mut puffer)? {
-            0 => break,
-            n => h.update(&puffer[..n]),
-        }
-    }
-    let ist = h.finalize().iter().fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    });
-    Ok(ist == sha256)
 }
 
 #[cfg(test)]
@@ -235,16 +182,5 @@ mod tests {
             laden(d.path(), &AtomicBool::new(false), |_| ()).unwrap(),
             ziel
         );
-    }
-
-    #[test]
-    fn pruefsumme() {
-        let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("abc");
-        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        assert!(!passt(&p, abc).unwrap(), "fehlt");
-        std::fs::write(&p, "abc").unwrap();
-        assert!(passt(&p, abc).unwrap());
-        assert!(!passt(&p, SHA256).unwrap());
     }
 }

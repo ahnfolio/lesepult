@@ -53,6 +53,7 @@ jobs:
           test "$(lipo -archs "$APP/Contents/MacOS/lesepult" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64"
           test "$("$APP/Contents/MacOS/lesepult" --version)" = "Lesepult $VERSION"
           hdiutil detach "$RUNNER_TEMP/abbild"
+          packaging/macos/aktualisieren-proben.sh target/Lesepult-macos.dmg "$VERSION" /Applications
       - uses: actions/upload-artifact@v7
         with:
           name: lesepult-macos
