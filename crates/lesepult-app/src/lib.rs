@@ -1,0 +1,59 @@
+//! Oberfläche von Lesepult (iced).
+//!
+//! Dateizugriffe laufen nie im Oberflächen-Thread, sondern über [`task::blockierend`];
+//! ihr Ergebnis kommt als eigene Nachricht zurück (siehe [`task`]).
+
+/// Das Tastenkürzel („Strg+O“ bzw. „Cmd+O“) als `&'static str`; nur für
+/// [`hilfe::KUERZEL`] (Tooltips holen ihre Taste von dort).
+macro_rules! kuerzel {
+    ($taste:literal) => {
+        if cfg!(target_os = "macos") {
+            concat!("Cmd+", $taste)
+        } else {
+            concat!("Strg+", $taste)
+        }
+    };
+}
+
+pub mod abschreiben;
+pub mod abschrift;
+pub mod app;
+pub mod band;
+pub mod bildspeicher;
+pub mod diktat;
+pub mod editor;
+pub mod einstellungen;
+pub mod export;
+pub mod felder_werkzeug;
+pub mod foto;
+pub mod fundstellen;
+pub mod fussleiste;
+pub mod hilfe;
+pub mod inspektor;
+pub mod inspektor_notiz;
+pub mod inspektor_seite;
+pub mod inspektor_unsicher;
+pub mod konflikt;
+pub mod kontextleiste;
+pub mod kopplung;
+pub mod layout_vorschau;
+pub mod mcp;
+pub mod menueleiste;
+pub mod nachladen;
+pub mod nachschlagen;
+pub mod neu;
+pub mod projekt;
+pub mod pruefen;
+pub mod rahmen;
+pub mod seiten;
+pub mod shell;
+pub mod speicherdienst;
+pub mod spiegelseite;
+pub mod start;
+pub mod suche;
+pub mod task;
+pub mod titel;
+pub mod verlauf;
+pub mod weitergabe;
+pub mod zeilenlage;
+pub mod zusaetze;

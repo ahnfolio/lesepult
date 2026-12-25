@@ -1,0 +1,55 @@
+# Formatierung, Clippy und alle Tests auf Linux, Windows und macOS.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Ohne Debug-Angaben baut es schneller, und der Zwischenspeicher bleibt klein.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      # Mikrofon (cpal) braucht unter Linux die ALSA-Dateien zum Bauen.
+      - name: ALSA
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libasound2-dev
+
+      - name: Formatierung
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --no-fail-fast

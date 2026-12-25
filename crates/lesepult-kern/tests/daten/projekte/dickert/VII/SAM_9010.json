@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "bild": "SAM_9010.JPG",
+  "ordner": "VII_Matrikel",
+  "unterordner": null,
+  "band": "VII",
+  "arbeitskopie": "_bilder/VII/SAM_9010.jpg",
+  "drehung": 0,
+  "seitentyp": "B",
+  "seite_kopf": "Sterbefälle 1879",
+  "zeilen": [
+    {"n": 1, "y": 0.15, "text": "__1879.__"},
+    {
+      "n": 2,
+      "y": 0.22,
+      "text": "Katharina [?Muster] ⟨Kind⟩ 5",
+      "unsicher": [
+        {
+          "stelle": "[?Muster]",
+          "x": 0.2,
+          "lesarten": ["Muster", "Mnster"],
+          "zeichen": null,
+          "grund": "u oder n",
+          "pruefer": true,
+          "maschine": false
+        }
+      ]
+    },
+    {"n": 3, "y": 0.29, "text": "Johann Beispiel\t8"}
+  ],
+  "eintraege": [],
+  "summen": [],
+  "fragen": [],
+  "geprueft": false,
+  "status": "bearbeitung",
+  "bearbeitet": "2026-12-01"
+}

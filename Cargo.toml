@@ -1,0 +1,59 @@
+[workspace]
+resolver = "3"
+members = ["crates/gestalt", "crates/lesepult-kern", "crates/lesepult-diktat", "crates/lesepult-app"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-only"
+version = "0.2.1"
+
+[workspace.dependencies]
+iced = { version = "0.14.0", features = ["svg", "image", "canvas", "advanced"] }
+iced_test = "0.14.0"
+# Nur für Tests der App: Tasks ohne Laufzeit ausführen (`task::into_stream`).
+iced_runtime = "0.14.0"
+rfd = "0.17.2"
+muda = { version = "0.21.2", default-features = false }
+dirs = "7"
+# Kanonische Pfade unter Windows ohne `\\?\` davor.
+dunce = "1.0.5"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
+regex = "1.13"
+sha1 = "0.11.0"
+sha2 = "0.11.0"
+# Diktat: Spracherkennung (lädt beim Bauen fertige Bibliotheken von GitHub), Mikrofon,
+# Auspacken des Sprachmodells.
+sherpa-onnx = "2.0.4"
+cpal = "0.18.2"
+bzip2 = "0.6.1"
+tar = "0.4.47"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+jiff = "1.1.0"
+uuid = { version = "1.29.3", features = ["v4"] }
+thiserror = "2.0.21"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+tempfile = "3.27.0"
+roxmltree = "0.21.2"
+# Nur unter Windows: „Lesepult läuft“ für die Installation (Mutex); in Tests eine Datei, deren
+# Lesen hängt (Oplock).
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+  "Win32_System_Threading",
+] }
+unicode-normalization = "0.1.26"
+
+# Symbol und Versionsangaben der Windows-Datei (nur dort gebraucht).
+winresource = "0.1"
+
+# Bildrechnen (Lanczos, JPEG) ist im Debug-Profil sonst sehr langsam.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3

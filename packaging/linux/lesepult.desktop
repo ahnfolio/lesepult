@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Lesepult
+Comment=Fotos handschriftlicher Vorlagen abschreiben und prüfen
+Exec=lesepult
+Icon=lesepult
+Terminal=false
+Categories=Office;
+StartupWMClass=io.github.joberndo.lesepult

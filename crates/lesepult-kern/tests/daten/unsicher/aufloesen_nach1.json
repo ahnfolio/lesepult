@@ -1,0 +1,33 @@
+{
+  "bild": "SAM_0001.JPG",
+  "zeilen": [
+    {"n": 1, "y": 0.1, "text": "Anna Muster"},
+    {
+      "n": 2,
+      "y": 0.2,
+      "text": "Kasp. Muster [?⟨Kd⟩]",
+      "unsicher": [{"stelle": "[?⟨Kd⟩]", "x": 0.5, "lesarten": ["Kind"], "zeichen": null, "grund": "Kurzschrift"}],
+      "notiz": "bleibt",
+      "aufgeloest": [
+        {
+          "stelle": "[?Kasp.]",
+          "lesung": "Kasp.",
+          "x": 0.08,
+          "zeichen": "k-1",
+          "von": "Prüfer",
+          "kasten": [0.07, 0.19, 0.12, 0.21]
+        }
+      ]
+    }
+  ],
+  "eintraege": [
+    {
+      "nr": 1,
+      "art": "Taufe",
+      "zeilen": [2],
+      "bemerkung": "Kasp. getauft",
+      "personen": [{"rolle": "Täufling", "vorname": "Kasp.", "name": "Muster [?Kd]", "x": 5}]
+    },
+    {"nr": 2, "art": "Tod", "zeilen": [1], "personen": [{"vorname": "[?Kasp.]"}]}
+  ]
+}

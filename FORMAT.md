@@ -1,0 +1,192 @@
+# Format der Abschriften (Schema 1)
+
+Je Foto eine Datei `.json` im Abschriftordner. Lesepult hält sich an dieses Format und lässt Felder, die es nicht kennt, unverändert stehen. Einige Felder stammen aus dem ersten Projekt (Eugen Dickerts Auszüge aus Pfarrmatrikeln, 1928/29) und fehlen sonst meist. „Agenten“ sind Programme oder KI-Helfer, die Seiten bearbeiten. Zwei Ebenen:
+
+1. **Zeilen** – die Abschrift. Jede Schreibzeile des Fotos ist genau eine Zeile, in derselben Reihenfolge, mit denselben Umbrüchen. Was in einer Zeile deutlich getrennt steht (Spalten, große Lücken), wird durch einen Tabulator `\t` getrennt.
+2. **Einträge** – die Auswertung. Ein Eintrag (Taufe, Tod, Trauung, …) verweist auf seine Zeilen und hat gegliederte Felder.
+
+Lageangaben sind Bruchteile (0–1) der **Arbeitskopie** (aufrecht): `x` von links, `y` von oben. Sie sind grob (±0,01) und dienen nur zum Anspringen und zum späteren Sammeln unsicherer Stellen.
+
+`drehung` (0, 90, 180, 270): Drehung im Uhrzeigersinn, mit der die Arbeitskopie aus dem (EXIF-aufrechten) Original gebaut ist. Lesepult kann sie ändern („Foto drehen“ im Werkzeug „Felder“): dann drehen alle Lagen der Seite mit (Felder, Zuschnitt, Zeilen, `tabstopps` bei 180°, Rahmen und Stellen), und die Arbeitskopie wird aus dem Original neu gebaut. Welche Drehung jede lokale Kopie hat, steht in `<arbeit>/_bilder/drehung.json` (`{"<Pfad unter _bilder>": {"drehung": 180, "stand": "<Bytes>:<Änderungszeit in ns>"}}`, je Rechner, nicht synchronisiert); passt eine Kopie nicht zur `drehung` ihrer Seite (oder ist sie seitdem verändert), baut Lesepult sie neu (`bilder::arbeitskopie_ausrichten`). Ist nichts gemerkt und das Original nicht erreichbar, wird die vorhandene Kopie ungeprüft gezeigt (nichts wird gemerkt), aber keine Lage daraus gewonnen: Die Lesepult warnt und sperrt solange alles, was Lagen aus dem Foto schreibt, und die Werkzeuge messen nicht. Vom Original abgeleitete Daten mit eigenen Kästen (`_voll/`, `zeichen_eigen.json` `quelle.kasten`/`belege`) drehen nicht mit.
+
+```json
+{
+  "schema": 1,
+  "bild": "SAM_1234.JPG",
+  "ordner": "X_Matrikel",
+  "unterordner": null,
+  "band": "X",
+  "arbeitskopie": "_bilder/X/SAM_1234.jpg",
+  "drehung": 0,
+  "seitentyp": "B",
+  "seite_kopf": "Sterbefälle Januar bis März",
+  "zeilen": [
+    {"n": 1, "y": 0.130, "text": "__1878.__"},
+    {"n": 4, "y": 0.212, "text": "[?unehel.] ⟨Kind⟩ ⟨der⟩ [^ledig.^] Anna Muster\t_12_\t3. Jan.",
+     "unsicher": [
+       {"stelle": "[?unehel.]", "x": 0.08, "lesarten": ["unehel."], "zeichen": "kreismarke", "grund": "Schleife mit Querstrich, nicht Kreis"}
+     ]}
+  ],
+  "eintraege": [
+    {"nr": 1, "art": "Tod", "zeilen": [4], "datum": "1878-01-03", "hausnummer": "12",
+     "personen": [{"rolle": "verstorben", "bezeichnung": "Kind"}, {"rolle": "Mutter", "vorname": "Anna", "name": "Muster", "stand": "ledig"}],
+     "alter": null, "ursache": null, "bemerkung": null}
+  ],
+  "summen": [{"bezug": "1878-01", "art": "Monat", "zeile": 2, "angegeben": 7, "gezaehlt": 7}],
+  "fragen": ["…"],
+  "geprueft": false
+}
+```
+
+## Zeilen
+
+- `y`: Mitte der Zeile (Höhe der Grundlinie etwa), ±0,01. Darf fehlen: Eine Zeile ohne `y` (und ohne `x0`/`x1`/`grundlinie`) ist „ohne Lage“ – sie hat Text, aber keinen Ort im Foto (z. B. nach „Löschen“ einer Zeile mit Text im Werkzeug „Felder“ von Lesepult). Werkzeuge überspringen solche Zeilen beim Ausschneiden, nie den Text.
+- `text`: zeilengetreu, Auszeichnung siehe unten; Spalten mit `\t`.
+- `unsicher` (nur wenn nötig): je unsichere Stelle ein Objekt, **in der Reihenfolge, in der sie im Text stehen**:
+  - `stelle`: genau die Zeichenfolge im Text, z. B. `[?Kasp.]`, `[?⟨Ehefrau⟩]` oder `[?]`.
+  - `x`: ungefährer Anfang der Stelle (±0,02).
+  - `lesarten`: mögliche Lesungen, wahrscheinlichste zuerst (`[]` bei `[?]`, wenn keine Idee).
+  - `zeichen`: Glossar-`id` (siehe `glossar.json`), wenn die Stelle ein bekanntes oder vermutetes Zeichen ist; sonst `null`. Damit lassen sich später alle Vorkommen eines Zeichens zusammen ansehen und gemeinsam auflösen.
+  - `grund`: höchstens etwa 12 Wörter.
+  - `kurzschrift` (bei jeder Kurzschriftstelle): die vermutete Zerlegung in Gabelsberger-Zeichen, damit die Prüfer das Foto mit den Mustern vergleichen können:
+    `{"zeichen": ["k-k", "v-i", "vb-nd"], "erklaerung": "k-Bogen, i durch Hochstellung, nd-Schleife → Kind"}`.
+    `zeichen` sind ids einer Zeichentafel (Konsonanten `k-…`, Vokale `v-…`, Verbindungen `vb-…`, Sigel `s-…`, Monate `m-…`, Vor-/Nachsilben `vs-…`/`ns-…`, Kürzungen `r-…`); ein nicht bestimmbarer Teil als `"?:Beschreibung"` (z. B. `"?:Schleife unten"`). Die Lesarten in `lesarten` folgen aus dieser Zerlegung.
+  - `falsch` (optional, `true`): vom Prüfer als falsch gelesen markiert; `bisher` = die alte Lesung.
+  - `kasten` (optional): `[x0, y0, x1, y1]` – das Zeichen genau eingerahmt (vom Prüfer mit ⇧+Ziehen).
+  - `pruefer` (optional, `true`): auch der Prüfer ist sich hier unsicher. `maschine: false`: die Stelle hat nur der Prüfer als unsicher markiert (die Abschrift war sich sicher). Ohne diese Felder ist nur die Maschine unsicher. Agenten setzen beide Felder nie und lassen sie stehen.
+- `aufgeloest` (optional): Belege aufgelöster Stellen `{stelle, lesung, x, zeichen, kasten?, von}` – bleiben stehen, damit bestätigte Beispiele eines Zeichens später gezeigt und zum Lernen gesammelt werden können.
+- `kurzschrift_rahmen` (optional): Rahmen um die Kurzschrift-Wortbilder der Zeile für den Kurzschrift-Datensatz: `[{"nr": 0, "stelle": "⟨Kind⟩", "kasten": [x0, y0, x1, y1], "quelle": "auto"|"pruefer"}]`. `nr` zählt die Kurzschriftstellen der Zeile in Textreihenfolge (unsichere Kurzschriftstellen `[?…]` und jedes `⟨…⟩` außerhalb davon). `auto` ist ein Vorschlag, `pruefer` ist in der App geprüft oder neu gezogen. Optional `umriss`: freie Form als Punktliste `[[x, y], …]` (in der App „Umriss“ nachgefahren), wenn ein Rechteck Nachbarschrift mitnehmen oder Striche abschneiden würde; `kasten` ist dann das umschließende Rechteck. Auch unsichere Kurzschriftstellen können `umriss` neben `kasten` haben. Agenten lassen das Feld unverändert.
+- `fremdlesungen` (optional): maschinelle Lesungen der ganzen Zeile aus anderen Programmen, z. B. `[{"quelle": "Transkribus", "text": "…", "datum": "2026-11-28"}]`. Nur Hinweis für die Prüfer, nie Grundlage einer sicheren Lesung. Stammt die Lesung aus einem Sammelbild, steht `"sammelbild": "sammel-00x"` dabei; sie gilt dann nur für den ausgeschnittenen Teil der Zeile. Agenten lassen das Feld unverändert.
+- `spalten` (optional): Anfang jedes Tab-Teils der Zeile (Bruchteile der Breite, `null` wo unbekannt), aus dem Foto gemessen. Die App setzt die Teile dorthin – so stehen auch Zeilen ohne Berufsangabe in ihrer Tabellenspalte. Ohne `spalten` gelten die `tabstopps` der Seite.
+- `x0`, `x1` (optional): Lage der Zeile (linker und rechter Rand der Schrift, Bruchteile der Breite). Eine Zeile muss nicht über die ganze Breite gehen: Spalten oder Blöcke nebeneinander sind eigene Zeilen mit eigener Lage, in Lesereihenfolge. Gesetzt von der Zeilenerkennung und den Werkzeugen für Zeilen. Agenten lassen die Felder unverändert.
+- `grundlinie` (optional): Grundlinie der Zeile im Foto als Punktliste `[[x, y], …]`; die App zeichnet die gewählte Zeile danach als Kurve und hebt/senkt die Textteile entlang einer gebogenen Zeile.
+- `notiz` (optional): Bemerkung zur Zeile.
+- `id` (optional): stabile Kennung der Zeile (`z-` + 8 Hex-Zeichen, z. B. `z-3fa9c1d2`), vergeben von Lesepult beim Speichern; bleibt beim Einfügen und Löschen anderer Zeilen und beim Neunummerieren von `n` gleich. Eindeutig je Seite. Agenten und Werkzeuge lassen das Feld unverändert und bauen Zeilen nie neu auf, sondern ändern Felder; neue Zeilen ohne `id` sind erlaubt.
+- `feld` (optional): `id` des Feldes (siehe „Felder“), zu dem die Zeile gehört. Agenten und Werkzeuge lassen es unverändert.
+
+## Felder
+
+Eine Seite kann in **Felder** gegliedert sein: Blöcke mit Lage im Foto (Spalten, Kopf, Randnotiz …), in Lesereihenfolge. Jede Zeile gehört zu genau einem Feld.
+
+- `felder` (optional, Seitenfeld): Liste in Lesereihenfolge, `[{"id": "f-3fa9c1d2", "kasten": [x0, y0, x1, y1]}, …]`, `kasten` in Bruchteilen von Breite und Höhe des Fotos. `id`: `f-` + 8 Hex-Zeichen, eindeutig je Seite, von Lesepult vergeben (spätestens beim Speichern). Weitere Schlüssel dürfen später dazukommen (z. B. `art`, `umriss`); Werkzeuge erhalten Unbekanntes.
+- Die Zeilen in `zeilen` stehen in **Lesereihenfolge**: die Felder nacheinander, im Feld von oben nach unten.
+- **Ohne `felder`** (oder mit leerer Liste) ist die ganze Seite ein Feld, wie bisher; bei einer Doppelseite (Zeilen mit `seite_teil`) jede Hälfte eins.
+- **Zeile ohne `feld`** (z. B. von einem anderen Programm eingefügt): gehört zum Feld der vorangehenden Zeile, sonst zum ersten Feld. Verweist `feld` auf ein fehlendes Feld, gilt dasselbe. Nie ein Fehler, nie Datenverlust.
+- Die Lage der Zeile steht weiter in der Zeile (`y`, `x0`, `x1`, `grundlinie`, `spalten`); die Schräge einer Zeile kommt aus `grundlinie` (Anfangs- und Endpunkt).
+- Agenten und Werkzeuge lassen `felder` und `feld` unverändert (wie `id`, `x0`/`x1`).
+
+## Freie Projekte (Seiten aus „Neues Projekt“)
+
+Seiten anderer Projekte haben dasselbe Format; die Dickert-Felder (`band`, `eintraege`, `summen` …) fehlen meist. „Neues Projekt“ legt je Foto eine Seite `<Unterordner>/<Fotoname>.json` an, mit den erkannten Zeilen und leerem Text:
+
+```json
+{
+  "bild": "DSC04746.JPG",
+  "foto": "Leumundsbuch/DSC04746.JPG",
+  "arbeitskopie": "_bilder/Leumundsbuch/DSC04746.jpg",
+  "zeilen": [
+    {"n": 1, "y": 0.1312, "x0": 0.08, "x1": 0.46, "seite_teil": "links", "text": ""},
+    {"n": 2, "y": 0.1288, "x0": 0.54, "x1": 0.93, "seite_teil": "rechts", "text": ""}
+  ],
+  "doppelseite": true,
+  "bund": 0.5012,
+  "status": "offen"
+}
+```
+
+- `foto`: Pfad des Originalfotos relativ zum Fotoordner des Projekts (`/` als Trenner). Daraus legt die App eine fehlende oder nicht zur `drehung` passende Arbeitskopie neu an.
+- `arbeitskopie`: relativ zum lokalen Arbeitsordner des Projekts: `_bilder/<Unterordner>/<Fotoname>.jpg`, aufrecht, höchstens 1800 px.
+- `doppelseite` (nur wenn `true`): das Foto zeigt zwei Buchseiten. Die Zeilen der linken Seite kommen zuerst (oben→unten), dann die der rechten; `n` zählt fortlaufend über beide.
+- `bund` (nur bei `doppelseite`): Lage der Buchmitte (Falz) als Bruchteil der Breite.
+- `seite_teil` (Zeile, nur bei Doppelseiten): `links` oder `rechts` – auf welcher Buchseite die Zeile steht. Die App legt die Markierung der gewählten Zeile nur über diese Hälfte (bis bzw. ab `bund`).
+- `x0`, `x1` (Zeile): linker und rechter Rand der erkannten Schriftzeile als Bruchteile der Breite.
+- `quelle`: `"odt"`, wenn der Text der Seite aus einer vorhandenen Abschrift (.odt) übernommen wurde; `seite_kopf` ist dann der Titel aus deren Kopfzeile. Agenten lassen das Feld unverändert.
+
+## Stand der Seite
+
+- `status` (optional): `offen` | `bearbeitung` | `geprueft` – setzt die Prüf-App; `geprueft: true` bleibt wie bisher gesetzt, wenn geprüft. `bearbeitet`: Datum der letzten Änderung in der App (JJJJ-MM-TT). Agenten lassen beides unverändert.
+
+## Einträge
+
+- `art`: `Taufe`, `Tod`, `Trauung`, `Konfirmation`, `Jahrtag`, `Statistik`, `Notiz`, `Buchbeschreibung`.
+- `datum`: ISO, so weit bekannt (`1878-01`, `1878`).
+- `personen[]`: `rolle` (verstorben, Täufling, Vater, Mutter, Ehemann, Ehefrau, Bräutigam, Braut, Vater des Bräutigams, Mutter der Braut, …, Zeuge, Pate, Patin, Taufender), `bezeichnung` (Kind, Witwe, …), `vorname`, `name`, `beruf`, `stand`, `herkunft`, `geboren`. Namen **so wie geschrieben** (Abkürzungen wie „Gg.“ bleiben). Unsichere Lesungen auch hier als `[?…]`, Auflösungen ohne `⟨⟩`.
+- `hausnummer`: Text wie geschrieben, ohne Auszeichnung („386⅓“).
+- `alter`, `ursache`, `bemerkung`: Text oder `null`.
+- `id` (optional): stabile Kennung des Eintrags (`e-` + 8 Hex-Zeichen), sonst wie bei den Zeilen: von Lesepult beim Speichern vergeben, eindeutig je Seite, von Agenten und Werkzeugen unverändert gelassen; neue Einträge ohne `id` sind erlaubt.
+
+## Seite
+
+- `seitentyp`: frei, z. B. `A`–`F` oder `Deckel`.
+- `summen`: angegebene Zahlen und die gezählten Einträge dazu; `art`: `Monat`, `Monat Kinder`, `Jahr`, `Jahr Kinder`, …
+- `fragen`: Fragen an den Nutzer, die nur diese Seite betreffen.
+- `tabstopps` (optional): Spaltenanfänge als Bruchteile der Breite, z. B. `[0.42, 0.62]`; der n-te Tabulator einer Zeile springt in der App an den n-ten Anfang (mehr Tabulatoren → letzter). Ändern: Alt + Klick ins Foto.
+
+## Auszeichnung im Text
+
+| Schreibung | Bedeutung |
+|---|---|
+| `⟨des⟩` | aus Kurzschrift aufgelöst |
+| `[?Ökonom]` | unsichere Lesung (Eintrag in `unsicher`) |
+| `[?]` | nicht gelesen (Eintrag in `unsicher`) |
+| `⟨?⟩` | Kurzschrift-Wortbild, absichtlich nicht gelesen (je Wortbild eins; kein Eintrag in `unsicher`). Die Prüfer tragen die Lesung in der App ein → `⟨Kind⟩` mit Beleg in `aufgeloest`. |
+| `_49_` / `__1878.__` | einfach / doppelt unterstrichen |
+| `(○325)`, `(○)` | eingekreist; `(○)` allein = Kreismarke |
+| `[-…-]` | durchgestrichen |
+| `[4→5]` | überschrieben (alt→neu) |
+| `[-Kasp.-][^J.^]` | getilgt und darüber ersetzt |
+| `[^ledig.^]` | über der Zeile eingefügt, an der Stelle, auf die es sich bezieht |
+| `[v…v]` | unter der Zeile eingefügt (Zusatz, der zu dieser Zeile gehört) |
+| `[□8. ⟨Kd⟩]` | umrahmt |
+| `{rot:…}`, `{blei:…}` | rote Farbe, Bleistift |
+
+Sonst: Rechtschreibung, Abkürzungen und Zeichensetzung wie im Original; `×`, `+`, `oo` bleiben Zeichen.
+
+Geschrieben wird JSON mit kurzen Listen in einer Zeile (höchstens 110 Zeichen), siehe `crates/lesepult-kern/src/format.rs`.
+
+## Nachschlagewerk
+
+Stichwörter, Schreibweisen und Bedeutungen auf drei Ebenen.
+
+Ablage, je Ebene eine Wurzel:
+- **Alle Projekte:** Einstellung `nachschlagewerk`, sonst `<Nextcloud>/Ahnenforschung/Nachschlagewerk` (nur wenn der Ordner existiert).
+- **Dieses Projekt:** `<daten>/_nachschlagen/`.
+- **Ein Schreiber:** `<daten>/_nachschlagen/schreiber/<schreiber-id>/`.
+
+`_nachschlagen` beginnt mit `_`, ist also nie eine Seite.
+
+**Eine Datei je Eintrag:** `<wurzel>/eintraege/<id>.json`, formatiert wie Seiten (Breite 110). Zwei Rechner können gleichzeitig verschiedene Einträge anlegen, ohne sich zu stören. Gespeichert wird mit `stand`-Prüfung wie bei Seiten; ein neuer Eintrag darf eine vorhandene Datei nicht ersetzen. Die vorige Fassung geht nach `<wurzel>/_sicherung/eintraege/<id>.<JJJJMMTT-HHMMSS>.json` (innerhalb derselben Wurzel, nie überschrieben). Zwischendateien (`~` am Anfang) und Dateien ohne `.json` werden still übergangen. Konfliktkopien, kaputte und fremd benannte Dateien werden nicht geladen und als Fehler gemeldet; die übrigen Einträge bleiben nutzbar. Bekannte Felder mit falschem Typ (zum Beispiel `"schreibweisen": "dto"`) werden unverändert zurückgeschrieben, solange sie niemand ändert.
+
+Ids von Schreibern und Einträgen werden zu Datei- und Ordnernamen und müssen aus ASCII-Buchstaben, Ziffern, `-` und `_` bestehen und dürfen kein Windows-Gerätename sein (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`).
+
+Felder (in dieser Reihenfolge, danach unbekannte Felder unverändert in ihrer Reihenfolge):
+
+```json
+{"id": "n-1a2b3c4d", "stichwort": "〃", "schreibweisen": ["dto", "dito"], "art": "abkuerzung",
+ "bedeutung": "dasselbe", "notiz": "", "belege": [{"seite": "VI/SAM_9001.json", "zeile": 3}],
+ "bild": {"kennzeichen": {"seite": "VI/SAM_9001.json", "zeile": 3, "nr": 0}},
+ "geloescht": false, "geaendert": "2026-12-02", "von": "Anna"}
+```
+
+- `id`: `n-` und 8 Hex-Zeichen, gleich dem Dateinamen.
+- `art`: `ausdruck`, `abkuerzung`, `zeichen`, `wortbild` oder frei.
+- `belege`: Kennzeichen von Fundstellen (frei, die App setzt `seite`, `zeile`, `nr`).
+- `bild` (optional, fehlt sonst): `{"kennzeichen": …}` oder `{"datei": "bilder/n-….png"}`.
+
+**Löschen ist nur eine Markierung:** `"geloescht": true`. Die Datei wird nie gelöscht, damit der andere Rechner den Eintrag nicht wiederbelebt. Gelöschte Einträge findet das Nachschlagen nie.
+
+**Nachschlagen:** das Wort wird ohne Auszeichnung (`[?dto]` = `dto`), ohne Groß-/Kleinschreibung und in Unicode-NFC mit `stichwort` und `schreibweisen` verglichen. Reihenfolge der Treffer: Schreiber, Projekt, Alle.
+
+**Schreiber-Zuordnung:** `<daten>/_nachschlagen/schreiber.json`:
+`[{"id": "anna", "name": "Anna", "seiten": [{"ordner": "VI", "von": "SAM_9001", "bis": "SAM_9005"}]}]`.
+Ein Bereich umfasst die Seiten des Ordners von … bis … (Dateiname ohne `.json`, beide Enden eingeschlossen; fehlende Angabe = offen). Das optionale Seitenfeld `schreiber` (Liste von ids) geht vor und gilt statt der Bereiche.
+
+**Adapter (nur lesen, Dateien bleiben unverändert):** `glossar.json` erscheint als Einträge der Projekt-Ebene mit `art: "zeichen"`. Von einem Menschen gelesene Kurzschrift-Wortbilder (`⟨Lesung⟩` mit passendem Rahmen in `kurzschrift_rahmen`, und der Rahmen hat `quelle: "pruefer"` oder `aufgeloest` hat einen Beleg `von: "Prüfer"` mit dieser Lesung) erscheinen als Einträge der Schreiber-Ebene mit `art: "wortbild"`, ein Beleg je Vorkommen. Ein ungelesenes `⟨?⟩` wird nie ein Eintrag; Lesungen schlägt die Software nie vor.
+
+## Projektdatei `<Titel>.lesepult`
+
+Ein ganzes Projekt zum Weitergeben, ein ZIP-Archiv:
+
+- `lesepult.json`: `format` (1), `titel`, `ordner` (Name des Abschriftordners), `seiten`, `fotos` und `fotos_fehlen` (Anzahl). Wird zuletzt geschrieben; ohne sie ist die Datei unvollständig.
+- `Abschrift/…`: der Abschriftordner, immer mit `projekt.json`. Ohne versteckte Dateien, Zwischendateien (`~…`), Arbeitskopien und Sicherungen.
+- `Fotos/…`: die Originalfotos der Seiten unter ihrem Pfad relativ zum Fotoordner (nur auf Wunsch).

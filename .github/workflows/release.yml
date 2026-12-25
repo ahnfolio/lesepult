@@ -1,0 +1,67 @@
+# Baut die Installationsdateien (bauen.yml) und hängt sie an ein GitHub-Release.
+# Von selbst, sobald auf main eine neue Version steht (`version` in Cargo.toml, zu der es noch
+# kein Release gibt). Von Hand (workflow_dispatch) wird nur gebaut und geprobt.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  version:
+    name: Neue Version?
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      neu: ${{ steps.v.outputs.neu }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          DA=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "$TAG" <<< "$DA"; then NEU=nein; else NEU=ja; fi
+          echo "$TAG neu: $NEU"
+          echo "neu=$NEU" >> "$GITHUB_OUTPUT"
+
+  bauen:
+    name: Bauen
+    needs: version
+    if: github.event_name == 'workflow_dispatch' || needs.version.outputs.neu == 'ja'
+    uses: ./.github/workflows/bauen.yml
+
+  veroeffentlichen:
+    name: Release veröffentlichen
+    needs: [version, bauen]
+    if: github.event_name == 'push' && needs.version.outputs.neu == 'ja'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: lesepult-*
+          path: dateien
+          merge-multiple: true
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            dateien/Lesepult-macos.dmg dateien/Lesepult-Setup.exe dateien/Lesepult-x86_64.AppImage \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Lesepult $TAG" \
+            --notes-file packaging/release-hinweise.md \
+            --prerelease

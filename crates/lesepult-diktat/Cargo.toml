@@ -1,0 +1,31 @@
+[package]
+name = "lesepult-diktat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "lesepult_diktat"
+
+[[bin]]
+name = "lesepult-diktat-messen"
+path = "src/bin/messen.rs"
+
+[dependencies]
+lesepult-kern = { path = "../lesepult-kern" }
+bzip2.workspace = true
+cpal.workspace = true
+dirs.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sherpa-onnx.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

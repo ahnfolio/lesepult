@@ -1,0 +1,4 @@
+# Windows: die C-Laufzeit fest einbauen. Sonst startet Lesepult.exe nur auf Rechnern, auf
+# denen das „Visual C++ Redistributable“ schon installiert ist.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

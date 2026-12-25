@@ -1,0 +1,21 @@
+FREMDE BAUSTEINE IN LESEPULT
+
+Lesepult selbst steht unter der GNU General Public License, Version 3 (Datei LICENSE).
+In den fertigen Programmen stecken außerdem die folgenden Bausteine mit ihren eigenen
+Lizenzen.
+
+Schriften: IBM Plex Sans und IBM Plex Mono (SIL Open Font License 1.1, eigene Datei).
+
+Spracherkennung, unter der Apache License 2.0 (Text unten bei „Rust-Bausteine“):
+  sherpa-onnx            https://github.com/k2-fsa/sherpa-onnx
+  kaldi-native-fbank     https://github.com/csukuangfj/kaldi-native-fbank
+  kaldi-native-io        https://github.com/csukuangfj/kaldi_native_io
+  kaldi-hmm-gmm          https://github.com/csukuangfj/kaldi-hmm-gmm
+  kaldi-decoder          https://github.com/k2-fsa/kaldi-decoder
+  kaldifst               https://github.com/k2-fsa/kaldifst
+  OpenFst                https://github.com/csukuangfj/openfst  (Copyright Google LLC)
+  simple-sentencepiece   https://github.com/pkufool/simple-sentencepiece
+
+Das Sprachmodell ist nicht enthalten. Lesepult lädt es erst auf Wunsch: Parakeet TDT 0.6B v3
+von NVIDIA, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), umgewandelt
+vom Projekt sherpa-onnx.

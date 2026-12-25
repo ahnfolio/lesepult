@@ -1,0 +1,45 @@
+[package]
+name = "lesepult-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "lesepult_app"
+
+[[bin]]
+name = "lesepult"
+path = "src/main.rs"
+
+[dependencies]
+iced = { workspace = true, features = ["tokio"] }
+lesepult-kern = { path = "../lesepult-kern" }
+gestalt = { path = "../gestalt" }
+lesepult-diktat = { path = "../lesepult-diktat" }
+rfd.workspace = true
+dirs.workspace = true
+dunce.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+# Arbeitskopie als Graustufenbild für die Felderkennung (Task 25d).
+image.workspace = true
+
+# Systemmenüleiste nur unter macOS; Windows und Linux haben die Menüs im Fenster.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
+[dev-dependencies]
+iced_test.workspace = true
+iced_runtime.workspace = true
+tempfile.workspace = true
+# ODT des Exports in Tests auspacken (Task 33).
+zip.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys.workspace = true

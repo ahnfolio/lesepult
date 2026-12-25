@@ -1,0 +1,52 @@
+Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen, Desktop-App (Vorschau).
+
+## Welche Datei brauche ich?
+
+| Rechner | Datei |
+| --- | --- |
+| **Mac** (alle, ab macOS 11) | `Lesepult-macos.dmg` |
+| **Windows** 10 oder 11 (64 Bit) | `Lesepult-Setup.exe` |
+| **Linux** (64 Bit, Intel/AMD) | `Lesepult-x86_64.AppImage` |
+
+Die Dateien stehen unten unter „Assets“. Entpacken muss man nichts.
+
+Lesepult ist nicht bei Apple oder Microsoft angemeldet. Deshalb warnen Mac und Windows **beim ersten Start**. Das ist hier in Ordnung, wenn die Datei von dieser Seite stammt; danach startet Lesepult ohne Nachfrage. Nach einer neuen Fassung kann die Warnung noch einmal kommen.
+
+### Mac
+
+1. `Lesepult-macos.dmg` doppelklicken. Im Fenster das Symbol **Lesepult** auf **Programme** ziehen.
+2. Im Ordner „Programme“ **Lesepult** doppelklicken. Es kommt eine Meldung, dass Lesepult nicht geöffnet wurde. Auf **Fertig** klicken (nicht „In den Papierkorb legen“).
+3. **Apfel-Menü › Systemeinstellungen … › Datenschutz & Sicherheit** öffnen und ganz nach unten rollen. Neben dem Hinweis auf Lesepult **Dennoch öffnen** klicken, noch einmal **Dennoch öffnen** bestätigen und das Mac-Passwort eingeben.
+
+Bis macOS 14 geht es kürzer: mit der rechten Maustaste auf Lesepult klicken, **Öffnen** wählen und noch einmal **Öffnen** klicken.
+
+### Windows
+
+1. `Lesepult-Setup.exe` herunterladen und doppelklicken. Will der Browser die Datei nicht behalten: bei der Meldung auf **…** klicken, dann **Beibehalten** und **Trotzdem beibehalten**.
+2. Erscheint „Der Computer wurde durch Windows geschützt“: auf **Weitere Informationen** klicken, dann auf **Trotzdem ausführen**. Fehlt dieser Knopf und nennt Windows 11 die „Intelligente App-Steuerung“ (Smart App Control), lässt Windows Programme ohne Anmeldung bei Microsoft gar nicht zu. Dann bitte nichts umstellen, sondern unter „Issues“ melden.
+3. Den Schritten folgen. Ein Administrator-Passwort ist nicht nötig. Danach steht **Lesepult** im Startmenü.
+
+Entfernen: unter Windows 11 **Einstellungen › Apps › Installierte Apps**, unter Windows 10 **Einstellungen › Apps › Apps & Features**; dort bei Lesepult **Deinstallieren** wählen (vorher Lesepult schließen). Einstellungen und Abschriften bleiben erhalten.
+
+### Linux
+
+1. Mit der rechten Maustaste auf `Lesepult-x86_64.AppImage` klicken, **Eigenschaften** wählen und **Als Programm ausführbar** einschalten (je nach Schreibtisch unter „Zugriffsrechte“). Im Terminal: `chmod +x Lesepult-x86_64.AppImage`.
+2. Die Datei doppelklicken.
+
+Passiert dabei nichts, fehlen meist zwei Bausteine des Systems. Unter Ubuntu, Debian und Linux Mint im Terminal: `sudo apt install fuse3 libxkbcommon-x11-0`. Andere Systeme nennen sie ähnlich (`fuse3`, `libxkbcommon-x11`). Nötig ist außerdem eine Grafikumgebung.
+
+### Neue Fassung
+
+Lesepult schließen und die neue Datei genauso öffnen; sie ersetzt die alte Fassung (auf dem Mac beim Ziehen **Ersetzen** wählen). Einstellungen und Abschriften bleiben erhalten.
+
+## Zusammen arbeiten
+
+Zwei Personen können über einen gemeinsamen Ordner (etwa in der Nextcloud) am selben Projekt arbeiten, aber **nicht zugleich an derselben Seite**: Wurde eine Seite anderswo geändert, speichert Lesepult nicht darüber, sondern fragt (Neue Fassung laden, Meine Fassung behalten, Später).
+
+## Stand
+
+Neues Projekt aus einem Fotoordner, Seitenübersicht, Zeilen und Felder aus dem Foto erkennen, Abschreiben neben dem Foto, unsichere Stellen prüfen, Suchen und Ersetzen, Nachschlagewerk, Export (Text, Word, ODT mit Textfeldern), Projekt als eine Datei weitergeben, Diktat (braucht einmalig ein Sprachmodell von 490 MB, der Ton bleibt auf dem Rechner), auf Wunsch Verbindung zu einem KI-Programm (MCP, optional).
+
+## Lizenz
+
+GNU General Public License, Version 3. Die Lizenzen der fremden Bausteine liegen jeder Datei bei.

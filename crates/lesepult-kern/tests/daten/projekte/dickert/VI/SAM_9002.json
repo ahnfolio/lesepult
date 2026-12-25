@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "bild": "SAM_9002.JPG",
+  "ordner": "VI_Matrikel",
+  "unterordner": null,
+  "band": "VI",
+  "arbeitskopie": "_bilder/VI/SAM_9002.jpg",
+  "drehung": 0,
+  "seitentyp": "B",
+  "seite_kopf": "Taufen Februar 1878",
+  "zeilen": [
+    {"n": 1, "y": 0.18, "text": "1. Eintrag Georg Beispiel"},
+    {"n": 2, "y": 0.26, "text": "2. Eintrag Maria Probe"},
+    {"n": 3, "y": 0.34, "text": "3. Eintrag Josef Erfunden"},
+    {"n": 4, "y": 0.42, "text": "4. Eintrag Katharina Muster"},
+    {"n": 5, "y": 0.5, "text": "5. Eintrag Johann Beispiel"}
+  ],
+  "eintraege": [
+    {
+      "nr": 1,
+      "art": "Taufe",
+      "zeilen": [1],
+      "datum": "1878-02-01",
+      "hausnummer": "3",
+      "personen": [{"rolle": "Vater", "vorname": "Josef", "name": "Erfunden"}],
+      "alter": null,
+      "ursache": null,
+      "bemerkung": null
+    }
+  ],
+  "summen": [],
+  "fragen": [],
+  "geprueft": true,
+  "status": "geprueft",
+  "bearbeitet": "2026-11-30"
+}

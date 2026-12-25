@@ -1,0 +1,214 @@
+//! Inspektor, Reiter „Seite“ (Task 27; ohne gewählte Zeile, wie `seitenApparat`,
+//! pruefen.html:1680-1716): Überschrift (`seite_kopf`), Seitentyp (`seitentyp`),
+//! Spaltenanfänge als Text („0.40, 0.63“ → `tabstopps`), Fragen; darunter die Abschnitte der
+//! Zusätze (Einträge: Summen).
+
+use iced::widget::{Column, row, text, text_input};
+use iced::{Alignment, Element, Task};
+use serde_json::Value;
+
+use crate::app::{App, Message};
+use crate::inspektor::{
+    InspektorNachricht as N, InspektorReiter, Puffer, abschnitte, spalte, ueberschrift,
+};
+use crate::projekt::ProjektTab;
+use crate::pruefen::OffeneSeite;
+use gestalt::{info, stil};
+
+/// Ein Textfeld der Seite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeitenFeld {
+    /// „Überschrift“ (`seite_kopf`).
+    Ueberschrift,
+    /// „Seitentyp“ (`seitentyp`).
+    Seitentyp,
+}
+
+impl SeitenFeld {
+    /// Schlüssel in der Seite.
+    pub fn schluessel(self) -> &'static str {
+        match self {
+            SeitenFeld::Ueberschrift => "seite_kopf",
+            SeitenFeld::Seitentyp => "seitentyp",
+        }
+    }
+
+    fn titel(self) -> &'static str {
+        match self {
+            SeitenFeld::Ueberschrift => "Überschrift",
+            SeitenFeld::Seitentyp => "Seitentyp",
+        }
+    }
+}
+
+/// Tooltip der Spaltenanfänge.
+pub const STOPPS_TIPP: &str = "Der 1. Tabulator einer Zeile springt an den 1. Spaltenanfang, der 2. an den 2. … Alt + Klick ins Foto setzt oder verschiebt einen Spaltenanfang, Alt + Klick genau auf eine Linie entfernt ihn.";
+/// Tooltip des Seitentyps.
+pub const SEITENTYP_TIPP: &str = "Art der Seite, wie das Projekt seine Seiten einteilt";
+
+/// Alle Tooltips des Reiters.
+pub const TIPPS: &[&str] = &[STOPPS_TIPP, SEITENTYP_TIPP];
+
+/// Eine Zahl am Anfang von `s` wie JavaScript `parseFloat` (Leerraum vorn zählt nicht,
+/// danach die längste Zahl: Ziffern, Vorzeichen, Punkt, Exponent); `None` ohne Zahl.
+pub fn zahl_js(s: &str) -> Option<f64> {
+    let s = s.trim_start();
+    let ende = s
+        .char_indices()
+        .find(|(_, c)| !matches!(c, '0'..='9' | '+' | '-' | '.' | 'e' | 'E'))
+        .map_or(s.len(), |(i, _)| i);
+    (1..=ende)
+        .rev()
+        .find_map(|n| s[..n].parse::<f64>().ok().filter(|v| v.is_finite()))
+}
+
+/// Spaltenanfänge aus dem Text wie `#stoppsFeld` (pruefen.html:1711-1715): getrennt durch
+/// Leerraum, Komma oder Semikolon, `parseFloat`, nur Werte zwischen 0 und 1, sortiert.
+pub fn stopps_aus_text(s: &str) -> Vec<f64> {
+    let mut st: Vec<f64> = s
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .filter(|t| !t.is_empty())
+        .filter_map(zahl_js)
+        .filter(|x| *x > 0.0 && *x < 1.0)
+        .collect();
+    st.sort_by(f64::total_cmp);
+    st
+}
+
+fn nachricht(n: N) -> Message {
+    Message::Inspektor(n)
+}
+
+fn stopps_text(v: &Value) -> String {
+    v.as_array()
+        .map(|l| {
+            l.iter()
+                .map(|x| match x {
+                    Value::Number(n) => n.to_string(),
+                    x => x.to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .unwrap_or_default()
+}
+
+/// Inhalt des Reiters.
+pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Message> {
+    let d = o.seite.doc();
+    let mut c = spalte();
+    for f in [SeitenFeld::Ueberschrift, SeitenFeld::Seitentyp] {
+        let wert = d.get(f.schluessel()).and_then(Value::as_str).unwrap_or("");
+        let mut kopf = row![ueberschrift(f.titel())]
+            .spacing(6)
+            .align_y(Alignment::Center);
+        if f == SeitenFeld::Seitentyp {
+            kopf = kopf.push(info(SEITENTYP_TIPP));
+        }
+        c = c.push(
+            Column::new().spacing(4).push(kopf).push(
+                text_input("", wert)
+                    .size(13)
+                    .padding([5, 8])
+                    .style(stil::feld)
+                    .on_input(move |s| nachricht(N::SeitenFeld(f, s))),
+            ),
+        );
+    }
+    let jetzt = d.get("tabstopps").cloned().unwrap_or(Value::Null);
+    let wert = o
+        .inspektor_zustand
+        .text(Puffer::Stopps, &jetzt, || stopps_text(&jetzt));
+    c = c.push(
+        Column::new()
+            .spacing(4)
+            .push(
+                row![ueberschrift("Spaltenanfänge"), info(STOPPS_TIPP)]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+            )
+            .push(
+                text_input("0.40, 0.63", &wert)
+                    .size(13)
+                    .padding([5, 8])
+                    .style(stil::feld)
+                    .on_input(|s| nachricht(N::StoppsGeaendert(s))),
+            ),
+    );
+    let fragen: Vec<&str> = d
+        .get("fragen")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let mut f = Column::new().spacing(4).push(ueberschrift("Fragen"));
+    if fragen.is_empty() {
+        f = f.push(text("Keine offenen Fragen").size(13).style(stil::text2));
+    }
+    for (i, frage) in fragen.into_iter().enumerate() {
+        f = f.push(text(format!("{}. {frage}", i + 1)).size(13));
+    }
+    c = c.push(f);
+    // Task 32: „Schreiber dieser Seite“.
+    c = c.push(crate::nachschlagen::schreiber_abschnitt(tab, o));
+    for a in abschnitte(tab, o, InspektorReiter::Seite) {
+        c = c.push(a);
+    }
+    c.into()
+}
+
+impl App {
+    pub(crate) fn seite_nachricht(&mut self, n: N) -> Task<Message> {
+        if self.inspektor_bereit().is_none() {
+            return Task::none();
+        }
+        let Some(o) = self.navigierbar() else {
+            return Task::none();
+        };
+        match n {
+            // Wie `data-sk` (pruefen.html:1710): leer wird `null`.
+            N::SeitenFeld(f, t) => {
+                let neu = if t.is_empty() {
+                    Value::Null
+                } else {
+                    Value::String(t)
+                };
+                let jetzt = o.seite.doc().get(f.schluessel());
+                if jetzt == Some(&neu) || (jetzt.is_none() && neu.is_null()) {
+                    return Task::none();
+                }
+                o.aendern_als(f.titel(), |s| {
+                    s.doc_mut().insert(f.schluessel().into(), neu);
+                });
+            }
+            // Wie `#stoppsFeld`: leer entfernt das Feld (`shift_remove`).
+            N::StoppsGeaendert(t) => {
+                let st = stopps_aus_text(&t);
+                let neu = if st.is_empty() {
+                    Value::Null
+                } else {
+                    Value::Array(st.into_iter().map(Value::from).collect())
+                };
+                let jetzt = o
+                    .seite
+                    .doc()
+                    .get("tabstopps")
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                if jetzt != neu {
+                    let wert = neu.clone();
+                    o.aendern_als("Spaltenanfänge", |s| {
+                        let d = s.doc_mut();
+                        if wert.is_null() {
+                            d.shift_remove("tabstopps");
+                        } else {
+                            d.insert("tabstopps".into(), wert);
+                        }
+                    });
+                }
+                o.inspektor_zustand.puffer.insert(Puffer::Stopps, (t, neu));
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+}

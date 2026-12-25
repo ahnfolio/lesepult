@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "bild": "SAM_1234.JPG",
+  "ordner": "X_Matrikel",
+  "unterordner": null,
+  "band": "X",
+  "arbeitskopie": "_bilder/X/SAM_1234.jpg",
+  "drehung": 0,
+  "seitentyp": "B",
+  "seite_kopf": "Sterbefälle Januar bis März",
+  "zeilen": [
+    {"n": 1, "y": 0.13, "text": "__1878.__"},
+    {
+      "n": 4,
+      "y": 0.212,
+      "text": "[?unehel.] ⟨Kind⟩ ⟨der⟩ [^ledig.^] Anna Muster\t_12_\t3. Jan.",
+      "unsicher": [
+        {
+          "stelle": "[?unehel.]",
+          "x": 0.08,
+          "lesarten": ["unehel."],
+          "zeichen": "kreismarke",
+          "grund": "Schleife mit Querstrich, nicht Kreis"
+        },
+        {
+          "stelle": "⟨Kind⟩",
+          "x": 0.2,
+          "lesarten": [],
+          "zeichen": null,
+          "grund": "Kurzschrift",
+          "kurzschrift": {
+            "zeichen": ["k-k", "v-i", "vb-nd"],
+            "erklaerung": "k-Bogen, i durch Hochstellung, nd-Schleife → Kind"
+          },
+          "kasten": [0.19, 0.2, 0.25, 0.23]
+        }
+      ]
+    }
+  ],
+  "eintraege": [
+    {
+      "nr": 1,
+      "art": "Tod",
+      "zeilen": [4],
+      "datum": "1878-01-03",
+      "hausnummer": "12",
+      "personen": [
+        {"rolle": "verstorben", "bezeichnung": "Kind"},
+        {"rolle": "Mutter", "vorname": "Anna", "name": "Muster", "stand": "ledig"}
+      ],
+      "alter": null,
+      "ursache": null,
+      "bemerkung": null
+    }
+  ],
+  "summen": [{"bezug": "1878-01", "art": "Monat", "zeile": 2, "angegeben": 7, "gezaehlt": 7}],
+  "fragen": ["Ist die Hausnummer 12 oder 17? Das Foto ist an dieser Stelle sehr unscharf und die Tinte verlaufen."],
+  "geprueft": false,
+  "zukunft": {"x": [1, 2]}
+}

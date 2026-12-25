@@ -1,0 +1,565 @@
+//! Bildschirmfotos aller Ansichten zum Vergleich mit den Entwürfen (Werkzeug ohne
+//! Prüfungen, Ruling R8; wie in house-history).
+//! Von Hand: `cargo test -p lesepult-app --test bildschirmfotos -- --ignored`
+//! Ausgabe: `target/bildschirmfotos/*.png` (1440×900 Punkte, doppelt aufgelöst).
+//!
+//! Alle Seiten sind erfunden (Testdaten aus `lesepult-kern/tests/daten`, Namen wie in
+//! `FORMAT.md`), die Fotos werden hier gezeichnet; alles liegt unter `tempfile`.
+
+mod gemeinsam;
+
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use gemeinsam::{ausfuehren, dickert, leere_app, leumundsbuch, senden};
+use gestalt::stil;
+use iced::Theme;
+use iced_test::simulator::Simulator;
+use lesepult_app::app::{App, Menue, Message, Workspace};
+use lesepult_app::felder_werkzeug::FeldNachricht;
+use lesepult_app::inspektor::InspektorNachricht;
+use lesepult_app::speicherdienst::SpeicherStatus;
+use lesepult_app::spiegelseite::SpiegelNachricht;
+use lesepult_kern::nachschlagen::{Ebene, Nachschlag, speichern};
+use lesepult_kern::schreibmarke::Marke;
+use serde_json::{Value, json};
+
+fn ordner() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/bildschirmfotos")
+}
+
+fn simulator(app: &App, groesse: (f32, f32)) -> Simulator<'_, Message> {
+    let settings = iced::Settings {
+        fonts: stil::SCHRIFTEN.iter().map(|f| Cow::Borrowed(*f)).collect(),
+        default_font: stil::SANS,
+        antialiasing: true,
+        ..Default::default()
+    };
+    Simulator::with_size(settings, groesse, app.view())
+}
+
+/// Bildschirmfoto `name`. Vorher darf die Ansicht sich einrichten: Die Felder melden
+/// beim ersten Zeichnen ihre Größe (Foto, Spiegelseite, Liste), erst dann wird
+/// eingepasst; diese Nachrichten gehen an die App, bis keine mehr kommen.
+fn foto(app: &mut App, name: &str) {
+    foto_bei(app, name, gemeinsam::FENSTER);
+}
+
+/// Wie [`foto`] in einem Fenster dieser Größe.
+fn foto_bei(app: &mut App, name: &str, groesse: (f32, f32)) {
+    senden(app, Message::FensterGroesse(groesse.into()));
+    for _ in 0..5 {
+        let neu: Vec<Message> = {
+            let mut ui = simulator(app, groesse);
+            let _ = ui.snapshot(&Theme::Light);
+            ui.into_messages().collect()
+        };
+        if neu.is_empty() {
+            break;
+        }
+        for m in neu {
+            senden(app, m);
+        }
+    }
+    let mut ui = simulator(app, groesse);
+    // Bilder über 2 MiB lädt iced_wgpu im Hintergrund hoch und zeichnet sie erst im
+    // nächsten Bild (Task 21): darum zwei Aufnahmen, die zweite zählt.
+    let _ = ui.snapshot(&Theme::Light);
+    let bild = ui.snapshot(&Theme::Light).unwrap();
+    std::fs::create_dir_all(ordner()).unwrap();
+    for eintrag in std::fs::read_dir(ordner()).into_iter().flatten().flatten() {
+        if eintrag.file_name().to_string_lossy().starts_with(name) {
+            let _ = std::fs::remove_file(eintrag.path());
+        }
+    }
+    let _ = bild.matches_image(ordner().join(name));
+}
+
+/// Kleiner fester Zufall (keine Abhängigkeit, jedes Mal dasselbe Bild).
+struct Zufall(u64);
+
+impl Zufall {
+    fn naechste(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as f64) / f64::from(u32::MAX >> 1)
+    }
+}
+
+/// Zeichnet ein Testfoto, das wie eine beschriebene Seite aussieht: Papier mit Rand und
+/// je Zeile „Wörter“ aus Tintenschleifen an ihrer Höhe `y` (von `x0` bis `x1`, sonst
+/// 8–88 % der Breite). Nie ein echtes Foto.
+fn blatt(pfad: &Path, seite: &Value, breite: u32, hoehe: u32) {
+    std::fs::create_dir_all(pfad.parent().unwrap()).unwrap();
+    let mut bild = image::RgbImage::from_fn(breite, hoehe, |x, y| {
+        let rand = x < 18 || y < 18 || x > breite - 18 || y > hoehe - 18;
+        if rand {
+            image::Rgb([92, 84, 72])
+        } else {
+            let k = ((x / 7 + y / 11) % 5) as u8;
+            image::Rgb([236 - k, 228 - k, 210 - k])
+        }
+    });
+    let mut z = Zufall(u64::from(breite) * 31 + u64::from(hoehe));
+    let w = f64::from(breite);
+    let h = f64::from(hoehe);
+    let leer = Vec::new();
+    for zeile in seite["zeilen"].as_array().unwrap_or(&leer) {
+        let Some(y) = zeile["y"].as_f64() else {
+            continue;
+        };
+        let text = zeile["text"].as_str().unwrap_or("");
+        if text.trim().is_empty() {
+            continue;
+        }
+        let x0 = zeile["x0"].as_f64().unwrap_or(0.08);
+        let x1 = zeile["x1"]
+            .as_f64()
+            .unwrap_or((0.08 + text.chars().count() as f64 * 0.014).min(0.9));
+        let gx = y * h;
+        let gross = h * 0.011;
+        let mut x = x0 * w;
+        while x < x1 * w {
+            let laenge = (0.03 + z.naechste() * 0.07) * w;
+            let ende = (x + laenge).min(x1 * w);
+            let mut t = x;
+            while t < ende {
+                let phase = (t - x) / (gross * 0.55);
+                let yy =
+                    gx - gross * (0.5 + 0.5 * phase.sin()) * (0.6 + 0.4 * (phase * 0.37).cos());
+                for d in 0..3 {
+                    let px = t as i64;
+                    let py = yy as i64 + d;
+                    if px >= 0 && py >= 0 && (px as u32) < breite && (py as u32) < hoehe {
+                        bild.put_pixel(px as u32, py as u32, image::Rgb([48, 40, 34]));
+                    }
+                }
+                t += 0.5;
+            }
+            x = ende + (0.012 + z.naechste() * 0.01) * w;
+        }
+    }
+    bild.save_with_format(pfad, image::ImageFormat::Jpeg)
+        .unwrap();
+}
+
+/// Öffnet das Projekt `daten` (Arbeitsordner `arbeit`) und startet seine Zusätze und
+/// das Nachschlagewerk, wie beim Öffnen über den Dialog.
+fn oeffnen(app: &mut App, daten: &Path, arbeit: &Path) {
+    app.projekt_laden_sofort(daten, arbeit);
+    assert_eq!(app.tabs.len(), 2, "Projekt geöffnet: {:?}", app.meldung);
+    let t = app.projekt_mut().unwrap().zusaetze_starten();
+    ausfuehren(app, t);
+    let e = app.einstellungen.clone();
+    let t = lesepult_app::nachschlagen::starten(app.projekt_mut().unwrap(), &e, None);
+    ausfuehren(app, t);
+}
+
+fn lesen(pfad: &Path) -> Value {
+    serde_json::from_slice(&std::fs::read(pfad).unwrap()).unwrap()
+}
+
+/// Fotos für alle Seiten der Dickert-Kopie (Arbeitskopien unter `arbeit/_bilder`).
+fn dickert_fotos(daten: &Path, arbeit: &Path) {
+    for rel in ["VI/SAM_9001", "VI/SAM_9002", "VII/SAM_9010"] {
+        let seite = lesen(&daten.join(format!("{rel}.json")));
+        blatt(
+            &arbeit.join(format!("_bilder/{rel}.jpg")),
+            &seite,
+            1000,
+            1500,
+        );
+    }
+}
+
+/// Erfundene Seite mit zwei Textfeldern (links Name, rechts Bemerkung) und Zeilen mit
+/// Lage, für die Spiegelseite.
+fn feldseite() -> Value {
+    json!({
+        "bild": "SAM_9004.JPG",
+        "arbeitskopie": "_bilder/VI/SAM_9004.jpg",
+        "seite_kopf": "Taufen März 1878",
+        "felder": [
+            {"id": "f-kopf", "kasten": [0.08, 0.06, 0.92, 0.12]},
+            {"id": "f-links", "kasten": [0.08, 0.14, 0.6, 0.62]},
+            {"id": "f-rechts", "kasten": [0.62, 0.14, 0.92, 0.62]}
+        ],
+        "zeilen": [
+            {"n": 1, "y": 0.1, "x0": 0.3, "x1": 0.7, "text": "Taufen im März 1878", "feld": "f-kopf"},
+            {"n": 2, "y": 0.2, "x0": 0.1, "x1": 0.55, "text": "Anna Muster, Tochter des", "feld": "f-links"},
+            {"n": 3, "y": 0.25, "x0": 0.1, "x1": 0.52, "text": "Georg Beispiel, Bauer", "feld": "f-links"},
+            {"n": 4, "y": 0.3, "x0": 0.1, "x1": 0.5, "text": "und der Maria Probe", "feld": "f-links"},
+            {"n": 5, "y": 0.2, "x0": 0.64, "x1": 0.88, "text": "geb. 3. März", "feld": "f-rechts"},
+            {"n": 6, "y": 0.25, "x0": 0.64, "x1": 0.86, "text": "Haus Nr. 12", "feld": "f-rechts"},
+            {"n": 7, "y": 0.4, "x0": 0.1, "x1": 0.56, "text": "Josef Erfunden, Häcker", "feld": "f-links"},
+            {"n": 8, "y": 0.45, "x0": 0.1, "x1": 0.5, "text": "Sohn des Johann", "feld": "f-links"},
+            {"n": 9, "y": 0.5, "x0": 0.1, "x1": 0.4, "text": "", "feld": "f-links"},
+            {"n": 10, "y": 0.3, "x0": 0.64, "x1": 0.86, "text": "ev. getauft", "feld": "f-rechts"}
+        ]
+    })
+}
+
+/// Projekt „Kirchenbuch“ für die Fundstellen: dieselbe unsichere Stelle auf drei
+/// erfundenen Seiten.
+fn kirchenbuch(wurzel: &Path) -> (PathBuf, PathBuf) {
+    let daten = wurzel.join("Kirchenbuch");
+    let arbeit = wurzel.join("arbeit-kirchenbuch");
+    std::fs::create_dir_all(&daten).unwrap();
+    std::fs::write(
+        daten.join("projekt.json"),
+        json!({"titel": "Kirchenbuch", "muster": "frei", "zusaetze": []}).to_string(),
+    )
+    .unwrap();
+    let seite = |name: &str, zeilen: Value| {
+        json!({
+            "bild": format!("{name}.JPG"),
+            "arbeitskopie": format!("_bilder/{name}.jpg"),
+            "seite_kopf": format!("Taufen, Blatt {name}"),
+            "zeilen": zeilen
+        })
+    };
+    let a = seite(
+        "A",
+        json!([
+            {"n": 1, "y": 0.2, "x0": 0.1, "x1": 0.62, "text": "Anna [?Treudlein] Muster", "unsicher": [
+                {"stelle": "[?Treudlein]", "x": 0.3, "lesarten": ["Treudlein", "Träudlein"],
+                 "zeichen": null, "grund": "e oder ä"}]},
+            {"n": 2, "y": 0.245, "x0": 0.1, "x1": 0.6, "text": "Georg Beispiel, Bauer"},
+            {"n": 3, "y": 0.29, "x0": 0.1, "x1": 0.62, "text": "Johann Muster, Häcker"},
+            {"n": 4, "y": 0.335, "x0": 0.1, "x1": 0.7, "text": "Tochter des Peter Probe"}
+        ]),
+    );
+    let b = seite(
+        "B",
+        json!([
+            {"n": 1, "y": 0.2, "x0": 0.1, "x1": 0.65, "text": "Maria [?Treudlein] Beispiel", "unsicher": [
+                {"stelle": "[?Treudlein]", "x": 0.3, "lesarten": ["Treudlein", "Trendlein"],
+                 "zeichen": null, "grund": "u oder n"}]},
+            {"n": 2, "y": 0.245, "x0": 0.1, "x1": 0.55, "text": "Kind des Peter Probe"},
+            {"n": 3, "y": 0.29, "x0": 0.1, "x1": 0.62, "text": "Eva [?Treudlein] Erfunden", "unsicher": [
+                {"stelle": "[?Treudlein]", "x": 0.25, "lesarten": ["Treudlein"],
+                 "zeichen": null, "grund": ""}]}
+        ]),
+    );
+    let c = seite(
+        "C",
+        json!([
+            {"n": 1, "y": 0.25, "x0": 0.1, "x1": 0.6, "text": "Josef [?Treudlein] Muster", "unsicher": [
+                {"stelle": "[?Treudlein]", "x": 0.3, "lesarten": ["Treudlein"],
+                 "zeichen": null, "grund": "Schleife unklar"}]}
+        ]),
+    );
+    for (name, s) in [("A", a), ("B", b), ("C", c)] {
+        std::fs::write(daten.join(format!("{name}.json")), s.to_string()).unwrap();
+        blatt(&arbeit.join(format!("_bilder/{name}.jpg")), &s, 900, 1200);
+    }
+    (daten, arbeit)
+}
+
+fn eintrag(id: &str, stichwort: &str, art: &str, bedeutung: &str) -> Nachschlag {
+    Nachschlag {
+        id: id.into(),
+        stichwort: stichwort.into(),
+        art: art.into(),
+        bedeutung: bedeutung.into(),
+        geaendert: "2026-12-01".into(),
+        ..Nachschlag::default()
+    }
+}
+
+#[test]
+#[ignore]
+fn bildschirmfotos() {
+    // 01: Start ohne Projekt.
+    {
+        let (_a, mut app) = leere_app();
+        foto(&mut app, "01-start");
+    }
+
+    // 02, 04, 05, 08–11, 13: Dickert-Kopie mit gezeichneten Fotos.
+    {
+        let (d, daten, arbeit) = dickert();
+        dickert_fotos(&daten, &arbeit);
+        // Nachschlagewerk: Projekt-Ebene und „Alle Projekte“.
+        let alle = d.path().join("Nachschlagewerk");
+        for (wurzel, liste) in [
+            (
+                daten.join("_nachschlagen"),
+                vec![
+                    eintrag("n-0000000a", "dto", "abkuerzung", "dito, ebenso"),
+                    eintrag("n-0000000b", "Pfarrhof", "ausdruck", "Haus des Pfarrers"),
+                    eintrag("n-0000000c", "unehel.", "abkuerzung", "unehelich"),
+                ],
+            ),
+            (
+                alle.clone(),
+                vec![
+                    eintrag("n-0000000d", "obiit", "ausdruck", "ist gestorben (lat.)"),
+                    eintrag("n-0000000e", "Kd", "abkuerzung", "Kind"),
+                ],
+            ),
+        ] {
+            for n in &liste {
+                speichern(&wurzel, n, None, "20261218-101500").unwrap();
+            }
+        }
+        let (_a, mut app) = leere_app();
+        app.einstellungen.nachschlagewerk = Some(alle.clone());
+        oeffnen(&mut app, &daten, &arbeit);
+        senden(&mut app, Message::SeiteWaehlen("VI/SAM_9001.json".into()));
+        senden(&mut app, Message::SeitenKarten(true));
+        foto(&mut app, "02-seiten-dickert");
+
+        // 04: Prüfen mit Spiegelseite, eine unsichere Stelle gewählt.
+        senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+        senden(&mut app, Message::SeiteOeffnen("VI/SAM_9001.json".into()));
+        senden(&mut app, Message::FotoEinpassen);
+        senden(&mut app, Message::NaechsteStelle);
+        foto(&mut app, "04-pruefen");
+
+        // 05: Zeile bearbeiten mit der Kontextleiste.
+        senden(&mut app, Message::Bearbeiten(2));
+        foto(&mut app, "05-pruefen-kontextleiste");
+        senden(&mut app, Message::EditorAbbrechen);
+
+        // 10: Nachschlagen.
+        senden(&mut app, Message::NachschlagenZeigen);
+        foto(&mut app, "10-nachschlagen");
+
+        // 13: Werkzeug „Felder“ mit „Zuschnitt …“.
+        senden(&mut app, Message::Feld(FeldNachricht::Umschalten));
+        senden(&mut app, Message::Lupe(0.8));
+        senden(&mut app, Message::Feld(FeldNachricht::ZuschnittBeginnen));
+        senden(
+            &mut app,
+            Message::Feld(FeldNachricht::ZuschnittGezogen([0.04, 0.05, 0.96, 0.95])),
+        );
+        foto(&mut app, "13-felder-zuschnitt");
+        senden(&mut app, Message::Feld(FeldNachricht::ZuschnittAbbrechen));
+        senden(&mut app, Message::Feld(FeldNachricht::Umschalten));
+        senden(&mut app, Message::FotoEinpassen);
+
+        // 09: Einstellungen.
+        senden(&mut app, Message::EinstellungenZeigen);
+        foto(&mut app, "09-einstellungen");
+        senden(&mut app, Message::EinstellungenSchliessen);
+
+        // 11: Export.
+        senden(&mut app, Message::ExportZeigen);
+        foto(&mut app, "11-export");
+        senden(&mut app, Message::ExportSchliessen);
+
+        // 08: Konflikt – die Seite wurde anderswo geändert, während sie hier offen ist.
+        let t0 = Instant::now();
+        app.uhr.stellen(t0, "2026-12-04T14:02:05");
+        senden(&mut app, Message::FotoSpalte(0.3));
+        let datei = daten.join("VI/SAM_9001.json");
+        let mut fremd = lesen(&datei);
+        fremd["seite_kopf"] = json!("Taufen Februar 1878");
+        std::fs::write(&datei, serde_json::to_string_pretty(&fremd).unwrap()).unwrap();
+        senden(&mut app, Message::Takt(t0 + Duration::from_secs(2)));
+        foto(&mut app, "08-konflikt");
+    }
+
+    // 03, 06: Leumundsbuch (freies Projekt), 06 auf einer leeren Seite.
+    {
+        let d = tempfile::tempdir().unwrap();
+        let daten = leumundsbuch(d.path(), false);
+        let arbeit = d.path().join("arbeit");
+        for nr in 4588..=4612 {
+            let rel = format!("Heft 1/DSC0{nr}");
+            let mut seite = lesen(&daten.join(format!("{rel}.json")));
+            seite["arbeitskopie"] = json!(format!("_bilder/DSC0{nr}.jpg"));
+            seite["zeilen"][0]["y"] = json!(0.2);
+            seite["zeilen"][1]["y"] = json!(0.245);
+            // Das Foto ist beschrieben, auch wenn die Seite (DSC04590) noch leer ist.
+            let mut foto = seite.clone();
+            for i in 3..=14 {
+                foto["zeilen"].as_array_mut().unwrap().push(
+                    json!({"y": 0.2 + 0.045 * f64::from(i - 1), "text": "Zeile mit Schrift"}),
+                );
+            }
+            blatt(
+                &arbeit.join(format!("_bilder/DSC0{nr}.jpg")),
+                &foto,
+                900,
+                1300,
+            );
+            if nr == 4590 {
+                seite["zeilen"] = json!([]);
+            }
+            std::fs::write(daten.join(format!("{rel}.json")), seite.to_string()).unwrap();
+        }
+        let (_a, mut app) = leere_app();
+        oeffnen(&mut app, &daten, &arbeit);
+        senden(
+            &mut app,
+            Message::SeiteWaehlen("Heft 1/DSC04588.json".into()),
+        );
+        foto(&mut app, "03-seiten-leumund");
+        senden(&mut app, Message::WorkspaceWaehlen(Workspace::Abschreiben));
+        senden(
+            &mut app,
+            Message::SeiteOeffnen("Heft 1/DSC04590.json".into()),
+        );
+        foto(&mut app, "06-abschreiben");
+    }
+
+    // 07: Fundstellen nach dem Übernehmen einer Lesart.
+    {
+        let d = tempfile::tempdir().unwrap();
+        let (daten, arbeit) = kirchenbuch(d.path());
+        let (_a, mut app) = leere_app();
+        oeffnen(&mut app, &daten, &arbeit);
+        senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+        senden(&mut app, Message::SeiteOeffnen("A.json".into()));
+        senden(&mut app, Message::FotoEinpassen);
+        senden(&mut app, Message::ZeileWaehlen(Some(0)));
+        senden(
+            &mut app,
+            Message::Inspektor(InspektorNachricht::StelleWaehlen(0)),
+        );
+        senden(
+            &mut app,
+            Message::Inspektor(InspektorNachricht::LesartUebernehmen(1)),
+        );
+        foto(&mut app, "07-fundstellen");
+    }
+
+    // 12: Spiegelseite mit Feldern neben dem gezeichneten Foto.
+    {
+        let (_d, daten, arbeit) = dickert();
+        dickert_fotos(&daten, &arbeit);
+        let seite = feldseite();
+        std::fs::write(daten.join("VI/SAM_9004.json"), seite.to_string()).unwrap();
+        blatt(&arbeit.join("_bilder/VI/SAM_9004.jpg"), &seite, 1000, 1500);
+        let (_a, mut app) = leere_app();
+        oeffnen(&mut app, &daten, &arbeit);
+        senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+        senden(&mut app, Message::SeiteOeffnen("VI/SAM_9004.json".into()));
+        senden(&mut app, Message::FotoEinpassen);
+        senden(&mut app, Message::Spiegel(SpiegelNachricht::Hover(Some(2))));
+        foto(&mut app, "12-spiegelseite");
+
+        // 14–17: das Band (Task 25o) neben dem Entwurf „Variante A“: Ergebnisse der Suche
+        // und die Auswahl „Ansicht“ offen, dann schmale Fenster und ein aktives Werkzeug.
+        senden(&mut app, Message::Spiegel(SpiegelNachricht::Hover(None)));
+        let mut n = eintrag("n-0000001a", "Beispiel", "name", "Familienname, Zellingen");
+        n.belege = (1..=3)
+            .map(|z| json!({"seite": "VI/SAM_9004.json", "zeile": z}))
+            .collect();
+        speichern(&daten.join("_nachschlagen"), &n, None, "20261218-101500").unwrap();
+        senden(&mut app, Message::NachschlagenNeuLaden(Ebene::Projekt));
+        senden(
+            &mut app,
+            Message::Spiegel(SpiegelNachricht::Doppelklick(Marke { zeile: 2, pos: 8 })),
+        );
+        for (breite, name) in [
+            (1440.0, "14-band-1440"),
+            (1280.0, "14-band-1280"),
+            (1024.0, "14-band-1024"),
+        ] {
+            foto_bei(&mut app, name, (breite, 860.0));
+        }
+        // Die Titelzeile mit Status, im schmalen Fenster.
+        let status = |app: &mut App, s: SpeicherStatus| {
+            app.projekt_mut().unwrap().offen.as_mut().unwrap().speicher = s;
+        };
+        status(&mut app, SpeicherStatus::Gespeichert("14:02".into()));
+        foto_bei(&mut app, "19-titel-gespeichert-1024", (1024.0, 860.0));
+        status(
+            &mut app,
+            SpeicherStatus::Fehler {
+                text: "Der Ordner antwortet nicht".into(),
+                naechster_versuch: Instant::now(),
+            },
+        );
+        foto_bei(&mut app, "19-titel-fehler-1024", (1024.0, 860.0));
+        foto_bei(&mut app, "19-titel-fehler-800", (800.0, 860.0));
+        status(&mut app, SpeicherStatus::Sauber);
+        senden(&mut app, Message::Suche("Beispiel".into()));
+        senden(&mut app, Message::SucheAbschicken);
+        foto_bei(&mut app, "15-band-suche", (1440.0, 860.0));
+        foto_bei(&mut app, "15-band-suche-1024", (1024.0, 860.0));
+        senden(&mut app, Message::SucheSchliessen);
+        senden(&mut app, Message::MenueUmschalten(Menue::AnsichtFuss));
+        foto_bei(&mut app, "16-band-ansicht", (1440.0, 860.0));
+        foto_bei(&mut app, "16-band-ansicht-1024", (1024.0, 860.0));
+        senden(&mut app, Message::MenueUmschalten(Menue::Workspace));
+        foto_bei(&mut app, "16-band-modus", (1440.0, 860.0));
+        senden(&mut app, Message::MenueSchliessen);
+        senden(&mut app, Message::Feld(FeldNachricht::RahmenModus));
+        foto_bei(&mut app, "17-band-werkzeug", (1440.0, 860.0));
+        senden(&mut app, Message::MenueSchliessen);
+        senden(&mut app, Message::WorkspaceWaehlen(Workspace::Abschreiben));
+        foto_bei(&mut app, "17-band-abschreiben-1024", (1024.0, 860.0));
+        let gruppe = Menue::Gruppe(lesepult_app::band::GruppeArt::Felder);
+        senden(&mut app, Message::MenueUmschalten(gruppe));
+        foto_bei(&mut app, "17-band-560", (560.0, 860.0));
+        senden(&mut app, Message::MenueSchliessen);
+
+        // Der Tooltip „unterstrichen“ (nur beim Darüberfahren zu sehen).
+        senden(
+            &mut app,
+            Message::FensterGroesse(iced::Size::new(1440.0, 860.0)),
+        );
+        let mut ui = simulator(&app, (1440.0, 860.0));
+        let _ = ui.snapshot(&Theme::Light);
+        let ort = ui
+            .find(lesepult_app::band::knopf_id("unterstrichen"))
+            .unwrap()
+            .bounds()
+            .center();
+        gemeinsam::schweben(&mut ui, ort);
+        let bild = ui.snapshot(&Theme::Light).unwrap();
+        let ziel = ordner().join("18-band-tooltip-wgpu.png");
+        let _ = std::fs::remove_file(&ziel);
+        let _ = bild.matches_image(ordner().join("18-band-tooltip"));
+    }
+}
+
+#[test]
+#[ignore = "Werkzeug: zeichnet Bildschirmfotos"]
+fn neues_projekt() {
+    use lesepult_app::neu::NeuNachricht as N;
+    use lesepult_app::weitergabe::WeitergabeNachricht as W;
+    let (d, mut app) = leere_app();
+    foto(&mut app, "neu-1-start");
+    let fotos = d.path().join("Fotos");
+    for i in 1..=6 {
+        gemeinsam::testfoto(&fotos.join(format!("S{i}.jpg")), 600, 800, [235, 230, 215]);
+    }
+    std::fs::write(fotos.join("IMG_7.HEIC"), b"x").unwrap();
+    std::fs::write(fotos.join("S8.jpg"), b"x").unwrap();
+    senden(&mut app, Message::Neu(N::Zeigen));
+    senden(&mut app, Message::Neu(N::FotosGewaehlt(Some(fotos))));
+    senden(&mut app, Message::Neu(N::Name("Tagebuch 1899".into())));
+    foto(&mut app, "neu-2-dialog");
+    let t = app.update(Message::Neu(N::Anlegen));
+    for m in gemeinsam::nachrichten(t) {
+        let lauf = app.update(m);
+        let _ = app.update(Message::Neu(N::Fortschritt(
+            app.lauf.as_ref().unwrap().nr,
+            3,
+            7,
+        )));
+        foto(&mut app, "neu-3-lauf");
+        ausfuehren(&mut app, lauf);
+    }
+    foto(&mut app, "neu-4-bericht");
+    senden(&mut app, Message::Neu(N::BerichtSchliessen));
+    foto(&mut app, "neu-5-seiten");
+    senden(&mut app, Message::Weitergabe(W::Zeigen));
+    foto(&mut app, "neu-6-weitergeben");
+    let datei = d.path().join("Tagebuch.lesepult");
+    senden(
+        &mut app,
+        Message::Weitergabe(W::ZielGewaehlt(Some(datei.clone()))),
+    );
+    senden(&mut app, Message::Neu(N::BerichtSchliessen));
+    senden(&mut app, Message::Weitergabe(W::DateiGewaehlt(Some(datei))));
+    foto(&mut app, "neu-7-einlesen");
+}

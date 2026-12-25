@@ -1,0 +1,24 @@
+[package]
+name = "lesepult-kern"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+sha1.workspace = true
+uuid.workspace = true
+image.workspace = true
+unicode-normalization.workspace = true
+zip.workspace = true
+dunce.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+roxmltree.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys.workspace = true

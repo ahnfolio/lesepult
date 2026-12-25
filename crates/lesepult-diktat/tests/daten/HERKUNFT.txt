@@ -1,0 +1,2 @@
+probe-de.wav: erzeugt mit der freien Stimme „Thorsten“ (Thorsten-Voice, de_DE, CC0) und Piper.
+Text: Montag, den dritten März. Heute war schönes Wetter, wir gingen nach Zellingen.

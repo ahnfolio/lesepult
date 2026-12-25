@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "bild": "SAM_9001.JPG",
+  "ordner": "VI_Matrikel",
+  "unterordner": null,
+  "band": "VI",
+  "arbeitskopie": "_bilder/VI/SAM_9001.jpg",
+  "drehung": 0,
+  "seitentyp": "A",
+  "seite_kopf": "Taufen Januar 1878",
+  "tabstopps": [0.42, 0.62],
+  "zeilen": [
+    {"n": 1, "y": 0.13, "text": "__1878.__"},
+    {
+      "n": 2,
+      "y": 0.195,
+      "text": "_Januar_\t⟨Kind⟩ ⟨?⟩ Anna Muster\t12",
+      "spalten": [0.1, 0.42, 0.7],
+      "grundlinie": [[0.05, 0.2], [0.5, 0.202], [0.95, 0.2]]
+    },
+    {
+      "n": 3,
+      "y": 0.26,
+      "text": "[?unehel.] ⟨Kind⟩ ⟨der⟩ [^ledig.^] Anna Muster\t_12_\t3. Jan.",
+      "unsicher": [
+        {
+          "stelle": "[?unehel.]",
+          "x": 0.08,
+          "lesarten": ["unehel.", "ehel."],
+          "zeichen": "kreismarke",
+          "grund": "Schleife mit Querstrich, nicht Kreis"
+        }
+      ],
+      "aufgeloest": [{"stelle": "⟨Kind⟩", "lesung": "Kind", "x": 0.2, "zeichen": "s-kind", "von": "Prüfer"}],
+      "fremdlesungen": [
+        {
+          "quelle": "Transkribus Beispiel",
+          "text": "unehel. Kind der ledig Anna Muster",
+          "datum": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "y": 0.325,
+      "text": "Georg [?Beispiel] ⟨Kd⟩ [?⟨Ehefrau⟩] Maria Probe\t7",
+      "unsicher": [
+        {
+          "stelle": "[?Beispiel]",
+          "x": 0.1,
+          "lesarten": ["Beispiel", "Beispeil"],
+          "zeichen": null,
+          "grund": "zweites e unklar",
+          "pruefer": true,
+          "maschine": false
+        },
+        {
+          "stelle": "[?⟨Ehefrau⟩]",
+          "x": 0.5,
+          "lesarten": ["Ehefrau"],
+          "zeichen": null,
+          "grund": "Kurzschrift, Hochstellung",
+          "kurzschrift": {"zeichen": ["v-e", "vb-fr", "?:Schleife unten"], "erklaerung": "e, fr-Verbindung → Ehefrau"},
+          "falsch": true,
+          "bisher": "Ehemann",
+          "kasten": [0.5, 0.3, 0.58, 0.35],
+          "umriss": [[0.5, 0.3], [0.58, 0.3], [0.58, 0.35], [0.5, 0.35]]
+        }
+      ],
+      "kurzschrift_rahmen": [
+        {"nr": 0, "stelle": "⟨Kd⟩", "kasten": [0.3, 0.3, 0.36, 0.35], "quelle": "auto"},
+        {
+          "nr": 1,
+          "stelle": "[?⟨Ehefrau⟩]",
+          "kasten": [0.5, 0.3, 0.58, 0.35],
+          "quelle": "pruefer",
+          "umriss": [[0.5, 0.3], [0.58, 0.3], [0.58, 0.35], [0.5, 0.35]]
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "y": 0.39,
+      "text": "Josef [^Erfunden^] ⟨?⟩ ⟨?⟩\t9",
+      "unsicher": [],
+      "notiz": "Zeile darunter beschnitten"
+    },
+    {
+      "n": 6,
+      "y": 0.49,
+      "text": "6. Probezeile [?] Maria Probe",
+      "unsicher": [{"stelle": "[?]", "x": 0.7, "lesarten": [], "zeichen": null, "grund": "nicht gelesen"}],
+      "seite_teil": "links"
+    },
+    {"n": 7, "y": 0.555, "text": "7. Probezeile Georg Beispiel"},
+    {"n": 8, "y": 0.62, "text": "8. Probezeile Maria Probe"},
+    {"n": 9, "y": 0.685, "text": "9. Probezeile Josef Erfunden"},
+    {"n": 10, "y": 0.75, "text": "10. Probezeile Katharina Muster"},
+    {"n": 11, "y": 0.815, "text": "11. Probezeile Johann Beispiel"},
+    {"n": 12, "y": 0.88, "text": "12. Probezeile Anna Muster"}
+  ],
+  "eintraege": [
+    {
+      "nr": 1,
+      "art": "Taufe",
+      "zeilen": [3],
+      "datum": "1878-01-03",
+      "hausnummer": "12",
+      "personen": [
+        {"rolle": "Täufling", "bezeichnung": "Kind"},
+        {"rolle": "Mutter", "vorname": "Anna", "name": "Muster", "stand": "ledig"}
+      ],
+      "alter": null,
+      "ursache": null,
+      "bemerkung": null
+    },
+    {
+      "nr": 2,
+      "art": "Taufe",
+      "zeilen": [4],
+      "datum": "1878-01",
+      "hausnummer": "7",
+      "personen": [
+        {"rolle": "Vater", "vorname": "Georg", "name": "Beispiel"},
+        {"rolle": "Mutter", "vorname": "Maria", "name": "Probe"}
+      ],
+      "alter": null,
+      "ursache": null,
+      "bemerkung": "Name unsicher"
+    },
+    {"nr": 3, "art": "Statistik", "zeilen": [1, 2], "datum": "1878", "personen": []}
+  ],
+  "summen": [{"bezug": "1878-01", "art": "Monat", "zeile": 2, "angegeben": 2, "gezaehlt": 2}],
+  "fragen": ["Ist die Hausnummer 7 oder 1?"],
+  "geprueft": false,
+  "zukunft": {"flag": true, "werte": [1, 2.5, "x"]}
+}

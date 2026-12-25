@@ -1,0 +1,45 @@
+{
+  "bild": "SAM_0003.JPG",
+  "zeilen": [
+    {
+      "n": 4,
+      "y": 0.3,
+      "text": "Anna ⟨?⟩ Muster ⟨?⟩ und ⟨?⟩",
+      "kurzschrift_rahmen": [
+        {"nr": 0, "stelle": "⟨?⟩", "kasten": [0.2, 0.29, 0.25, 0.31], "quelle": "auto", "eigen": 1},
+        {
+          "nr": 1,
+          "stelle": "⟨?⟩",
+          "kasten": [0.5, 0.29, 0.55, 0.31],
+          "quelle": "pruefer",
+          "umriss": [[0.5, 0.29], [0.55, 0.29], [0.55, 0.31]]
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "y": 0.4,
+      "text": "[?⟨Kd⟩] Muster",
+      "unsicher": [
+        {
+          "stelle": "[?⟨Kd⟩]",
+          "x": 0.1,
+          "lesarten": ["Kind"],
+          "zeichen": "",
+          "grund": "Kurzschrift",
+          "kasten": [0.08, 0.39, 0.12, 0.41],
+          "umriss": [[0.08, 0.39], [0.12, 0.39], [0.12, 0.41]]
+        }
+      ]
+    }
+  ],
+  "eintraege": [
+    {
+      "nr": 1,
+      "art": "Taufe",
+      "zeilen": [5],
+      "bemerkung": "[?Kd] getauft",
+      "personen": [{"bezeichnung": "[?Kd]", "name": "Muster"}]
+    }
+  ]
+}

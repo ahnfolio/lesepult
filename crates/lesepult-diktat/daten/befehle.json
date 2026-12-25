@@ -1,0 +1,18 @@
+[
+  {"sagen": ["neue Zeile", "Neuzeile", "nächste Zeile"], "tun": "zeile_weiter"},
+  {"sagen": ["Einrückung", "Tabulator"], "tun": "tab"},
+  {"sagen": ["buchstabieren"], "tun": "buchstabieren_an"},
+  {"sagen": ["fertig"], "tun": "buchstabieren_aus"},
+  {"sagen": ["rückgängig"], "tun": "rueckgaengig"},
+  {"sagen": ["unsicher"], "tun": "unsicher"},
+  {"sagen": ["Punkt"], "tun": "satzzeichen", "zeichen": "."},
+  {"sagen": ["Komma"], "tun": "satzzeichen", "zeichen": ","},
+  {"sagen": ["Bindestrich"], "tun": "satzzeichen", "zeichen": "-"},
+  {"sagen": ["Doppelpunkt"], "tun": "satzzeichen", "zeichen": ":"},
+  {"sagen": ["Strichpunkt", "Semikolon"], "tun": "satzzeichen", "zeichen": ";"},
+  {"sagen": ["Fragezeichen"], "tun": "satzzeichen", "zeichen": "?"},
+  {"sagen": ["Ausrufezeichen"], "tun": "satzzeichen", "zeichen": "!"},
+  {"sagen": ["Klammer auf"], "tun": "satzzeichen", "zeichen": "("},
+  {"sagen": ["Klammer zu", "Klammer zur"], "tun": "satzzeichen", "zeichen": ")"},
+  {"sagen": ["Anführungszeichen"], "tun": "satzzeichen", "zeichen": "\""}
+]

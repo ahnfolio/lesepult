@@ -1,0 +1,63 @@
+{
+  "bild": "SAM_0003.JPG",
+  "zeilen": [
+    {
+      "n": 4,
+      "y": 0.3,
+      "text": "Anna ⟨Kind⟩ Muster ⟨Vater⟩ und ⟨Sohn⟩",
+      "kurzschrift_rahmen": [
+        {"nr": 0, "stelle": "⟨Kind⟩", "kasten": [0.2, 0.29, 0.25, 0.31], "quelle": "pruefer", "eigen": 1},
+        {
+          "nr": 1,
+          "stelle": "⟨Vater⟩",
+          "kasten": [0.5, 0.29, 0.55, 0.31],
+          "quelle": "pruefer",
+          "umriss": [[0.5, 0.29], [0.55, 0.29], [0.55, 0.31]]
+        }
+      ],
+      "aufgeloest": [
+        {
+          "stelle": "⟨?⟩",
+          "lesung": "Kind",
+          "x": 0.2,
+          "zeichen": null,
+          "von": "Prüfer",
+          "kasten": [0.2, 0.29, 0.25, 0.31]
+        },
+        {
+          "stelle": "⟨?⟩",
+          "lesung": "Vater",
+          "x": 0.5,
+          "zeichen": null,
+          "von": "Prüfer",
+          "kasten": [0.5, 0.29, 0.55, 0.31]
+        },
+        {"stelle": "⟨?⟩", "lesung": "Sohn", "x": null, "zeichen": null, "von": "Prüfer"}
+      ]
+    },
+    {
+      "n": 5,
+      "y": 0.4,
+      "text": "⟨Kind⟩ Muster",
+      "aufgeloest": [
+        {
+          "stelle": "[?⟨Kd⟩]",
+          "lesung": "Kind",
+          "x": 0.1,
+          "zeichen": null,
+          "von": "Prüfer",
+          "kasten": [0.08, 0.39, 0.12, 0.41]
+        }
+      ]
+    }
+  ],
+  "eintraege": [
+    {
+      "nr": 1,
+      "art": "Taufe",
+      "zeilen": [5],
+      "bemerkung": "⟨Kind⟩ getauft",
+      "personen": [{"bezeichnung": "Kind", "name": "Muster"}]
+    }
+  ]
+}

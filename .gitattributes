@@ -1,0 +1,7 @@
+*.sh text eol=lf
+crates/** text=auto eol=lf
+packaging/** text=auto eol=lf
+# Prüfdaten Byte für Byte, Lizenztexte wie geliefert.
+crates/lesepult-kern/tests/daten/** -text
+crates/lesepult-diktat/tests/daten/*.wav -text
+crates/gestalt/assets/fonts/** -text

@@ -1,0 +1,57 @@
+{
+  "bild": "SAM_0002.JPG",
+  "zeilen": [
+    {
+      "n": 1,
+      "y": 0.1,
+      "text": "[?Anna] Müller und [?Muster] [?Kind]\tMuster",
+      "spalten": [0.05, 0.6],
+      "unsicher": [
+        {
+          "stelle": "[?Anna]",
+          "x": 0.06,
+          "lesarten": ["Anna"],
+          "zeichen": null,
+          "grund": "Prüfer: unsicher",
+          "pruefer": true
+        },
+        {
+          "stelle": "[?Muster]",
+          "x": 0.34,
+          "lesarten": ["Muster"],
+          "zeichen": null,
+          "grund": "Prüfer: unsicher",
+          "pruefer": true,
+          "maschine": false
+        },
+        {
+          "stelle": "[?Kind]",
+          "x": 0.5,
+          "lesarten": ["Kind"],
+          "zeichen": null,
+          "grund": "Prüfer: unsicher",
+          "eigen": true,
+          "pruefer": true
+        }
+      ],
+      "notiz": "n"
+    },
+    {
+      "n": 2,
+      "y": 0.2,
+      "text": "[?Muster] [?Muster]",
+      "unsicher": [
+        {
+          "stelle": "[?Muster]",
+          "x": 0.524,
+          "lesarten": ["Muster"],
+          "zeichen": null,
+          "grund": "Prüfer: unsicher",
+          "pruefer": true,
+          "maschine": false
+        }
+      ]
+    },
+    {"n": 3, "y": 0.3, "text": "Anna"}
+  ]
+}
