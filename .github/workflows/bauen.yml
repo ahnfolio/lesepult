@@ -34,6 +34,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+      # rust-cache sichert target/sherpa-onnx-prebuilt nur als leere Ordner; das Bauskript hält sie
+      # für fertig geladen, und die Probe (anderes Profil) findet die Bibliothek nicht.
+      - name: Spracherkennung frisch laden
+        run: |
+          rm -rf target/sherpa-onnx-prebuilt
+          if [ -d target ]; then
+            find target -type d -name 'sherpa-onnx-sys*' -prune -exec rm -rf {} +
+          fi
       - name: Bauen
         run: |
           cargo build --release -p lesepult-app --target aarch64-apple-darwin --target x86_64-apple-darwin
