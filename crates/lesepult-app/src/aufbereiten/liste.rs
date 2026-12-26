@@ -1,5 +1,5 @@
-//! Ansicht „Einträge“: links die Tabelle, rechts die Stellen der gewählten Frage mit ihren
-//! Ausschnitten aus dem Foto. Lange Listen zeichnen nur, was zu sehen ist.
+//! Der Bereich „Aufbereiten“ und seine Ansicht „Fehlende Angaben“: links die Tabelle, rechts die
+//! Stellen der gewählten Frage mit ihren Ausschnitten aus dem Foto. Lange Listen zeichnen nur, was zu sehen ist.
 
 use iced::widget::image::Handle;
 use iced::widget::{
@@ -8,12 +8,13 @@ use iced::widget::{
 };
 use iced::{Alignment, ContentFit, Element, Length, Padding, Theme, mouse};
 
-use gestalt::{halbfett, hinweis, linie, mono, pfad, stil, symbol, t};
+use gestalt::{halbfett, hinweis, linie, mono, stil, t};
 
-use super::fragen::{Knopf, PunktArt, Stand, Stelle, Wahl, Zeile};
+use super::abkuerzungen::Filter;
+use super::fragen::{Knopf, Punkt, PunktArt, Stelle, Wahl, Zeile, zahlwort};
 use super::{
-    Ansicht, Aufbereiten, AufbereitenNachricht as N, Umfang, personen, personen_ansicht, senden,
-    vorschlag,
+    Ansicht, Aufbereiten, AufbereitenNachricht as N, Umfang, abkuerzungen_ansicht, personen,
+    personen_ansicht, senden, vorschlag,
 };
 use crate::app::Message;
 use crate::projekt::ProjektTab;
@@ -29,6 +30,8 @@ const FRAGE_PLATZ: f32 = 190.0;
 const FUSS_HOEHE: f32 = 38.0;
 /// Breite zu Höhe der Ausschnitte: Liste, einzelne Stelle.
 pub(super) const SEITENVERHAELTNIS: [f64; 2] = [4.9, 1.9];
+/// So viele Einträge der Familie stehen rechts mit Foto.
+pub(super) const BELEGE_MAX: usize = 6;
 
 fn zeilen_bei(text: &str, breite: f32) -> f32 {
     // Mittlere Breite eines Zeichens bei 14 Punkten.
@@ -41,34 +44,11 @@ fn zeilen_bei(text: &str, breite: f32) -> f32 {
 /// die sichtbaren sind so hoch, wie sie eben sind.
 pub(super) fn zeilen_hoehe(z: &Zeile, breite: f32) -> f32 {
     let rest = (breite - EINTRAG_BREITE - 60.0).max(200.0);
-    let (links, rechts) = (rest * 0.36, rest * 0.64);
-    let geschrieben: f32 = z.geschrieben.iter().map(|g| zeilen_bei(g, links)).sum();
-    let gemeint: f32 = z
-        .gemeint
-        .iter()
-        .map(|s| {
-            let alles: String = s.iter().map(|s| s.text.as_str()).collect();
-            zeilen_bei(&alles, rechts)
-        })
+    let geschrieben: f32 = (z.geschrieben.iter())
+        .map(|g| zeilen_bei(g, rest * 0.38) * 20.0)
         .sum();
-    let unten = if z.punkte.is_empty() {
-        if stand_text(z.stand).is_some() {
-            22.0
-        } else {
-            0.0
-        }
-    } else {
-        36.0 * z.punkte.len() as f32
-    };
-    (gemeint * 22.0 + unten).max(geschrieben * 20.0).max(40.0) + 25.0
-}
-
-fn stand_text(s: Stand) -> Option<&'static str> {
-    match s {
-        Stand::WieGeschrieben => None,
-        Stand::SelbstAusgefuellt => Some("selbst ausgefüllt"),
-        Stand::Beantwortet => Some("beantwortet"),
-    }
+    let fehlt = z.punkte.iter().filter(|p| p.fehlt()).count() as f32;
+    (fehlt * 64.0).max(geschrieben).max(40.0) + 25.0
 }
 
 pub(super) fn umfang_name(u: &Umfang) -> String {
@@ -97,6 +77,8 @@ pub fn ansicht(tab: &ProjektTab, _skalierung: f32) -> Element<'_, Message> {
         leer("Einträge werden gelesen …", None, None)
     } else if a.ansicht() == Ansicht::Personen {
         personen_ansicht::ansicht(tab, a)
+    } else if a.ansicht() == Ansicht::Abkuerzungen {
+        abkuerzungen_ansicht::ansicht(tab, a)
     } else {
         responsive(move |platz| {
             let rechts = (platz.width * 0.27).clamp(300.0, 425.0);
@@ -158,14 +140,16 @@ pub(super) fn knopf_text<'a>(
         .into()
 }
 
-/// „Einträge n offen | Personen n offen“
+/// „Abkürzungen n offen | Fehlende Angaben n offen | Personen n offen“
 pub(super) fn reiter(a: &Aufbereiten) -> Element<'_, Message> {
     let pille = |ansicht: Ansicht, name: &'static str, offen: usize| {
         let an = a.ansicht() == ansicht;
         let farbe = if an { stil::BLAU_DUNKEL } else { stil::TINTE };
         button(
             row![
-                halbfett(name, 14).color(farbe),
+                halbfett(name, 14)
+                    .color(farbe)
+                    .wrapping(text::Wrapping::None),
                 t(format!("{offen} offen"))
                     .color(farbe)
                     .wrapping(text::Wrapping::None),
@@ -177,7 +161,12 @@ pub(super) fn reiter(a: &Aufbereiten) -> Element<'_, Message> {
         .on_press(senden(N::Ansicht(ansicht)))
     };
     container(row![
-        pille(Ansicht::Eintraege, "Einträge", a.zahlen().0),
+        pille(
+            Ansicht::Abkuerzungen,
+            "Abkürzungen",
+            a.kurz.anzahl(Filter::Offen)
+        ),
+        pille(Ansicht::Fehlt, "Fehlende Angaben", a.zahlen().0),
         pille(
             Ansicht::Personen,
             "Personen",
@@ -194,26 +183,20 @@ pub(super) fn reiter(a: &Aufbereiten) -> Element<'_, Message> {
 fn tabelle(a: &Aufbereiten) -> Element<'_, Message> {
     let (offen, alle) = a.zahlen();
     let wo = umfang_name(&a.umfang);
-    let zahl = if a.alle_zeigen {
-        let wort = if alle == 1 { "Eintrag" } else { "Einträge" };
-        format!("{wo}, {alle} {wort}")
-    } else {
-        let wort = if alle == 1 { "Eintrag" } else { "Einträgen" };
-        format!("{wo}, {offen} von {alle} {wort}")
-    };
-    let kopf = row![
-        reiter(a),
-        t(zahl).style(stil::text2).width(Length::Fill),
-        checkbox(!a.alle_zeigen)
-            .label("nur offene zeigen")
-            .size(17)
-            .text_size(14)
-            .font(stil::SANS_HALBFETT)
-            .style(stil::kaestchen)
-            .on_toggle(|an| senden(N::NurOffene(an))),
+    let wort = if alle == 1 { "Eintrag" } else { "Einträgen" };
+    let kopf = column![
+        row![
+            reiter(a),
+            space().width(Length::Fill),
+            t(format!("{wo}, {offen} von {alle} {wort}"))
+                .size(13)
+                .style(stil::gedaempft),
+        ]
+        .spacing(16)
+        .align_y(Alignment::Center),
+        t("Was die Hausgeschichte braucht, aber nicht in der Quelle steht.").style(stil::text2),
     ]
-    .spacing(16)
-    .align_y(Alignment::Center);
+    .spacing(12);
 
     let zeilen = a.zeilen();
     if zeilen.is_empty() {
@@ -224,29 +207,17 @@ fn tabelle(a: &Aufbereiten) -> Element<'_, Message> {
                 None,
             )
         } else {
-            leer(
-                "Alles geklärt",
-                None,
-                Some(("Alle Einträge zeigen", N::NurOffene(false))),
-            )
+            leer("Alles geklärt", None, None)
         };
         return column![kopf, inhalt].spacing(16).into();
     }
 
-    let titel = container(spalten(
-        halbfett("Eintrag", 13).color(stil::TEXT2).into(),
-        halbfett("geschrieben", 13).color(stil::TEXT2).into(),
-        halbfett("gemeint", 13).color(stil::TEXT2).into(),
-    ))
-    .padding([11, 14])
-    .style(|_: &Theme| container::Style {
-        background: Some(stil::LEISTE.into()),
-        border: iced::Border {
-            radius: iced::border::top(10.0),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    let kopfwort = |s| halbfett(s, 13).color(stil::TEXT2).into();
+    let titel = tabellenkopf(spalten(
+        kopfwort("Eintrag"),
+        kopfwort("steht da"),
+        kopfwort("fehlt"),
+    ));
 
     let (von, bis) = a.im_fenster();
     let hoehe = |z: &[&Zeile]| -> f32 { z.iter().map(|z| zeilen_hoehe(z, a.tabelle_breite)).sum() };
@@ -275,6 +246,33 @@ fn tabelle(a: &Aufbereiten) -> Element<'_, Message> {
         .into()
 }
 
+pub(super) fn tabellenkopf(inhalt: Element<'_, Message>) -> Element<'_, Message> {
+    container(inhalt)
+        .padding([11, 14])
+        .width(Length::Fill)
+        .style(|_: &Theme| container::Style {
+            background: Some(stil::LEISTE.into()),
+            border: iced::Border {
+                radius: iced::border::top(10.0),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// Was offen ist, gelb hinterlegt.
+pub(super) fn gelb<'a>(was: String) -> Element<'a, Message> {
+    container(halbfett(was, 14).color(stil::BERNSTEIN))
+        .padding([1, 6])
+        .style(|_: &Theme| container::Style {
+            background: Some(stil::BERNSTEIN_GRUND.into()),
+            border: stil::rand(stil::BERNSTEIN_GRUND, 0.0, 4.0),
+            ..Default::default()
+        })
+        .into()
+}
+
 fn spalten<'a>(
     a: Element<'a, Message>,
     b: Element<'a, Message>,
@@ -282,8 +280,8 @@ fn spalten<'a>(
 ) -> Element<'a, Message> {
     row![
         container(a).width(EINTRAG_BREITE),
-        container(b).width(Length::FillPortion(36)),
-        container(c).width(Length::FillPortion(64)),
+        container(b).width(Length::FillPortion(38)),
+        container(c).width(Length::FillPortion(62)),
     ]
     .spacing(16)
     .into()
@@ -305,58 +303,26 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a Zeile) -> Element<'a, Message> {
             .map(|g| t(g.as_str()).style(stil::text2).into()),
     )
     .spacing(3);
-    let mut gemeint = Column::new().spacing(4);
-    for s in &z.gemeint {
-        let teile = s.iter().map(|s| -> Element<'a, Message> {
-            let x = halbfett(s.text.as_str(), 14);
-            if s.offen {
-                container(x.color(stil::BERNSTEIN))
-                    .padding([1, 6])
-                    .style(|_: &Theme| container::Style {
-                        background: Some(stil::BERNSTEIN_GRUND.into()),
-                        border: stil::rand(stil::BERNSTEIN_GRUND, 0.0, 4.0),
-                        ..Default::default()
-                    })
-                    .into()
-            } else {
-                container(x).padding([1, 0]).into()
-            }
-        });
-        gemeint = gemeint.push(Row::with_children(teile).spacing(4).wrap());
-    }
-    for p in &z.punkte {
-        let mut r = Row::new()
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .push(t(p.text.as_str()).style(stil::text2));
+    let mut fehlt = Column::new().spacing(6);
+    for p in z.punkte.iter().filter(|p| p.fehlt()) {
+        let mut marke = Row::new().spacing(8).align_y(Alignment::Center);
+        marke = marke.push(gelb(p.marke()));
         if p.ki.is_some() {
-            r = r.push(ki_marke());
+            marke = marke.push(ki_marke());
+        }
+        let mut r = Row::new().spacing(8).align_y(Alignment::Center);
+        if p.ki.is_none() {
+            r = r.push(t(p.text.as_str()).style(stil::text2));
         }
         let mut knoepfe = Row::new().spacing(6);
-        if p.art == PunktArt::Lesung {
-            knoepfe = knoepfe.push(knopf_text(
-                "In Prüfen öffnen",
-                false,
-                Some(N::SeiteOeffnen(z.ort.clone())),
-            ));
-        }
         for k in &p.knoepfe {
             knoepfe = knoepfe.push(antwort_knopf(z, &p.schluessel, k, &k.text, false));
         }
-        r = r.push(knoepfe);
-        gemeint = gemeint.push(container(r.wrap().vertical_spacing(4)).padding([2, 0]));
+        fehlt = fehlt
+            .push(marke.wrap())
+            .push(r.push(knoepfe).wrap().vertical_spacing(4));
     }
-    if let Some(s) = stand_text(z.stand).filter(|_| z.punkte.is_empty()) {
-        gemeint = gemeint.push(
-            row![
-                symbol(pfad::HAKEN, 13.0, stil::GRUEN),
-                halbfett(s, 13).color(stil::GRUEN),
-            ]
-            .spacing(5)
-            .align_y(Alignment::Center),
-        );
-    }
-    let inhalt = container(spalten(eintrag.into(), geschrieben.into(), gemeint.into()))
+    let inhalt = container(spalten(eintrag.into(), geschrieben.into(), fehlt.into()))
         .padding([12, 14])
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
@@ -366,8 +332,7 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a Zeile) -> Element<'a, Message> {
     let punkt = z
         .punkte
         .iter()
-        .find(|p| p.offen)
-        .or(z.punkte.first())
+        .find(|p| p.fehlt())
         .map(|p| p.schluessel.clone());
     mouse_area(inhalt)
         .on_press(senden(N::Waehlen {
@@ -378,7 +343,7 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a Zeile) -> Element<'a, Message> {
         .into()
 }
 
-fn ki_marke<'a>() -> Element<'a, Message> {
+pub(super) fn ki_marke<'a>() -> Element<'a, Message> {
     container(halbfett("KI schlägt vor", 13).color(stil::VIOLETT))
         .padding([3, 8])
         .style(|_: &Theme| container::Style {
@@ -389,7 +354,7 @@ fn ki_marke<'a>() -> Element<'a, Message> {
         .into()
 }
 
-fn ki_kasten<'a>(was: &str, grund: &'a str) -> Element<'a, Message> {
+pub(super) fn ki_kasten<'a>(was: &str, grund: &'a str) -> Element<'a, Message> {
     container(
         column![
             halbfett(format!("KI schlägt vor: {was}"), 15).color(stil::VIOLETT),
@@ -461,6 +426,10 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
         .into();
     }
 
+    if let Some(p) = punkt.filter(|p| !p.belege.is_empty()) {
+        return warum_haus(tab, a, z, p);
+    }
+
     let (n, y) = zeile_im_foto(tab, &z.ort.rel, &z.zeilen, stellen.first().map(|s| s.1));
     let titel = stellen
         .first()
@@ -489,6 +458,69 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
         c = c.push(fragebereich(a, z, false));
     }
     scrollable(c).into()
+}
+
+/// Der Eintrag ohne Haus und die Einträge, die eines nennen, untereinander.
+fn warum_haus<'a>(
+    tab: &'a ProjektTab,
+    a: &'a Aufbereiten,
+    z: &'a Zeile,
+    p: &'a Punkt,
+) -> Element<'a, Message> {
+    let foto = |rel: &'a str, zeilen: &'a [i64], s: Option<&'a Stelle>, wann: &'a str| {
+        let (n, lage) = zeile_im_foto(tab, rel, zeilen, s);
+        let wo = match n {
+            Some(n) => format!("{}, Zeile {n} · {wann}", seite_name(rel)),
+            None => format!("{} · {wann}", seite_name(rel)),
+        };
+        column![
+            t(wo).size(13).style(stil::text2),
+            ausschnitt(a.bild(rel, lage, false), 70.0),
+        ]
+        .spacing(6)
+    };
+    let mut haeuser: Vec<&str> = p.belege.iter().map(|b| b.0.as_str()).collect();
+    haeuser.dedup();
+    let titel = match haeuser.as_slice() {
+        [eines] => format!("Warum Haus {eines}?"),
+        _ => p.marke(),
+    };
+    let kopf = row![
+        halbfett(titel, 16).width(Length::Fill),
+        knopf_text("Seite öffnen", false, Some(N::SeiteOeffnen(z.ort.clone()))),
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center);
+    let hier = a.stellen().first().map(|s| s.1);
+    let mut c = column![
+        kopf,
+        halbfett("Dieser Eintrag", 14),
+        foto(&z.ort.rel, &z.zeilen, hier, &z.titel),
+    ]
+    .spacing(12);
+    let mut vorher = None;
+    for (haus, s) in p.belege.iter().take(BELEGE_MAX) {
+        if vorher != Some(haus) {
+            let titel = match haeuser.len() {
+                1 => "Andere Einträge dazu".to_owned(),
+                _ => format!("Haus {haus} nennen"),
+            };
+            c = c.push(halbfett(titel, 14));
+            vorher = Some(haus);
+        }
+        c = c.push(foto(&s.eintrag.rel, &s.zeilen, Some(s), &s.titel));
+    }
+    let mehr = p.belege.len().saturating_sub(BELEGE_MAX);
+    if mehr > 0 {
+        let wort = if mehr == 1 { "weiterer" } else { "weitere" };
+        let zahl = if mehr == 1 {
+            "ein".into()
+        } else {
+            zahlwort(mehr).to_lowercase()
+        };
+        c = c.push(t(format!("und {zahl} {wort}")).style(stil::text2));
+    }
+    scrollable(c.push(fragebereich(a, z, false))).into()
 }
 
 /// Nummer und Lage der Zeile, die am besten zur Stelle passt.
@@ -632,10 +664,7 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
     let mut c = Column::new().spacing(10);
     let feld_moeglich = !matches!(
         p.art,
-        PunktArt::Zaehlung { .. }
-            | PunktArt::Rolle(_)
-            | PunktArt::Nennung { .. }
-            | PunktArt::Lesung
+        PunktArt::Zaehlung { .. } | PunktArt::Rolle(_) | PunktArt::Nennung { .. }
     );
     let feld = || {
         text_input("Was ist gemeint?", &a.eingabe)
@@ -657,37 +686,19 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
         };
         c = c.push(ki_kasten(&was, &ki.grund));
     } else {
-        c = c.push(
-            t(match (&p.art, viele) {
-                (PunktArt::Vorname { kurz }, true) => {
-                    format!("Was heißt „{kurz}“ an den angehakten Stellen?")
-                }
-                (PunktArt::Vorname { kurz }, false) => format!("Was heißt „{kurz}“ hier?"),
-                _ => p.text.clone(),
-            })
-            .style(stil::text2),
-        );
+        c = c.push(t(p.text.as_str()).style(stil::text2));
     }
     if let (PunktArt::Haus { moeglich }, Some(b)) = (&p.art, a.haus.bestand.as_deref()) {
         for nr in moeglich {
             c = c.push(haus_bekannt(nr, personen::im_haus(b, nr)));
         }
     }
-    if p.art == PunktArt::Lesung {
-        return c
-            .push(knopf_text(
-                "In Prüfen öffnen",
-                true,
-                Some(N::SeiteOeffnen(z.ort.clone())),
-            ))
-            .into();
-    }
-    let zeigt_feld = feld_moeglich && (!viele || a.eigenes);
-    if zeigt_feld && !viele {
+    let zeigt_feld = feld_moeglich && !viele;
+    if zeigt_feld {
         c = c.push(t("Gemeint").style(stil::text2)).push(feld());
     }
     let mut knoepfe = Row::new().spacing(6).align_y(Alignment::Center);
-    if getippt && zeigt_feld && !viele {
+    if getippt && zeigt_feld {
         knoepfe = knoepfe.push(knopf_text("Übernehmen", true, Some(N::EingabeFertig)));
     }
     for k in &p.knoepfe {
@@ -710,13 +721,6 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
             ist_vorschlag,
         ));
     }
-    if viele && feld_moeglich {
-        let k = Knopf {
-            text: "anderes …".into(),
-            wahl: Wahl::Eigenes,
-        };
-        knoepfe = knoepfe.push(antwort_knopf(z, &p.schluessel, &k, &k.text, false));
-    }
     if !viele {
         knoepfe = knoepfe.push(
             button(t("überspringen"))
@@ -726,16 +730,6 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
         );
     }
     c = c.push(knoepfe.wrap().vertical_spacing(6));
-    if viele && zeigt_feld {
-        c = c.push(
-            row![
-                feld().width(Length::Fill),
-                knopf_text("Übernehmen", true, getippt.then_some(N::EingabeFertig)),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center),
-        );
-    }
     let fuss = if p.ki.is_some() {
         "Die KI schlägt nur vor. Kurzschrift bekommt sie nicht zu sehen."
     } else {
@@ -797,16 +791,35 @@ fn fuss(a: &Aufbereiten) -> Element<'_, Message> {
         t("Alle Antworten gespeichert").style(stil::text2)
     };
     let mut r = Row::new().spacing(18).align_y(Alignment::Center);
-    r = if a.ansicht() == Ansicht::Personen {
-        r.push(gruppe(&["↑", "↓"], "Person"))
-            .push(gruppe(&["→"], "weiß nicht"))
-    } else {
-        r.push(gruppe(&["↑", "↓"], "Frage"))
+    r = match a.ansicht() {
+        Ansicht::Personen => r
+            .push(gruppe(&["↑", "↓"], "Person"))
+            .push(gruppe(&["→"], "weiß nicht")),
+        Ansicht::Abkuerzungen => r
+            .push(gruppe(&["↑", "↓"], "Abkürzung"))
+            .push(gruppe(&["→"], "nächste offene")),
+        Ansicht::Fehlt => r
+            .push(gruppe(&["↑", "↓"], "Frage"))
             .push(gruppe(&["j"], "ja"))
             .push(gruppe(&["n"], "nein"))
-            .push(gruppe(&["→"], "überspringen"))
+            .push(gruppe(&["→"], "überspringen")),
     };
-    r = r.push(space().width(Length::Fill)).push(stand.size(13));
+    if a.ansicht() != Ansicht::Personen {
+        let satz = "Unsicher Gelesenes klärst du in „Prüfen“, hier kommt es nicht vor.";
+        r = r.push(
+            container(
+                t(satz)
+                    .size(13)
+                    .style(stil::gedaempft)
+                    .wrapping(text::Wrapping::None),
+            )
+            .clip(true)
+            .width(Length::Fill),
+        );
+    } else {
+        r = r.push(space().width(Length::Fill));
+    }
+    r = r.push(stand.size(13));
     if let Some(s) = a.uebergabe.stand() {
         r = r.push(t(s).size(13).style(stil::text2));
     }

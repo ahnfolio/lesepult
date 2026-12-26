@@ -648,3 +648,90 @@ fn unklare_kennung_wird_neu_gefragt() {
     let alt = json!({"id": 1, "name": "Johann Muster"});
     assert_eq!(wiedergefunden(alt, ""), (Some(1), vec![1]));
 }
+
+/// Was eine KI in der Hausgeschichte eingetragen hat, zählt erst, wenn es dort jemand bestätigt.
+#[test]
+fn unbestaetigtes_der_ki_ist_kein_beleg() {
+    let (_t, pfad) = hausgeschichte(
+        &[
+            Hp {
+                vorname: "Peter",
+                name: "Muster",
+                genannt: &[
+                    (Z, "12", "Kataster", (1801, 1801)),
+                    (Z, "13", "Steuerliste", (1820, 1820)),
+                ],
+                ..Hp::default()
+            },
+            // Nur durch die KI bekannt.
+            Hp {
+                vorname: "Johann",
+                name: "Beispiel",
+                vater: Some(1),
+                genannt: &[(Z, "12", "Steuerliste", (1820, 1820))],
+                ..Hp::default()
+            },
+            // Nirgends in einem Haus genannt.
+            Hp {
+                vorname: "Eva",
+                name: "Ahorner",
+                ..Hp::default()
+            },
+        ],
+        &[],
+    );
+    let c = auf_schema_7(&pfad);
+    let lesen = || aus_projektdatei(&pfad).unwrap();
+    let alles = lesen();
+    assert_eq!(alles.personen().count(), 3);
+
+    von_ki(&c, "Steuerliste", "pruefen");
+    let b = lesen();
+    let ids: Vec<i64> = b.personen().map(|p| p.id).collect();
+    assert_eq!(ids, [1, 3]);
+    let peter = b.person(1).unwrap();
+    assert_eq!(peter.zeit(), Some((1801, 1801)));
+    assert_eq!(peter.nennungen.len(), 1);
+    assert!(peter.kinder.is_empty());
+    assert_eq!(b.namen(Z, "12").len(), 1);
+    assert!(b.namen(Z, "13").is_empty());
+
+    // Bestätigt: wie jede andere.
+    von_ki(&c, "Steuerliste", "ok");
+    assert_eq!(lesen(), alles);
+
+    // Unsicher gedeutet beim Einlesen gab es schon immer, das ist nichts von der KI.
+    c.execute_batch("UPDATE citations SET durchgang_id = NULL, status = 'pruefen'")
+        .unwrap();
+    assert_eq!(lesen(), alles);
+}
+
+/// Dieselbe Nennung aus einer geprüften und einer unbestätigten Quelle, dazu eine ganz ohne.
+#[test]
+fn nennung_mit_beiden_belegen_bleibt() {
+    let genannt = [
+        (Z, "12", "Kataster", (1801, 1801)),
+        (Z, "13", "Steuerliste", (1820, 1820)),
+    ];
+    let (_t, pfad) = hausgeschichte(
+        &[Hp {
+            vorname: "Peter",
+            name: "Muster",
+            genannt: &genannt,
+            ..Hp::default()
+        }],
+        &[],
+    );
+    let c = auf_schema_7(&pfad);
+    von_ki(&c, "Steuerliste", "pruefen");
+    // Beide Fundstellen an der ersten Nennung, keine an der zweiten.
+    c.execute_batch("UPDATE event_citations SET event_id = 1")
+        .unwrap();
+    let b = aus_projektdatei(&pfad).unwrap();
+    let quellen: Vec<(&str, &str)> = (b.person(1).unwrap().nennungen.iter())
+        .map(|n| (n.nummer.as_str(), n.quelle.as_str()))
+        .collect();
+    assert_eq!(quellen.len(), 2);
+    assert!(quellen.contains(&("12", "Kataster")) && quellen.contains(&("13", "")));
+    assert_eq!(b.namen(Z, "12").len(), 1);
+}

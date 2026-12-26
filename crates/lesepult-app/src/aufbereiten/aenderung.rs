@@ -6,12 +6,14 @@ use lesepult_kern::aufbereiten::antworten::{
     Ablage, Antwort, AntwortArt, GemeintFeld, SeitenAntworten,
 };
 use lesepult_kern::aufbereiten::hausnummer::normalisieren;
-use lesepult_kern::aufbereiten::regelwerk::{Genannt, Gruppenantwort, Regelwerk, Vorauswahl};
+use lesepult_kern::aufbereiten::regelwerk::{
+    Genannt, Gruppenantwort, KurzArt, Regelwerk, Vorauswahl,
+};
 use lesepult_kern::aufbereiten::vorschlaege::Abgelehnt;
 use lesepult_kern::seite::Seite;
 use serde_json::Value;
 
-use super::fragen::{Ki, PunktArt, Stelle, Wahl, ausgeschrieben, datum_lesen};
+use super::fragen::{Ki, PunktArt, Stelle, Wahl, datum_lesen};
 use super::personen::ort_umbenennen;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +44,7 @@ pub enum Aenderung {
         abdruck: Option<Value>,
     },
     Abkuerzung {
+        art: KurzArt,
         kurz: String,
         vorher: Option<Vec<String>>,
         nachher: Option<Vec<String>>,
@@ -283,14 +286,16 @@ impl Aenderung {
                 }
             }
             Aenderung::Abkuerzung {
+                art,
                 kurz,
                 vorher,
                 nachher,
             } => {
-                let jetzt = r.abkuerzungen.get(kurz).cloned();
+                let liste = r.kurz_mut(*art);
+                let jetzt = liste.get(kurz).cloned();
                 tauschen(jetzt.as_ref(), vorher, nachher, |neu| match neu {
-                    Some(n) => drop(r.abkuerzungen.insert(kurz.clone(), n)),
-                    None => drop(r.abkuerzungen.remove(kurz)),
+                    Some(n) => drop(liste.insert(kurz.clone(), n)),
+                    None => drop(liste.remove(kurz)),
                 })
             }
             Aenderung::Zaehlung {
@@ -391,6 +396,46 @@ pub fn ki_uebernehmen(
     Ok(v)
 }
 
+/// Setzt die Antwort an einer Stelle; `None` nimmt sie zurück.
+pub fn stelle_antworten(
+    s: &Stelle,
+    feld: GemeintFeld,
+    antwort: Option<(String, AntwortArt)>,
+    ablage: &Ablage,
+    seite: &dyn Fn(&EintragOrt) -> Option<Value>,
+) -> Aenderung {
+    let person = s.person.as_ref().map(|p| (p.platz, p.rolle.clone()));
+    let o = &s.eintrag;
+    let vorher = ablage.seiten.get(&o.rel).and_then(|a| {
+        a.antworten
+            .iter()
+            .rfind(|a| a.eintrag == o.id && a.person == person && a.feld == feld)
+            .cloned()
+            .map(Box::new)
+    });
+    let nachher = antwort.map(|(wert, art)| {
+        Box::new(Antwort {
+            eintrag: o.id.clone(),
+            person: person.clone(),
+            feld,
+            wert,
+            art,
+            geschrieben: s.geschrieben.clone(),
+            namenshilfe: false,
+            rest: Default::default(),
+        })
+    });
+    Aenderung::Antwort {
+        rel: o.rel.clone(),
+        eintrag: o.id.clone(),
+        person,
+        feld,
+        vorher,
+        nachher,
+        abdruck: vorlaeufig(&o.id).and_then(|_| seite(o)),
+    }
+}
+
 /// Was `wahl` an den `stellen` ändert. `alle`: Es sind alle Stellen im Projekt, dann wird daraus
 /// eine Regel. `Err` ist ein Satz für die Meldung.
 pub fn aus_antwort(
@@ -401,35 +446,8 @@ pub fn aus_antwort(
     ablage: &Ablage,
     seite: &dyn Fn(&EintragOrt) -> Option<Value>,
 ) -> Result<Vec<Aenderung>, String> {
-    let antwort = |s: &Stelle, feld: GemeintFeld, wert: String, art: AntwortArt| {
-        let person = s.person.as_ref().map(|p| (p.platz, p.rolle.clone()));
-        let o = &s.eintrag;
-        let vorher = ablage.seiten.get(&o.rel).and_then(|a| {
-            a.antworten
-                .iter()
-                .rfind(|a| a.eintrag == o.id && a.person == person && a.feld == feld)
-                .cloned()
-                .map(Box::new)
-        });
-        Aenderung::Antwort {
-            rel: o.rel.clone(),
-            eintrag: o.id.clone(),
-            person: person.clone(),
-            feld,
-            vorher,
-            nachher: Some(Box::new(Antwort {
-                eintrag: o.id.clone(),
-                person,
-                feld,
-                wert,
-                art,
-                geschrieben: s.geschrieben.clone(),
-                namenshilfe: false,
-                rest: Default::default(),
-            })),
-            abdruck: vorlaeufig(&o.id).and_then(|_| seite(o)),
-        }
-    };
+    let antwort =
+        |s: &Stelle, feld, wert, art| stelle_antworten(s, feld, Some((wert, art)), ablage, seite);
     let jede = |feld, wert: &str, art| {
         stellen
             .iter()
@@ -449,20 +467,6 @@ pub fn aus_antwort(
     let nein = *wahl == Wahl::Nein;
     let abgelehnt = |feld| Ok(jede(feld, "", AntwortArt::Abgelehnt));
     match (art, wert) {
-        (PunktArt::Vorname { kurz }, Some(w)) if alle && stellen.len() > 1 => {
-            Ok(vec![Aenderung::Abkuerzung {
-                kurz: kurz.clone(),
-                vorher: ablage.regeln.abkuerzungen.get(kurz).cloned(),
-                nachher: Some(vec![w.to_owned()]),
-            }])
-        }
-        (PunktArt::Vorname { kurz }, Some(w)) => Ok(stellen
-            .iter()
-            .map(|s| {
-                let voll = ausgeschrieben(&s.geschrieben, kurz, w, &ablage.regeln);
-                antwort(s, GemeintFeld::Vorname, voll, AntwortArt::Bestaetigt)
-            })
-            .collect()),
         (PunktArt::Angabe(_, feld), Some(w)) => Ok(jede(*feld, w, AntwortArt::Ueberschrieben)),
         (PunktArt::Angabe(_, feld), None) if nein => abgelehnt(*feld),
         (PunktArt::Haus { moeglich }, None) if *wahl == Wahl::Ja => match moeglich.first() {

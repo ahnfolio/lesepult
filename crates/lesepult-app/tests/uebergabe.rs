@@ -11,9 +11,11 @@ use std::time::Duration;
 use gemeinsam::{leere_app, senden, ui};
 use hilfe::Hp;
 use lesepult_app::app::{App, Dialog, Message, Workspace};
-use lesepult_app::aufbereiten::fragen::{PunktArt, Wahl};
+use lesepult_app::aufbereiten::abkuerzungen::KurzNachricht as K;
+use lesepult_app::aufbereiten::fragen::PunktArt;
 use lesepult_app::aufbereiten::uebergeben::UebergabeNachricht as U;
-use lesepult_app::aufbereiten::{AufbereitenNachricht as N, Umfang};
+use lesepult_app::aufbereiten::{Ansicht, AufbereitenNachricht as N, Umfang};
+use lesepult_kern::aufbereiten::regelwerk::KurzArt;
 use serde_json::{Value, json};
 
 fn vater(datum: &str, haus: &str, vorname: &str, name: &str) -> Value {
@@ -166,14 +168,14 @@ fn dialog_nennt_offene_und_unlesbare() {
     assert!(p.da("Einträge"));
     assert!(p.da("3"));
     assert!(p.da(
-        "1 Frage ist noch offen. Diese Stellen kommen als „zu prüfen“ mit. Du kannst später noch einmal übergeben."
+        "1 Abkürzung ist noch offen. Diese Stellen kommen als „zu prüfen“ mit. Du kannst später noch einmal übergeben."
     ));
     assert!(p.da(
         "1 Seite ist nicht lesbar und fehlt. Was die Hausgeschichte von ihr schon hat, bleibt dort."
     ));
     p.u(U::Umfang(Some("VI".into())));
     assert!(!p.da(
-        "1 Frage ist noch offen. Diese Stellen kommen als „zu prüfen“ mit. Du kannst später noch einmal übergeben."
+        "1 Abkürzung ist noch offen. Diese Stellen kommen als „zu prüfen“ mit. Du kannst später noch einmal übergeben."
     ));
     assert!(!p.da(
         "1 Seite ist nicht lesbar und fehlt. Was die Hausgeschichte von ihr schon hat, bleibt dort."
@@ -262,14 +264,11 @@ fn automatisch_nach_jeder_aenderung() {
     assert_eq!(v["inhalt"]["umfang"], Value::Null);
     assert_eq!(p.meldung(), "");
 
-    p.n(N::NurOffene(false));
+    p.n(N::Ansicht(Ansicht::Fehlt));
     assert_eq!(lesen(&da[0]), v, "ohne Änderung bleibt die Datei");
 
-    let a = &p.app.projekt().unwrap().aufbereiten;
-    let z = a.zeilen().into_iter().find(|z| z.offen()).unwrap();
-    let (ort, punkt) = (z.ort.clone(), z.punkte[0].schluessel.clone());
-    let wahl = Wahl::Wert("Johann".into());
-    p.n(N::Antworten { ort, punkt, wahl });
+    let joh = (KurzArt::Vorname, "Joh.".to_owned());
+    p.n(N::Kurz(K::Festlegen(joh, "Johann".into())));
     let v = lesen(&da[0]);
     assert_eq!(v["nummer"], 2);
     assert!(v.to_string().contains("Johann"));

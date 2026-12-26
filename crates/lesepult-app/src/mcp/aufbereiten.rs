@@ -118,19 +118,20 @@ fn plaetze(t: &Tabelle) -> Vec<Platz<'_>> {
     aus
 }
 
-/// Wie viele offene Fragen Kurzschrift und wie viele die Zählung der Häuser betreffen.
-fn nur_fuer_menschen(t: &Tabelle, dabei: &dyn Fn(&str) -> bool) -> (usize, usize) {
-    let mut kurz = 0;
+/// Wie viele offene Fragen Kurzschrift, Unlesbares und die Zählung der Häuser betreffen.
+fn nur_fuer_menschen(t: &Tabelle, dabei: &dyn Fn(&str) -> bool) -> (usize, usize, usize) {
+    let (mut kurz, mut unlesbar) = (0, 0);
     let mut zaehlungen = HashSet::new();
     let zeilen = t.zeilen.iter().filter(|z| dabei(&z.ort.rel));
     for p in zeilen.flat_map(|z| &z.punkte).filter(|p| p.offen) {
         match p.art {
             PunktArt::Lesung => kurz += 1,
+            PunktArt::Unlesbar => unlesbar += 1,
             PunktArt::Zaehlung { .. } => drop(zaehlungen.insert(&p.schluessel)),
             _ => {}
         }
     }
-    (kurz, zaehlungen.len())
+    (kurz, unlesbar, zaehlungen.len())
 }
 
 pub fn fragen(q: &Quellen, a: &Value) -> Inhalt {
@@ -158,11 +159,20 @@ pub fn fragen(q: &Quellen, a: &Value) -> Inhalt {
     for p in alle.iter().take(grenze) {
         aus += &frage_text(p, &l.ablage);
     }
-    let (kurz, zaehlung) = nur_fuer_menschen(&l.tabelle, &dabei);
+    let (kurz, unlesbar, zaehlung) = nur_fuer_menschen(&l.tabelle, &dabei);
     match kurz {
         0 => {}
         1 => aus += "\n1 Frage zu Kurzschrift, die liest nur ein Mensch.\n",
         n => aus += &format!("\n{n} Fragen zu Kurzschrift, die liest nur ein Mensch.\n"),
+    }
+    match unlesbar {
+        0 => {}
+        1 => aus += "\nAn 1 Eintrag ist etwas nicht lesbar, das klärt ein Mensch in „Prüfen“.\n",
+        n => {
+            aus += &format!(
+                "\nAn {n} Einträgen ist etwas nicht lesbar, das klärt ein Mensch in „Prüfen“.\n"
+            );
+        }
     }
     if zaehlung > 0 {
         aus += "\nDie Zählung der Häuser klärt ein Mensch in der App.\n";

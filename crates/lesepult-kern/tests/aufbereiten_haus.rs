@@ -243,7 +243,7 @@ fn zweitschrift_ist_kein_zweiter_beleg() {
 #[test]
 fn unbekannter_schemastand_wird_gemeldet() {
     let (_t, pfad) = projektdatei(&[]);
-    for (stand, hinweis) in [(7, "Lesepult aktualisieren"), (4, "einmal öffnen")] {
+    for (stand, hinweis) in [(8, "Lesepult aktualisieren"), (4, "einmal öffnen")] {
         rusqlite::Connection::open(&pfad)
             .unwrap()
             .pragma_update(None, "user_version", stand)
@@ -265,13 +265,14 @@ fn neueres_schema_nur_wenn_es_lesbar_ist() {
         c.execute("UPDATE projekt_angaben SET lesbar_ab = ?1", [n])
             .unwrap();
     };
-    setzen(6);
-    assert_eq!(namen(), Ok(1));
+    c.execute_batch(DURCHGANG).unwrap();
     setzen(7);
+    assert_eq!(namen(), Ok(1));
+    setzen(8);
     let fehler = namen().unwrap_err();
     assert!(fehler.contains("Lesepult aktualisieren"), "{fehler}");
     // Lesbar, sagt sie, aber eine nötige Tabelle fehlt.
-    setzen(6);
+    setzen(7);
     c.execute_batch("DROP TABLE personen_verschieden").unwrap();
     assert!(namen().is_err());
 }

@@ -65,12 +65,35 @@ fn angabe(t: Option<String>) -> Option<String> {
     t.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())
 }
 
-pub(super) fn lesen(c: &Connection, mit_kennung: bool) -> rusqlite::Result<Hauspersonen> {
+/// Ab hier haben Personen und Projektdatei eine Kennung.
+const MIT_KENNUNG: i64 = 6;
+/// Ab hier kann eine KI Fundstellen eingetragen haben.
+const MIT_DURCHGANG: i64 = 7;
+
+/// Bedingung für eine Fundstelle `c` oder keine: Was eine KI eingetragen und noch kein Mensch
+/// bestätigt hat, ist kein Beleg. Eine Nennung ganz ohne Fundstelle gilt.
+pub(super) fn nur_belegtes(schema: i64) -> &'static str {
+    if schema >= MIT_DURCHGANG {
+        "(c.durchgang_id IS NULL OR c.status = 'ok')"
+    } else {
+        "1"
+    }
+}
+
+pub(super) fn lesen(c: &Connection, schema: i64) -> rusqlite::Result<Hauspersonen> {
+    let mit_kennung = schema >= MIT_KENNUNG;
+    let belegt = nur_belegtes(schema);
     let mut aus = Hauspersonen::default();
     let kennung = if mit_kennung { "kennung" } else { "NULL" };
     let mut s = c.prepare(&format!(
         "SELECT id, vorname, nachname, beruf, zusatz, stand, geburtsjahr, sterbejahr, vater_id,
-                mutter_id, {kennung} FROM persons"
+                mutter_id, {kennung} FROM persons p
+         -- Nicht, wer nur in Unbestätigtem genannt ist.
+         WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.person_id = p.id)
+            OR EXISTS (SELECT 1 FROM events e
+                       LEFT JOIN event_citations ec ON ec.event_id = e.id
+                       LEFT JOIN citations c ON c.id = ec.citation_id
+                       WHERE e.person_id = p.id AND {belegt})"
     ))?;
     let mut zeilen = s.query([])?;
     while let Some(z) = zeilen.next()? {
@@ -108,7 +131,7 @@ pub(super) fn lesen(c: &Connection, mit_kennung: bool) -> rusqlite::Result<Hausp
         }
         aus.verschieden.extend([(e, kind), (kind, e)]);
     }
-    let mut s = c.prepare(
+    let mut s = c.prepare(&format!(
         "SELECT e.person_id, z.name, h.hausnummer, e.typ, coalesce(o.titel, s.titel, '') AS quelle,
                 min(coalesce(e.jahr, o.von, s.von)), max(coalesce(e.jahr, o.bis, s.bis))
          FROM events e
@@ -118,9 +141,10 @@ pub(super) fn lesen(c: &Connection, mit_kennung: bool) -> rusqlite::Result<Hausp
          LEFT JOIN citations c ON c.id = ec.citation_id
          LEFT JOIN sources s ON s.id = c.source_id
          LEFT JOIN sources o ON o.id = s.abschrift_von
+         WHERE {belegt}
          GROUP BY e.person_id, z.name, h.hausnummer, e.typ, quelle
-         ORDER BY e.person_id, 6, z.name, h.hausnummer, quelle, e.typ",
-    )?;
+         ORDER BY e.person_id, 6, z.name, h.hausnummer, quelle, e.typ"
+    ))?;
     let mut zeilen = s.query([])?;
     while let Some(z) = zeilen.next()? {
         let nummer: String = z.get(2)?;

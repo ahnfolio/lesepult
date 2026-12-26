@@ -2,6 +2,7 @@
 //! nichts davon steht in den Regeln selbst.
 
 use super::PersonOrt;
+use super::antworten::GemeintFeld;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -188,12 +189,32 @@ impl Default for Vorauswahl {
     }
 }
 
+/// Wo eine Abkürzung steht. Dieselbe kann als Vorname etwas anderes heißen als im Beruf.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KurzArt {
+    Vorname,
+    Beruf,
+}
+
+impl KurzArt {
+    pub const ALLE: [KurzArt; 2] = [KurzArt::Vorname, KurzArt::Beruf];
+
+    pub fn feld(self) -> GemeintFeld {
+        match self {
+            KurzArt::Vorname => GemeintFeld::Vorname,
+            KurzArt::Beruf => GemeintFeld::Beruf,
+        }
+    }
+}
+
 /// Fehlt ein Feld in der Datei, gilt sein Wert aus [`Regelwerk::vorgabe`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Regelwerk {
-    /// Abkürzung → Bedeutungen; mehrere heißt nachfragen.
+    /// Abkürzung eines Vornamens → Bedeutungen; mehrere heißt nachfragen.
     pub abkuerzungen: BTreeMap<String, Vec<String>>,
+    /// Dasselbe für Berufe („Häck.“).
+    pub abkuerzungen_beruf: BTreeMap<String, Vec<String>>,
     /// Geschriebener Familienname → gemeinter.
     pub familiennamen: BTreeMap<String, String>,
     /// Berufe, die sich nicht widersprechen, je Gruppe.
@@ -263,7 +284,29 @@ const VORNAMEN: [(&str, &[&str]); 41] = [
     ("Wilh.", &["Wilhelm"]),
 ];
 
+/// Was `kurz` ohne Zutun des Projekts heißt; leer: nichts mitgeliefert.
+pub fn mitgeliefert(art: KurzArt, kurz: &str) -> &'static [&'static str] {
+    match art {
+        KurzArt::Vorname => VORNAMEN.iter().find(|v| v.0 == kurz).map_or(&[], |v| v.1),
+        KurzArt::Beruf => &[],
+    }
+}
+
 impl Regelwerk {
+    pub fn kurz(&self, art: KurzArt) -> &BTreeMap<String, Vec<String>> {
+        match art {
+            KurzArt::Vorname => &self.abkuerzungen,
+            KurzArt::Beruf => &self.abkuerzungen_beruf,
+        }
+    }
+
+    pub fn kurz_mut(&mut self, art: KurzArt) -> &mut BTreeMap<String, Vec<String>> {
+        match art {
+            KurzArt::Vorname => &mut self.abkuerzungen,
+            KurzArt::Beruf => &mut self.abkuerzungen_beruf,
+        }
+    }
+
     /// Vorgabe für jedes Projekt, ohne Ortsbezug.
     pub fn vorgabe() -> Regelwerk {
         Regelwerk {
@@ -271,6 +314,7 @@ impl Regelwerk {
                 .iter()
                 .map(|(k, v)| ((*k).into(), v.iter().map(|w| (*w).into()).collect()))
                 .collect(),
+            abkuerzungen_beruf: BTreeMap::new(),
             familiennamen: BTreeMap::new(),
             berufe_gleich: Vec::new(),
             zaehlungen: Vec::new(),

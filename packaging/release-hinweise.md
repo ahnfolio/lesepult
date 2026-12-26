@@ -1,5 +1,14 @@
 Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen, Desktop-App (Vorschau).
 
+## Neu in 0.5.0
+
+Alles Neue betrifft den Bereich „Aufbereiten“ (Projekte mit dem Zusatz `eintraege`). Statt „Einträge“ stehen dort jetzt zwei Ansichten:
+
+- **Abkürzungen:** Eine Liste aller abgekürzten Vornamen und Berufe. Was eine Abkürzung heißt, legst du einmal fest; es gilt im ganzen Projekt und für alles, was später dazukommt. Einzelne Stellen können abweichen. Eigene Abkürzungen kommen mit „+ Abkürzung“ dazu. Die Abschrift bleibt, wie sie ist.
+- **Fehlende Angaben:** Was die Hausgeschichte braucht, aber nicht in der Quelle steht, etwa eine Hausnummer. Daneben steht, worauf sich ein Vorschlag stützt, mit den Zeilen aus den Fotos.
+- **Unsicher Gelesenes** steht nur noch in „Prüfen“.
+- **Hausgeschichte mit KI-Einträgen:** Lesepult liest auch Projektdateien, in die dort eine KI eingetragen hat. Was noch niemand bestätigt hat, zählt nicht mit.
+
 ## Neu in 0.4.1
 
 - **Gelbe Stellen:** Wer den Text einer unsicheren Stelle direkt ändert, hat sie gelesen. Beim Verlassen der Zeile gilt das als deine Lesung. Das kleine Fenster mit den Lesarten ist weg; ein Klick zeigt die Stelle rechts in der Spalte unter „Unsicher“.

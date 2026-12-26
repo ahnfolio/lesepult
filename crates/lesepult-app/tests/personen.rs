@@ -304,8 +304,8 @@ fn pille_zeigt_offene() {
     assert!(p.da("Personen") && p.da("1 offen"));
     assert!(p.da("Zu vergleichen") && p.da("Erledigt"));
     assert!(p.da("Gleicher Name, verschiedene Personen"));
-    p.klick("Einträge");
-    assert!(p.da("nur offene zeigen"), "Tabelle der Einträge");
+    p.klick("Abkürzungen");
+    assert!(p.da("+ Abkürzung"));
     p.klick("Personen");
     assert!(p.da("Zu vergleichen"));
 }
@@ -829,12 +829,12 @@ fn tasten_wechseln_den_fall_und_antworten_nicht() {
 fn wer_im_haus_genannt_ist() {
     let dir = tempfile::tempdir().unwrap();
     let daten = projekt(dir.path());
-    // Eine Taufe derselben Familie ohne Hausnummer: In „Einträge“ fragt die App nach dem Haus.
+    // Eine Taufe derselben Familie ohne Hausnummer: In „Fehlende Angaben“ fragt die App nach dem Haus.
     let v = ["Michael", "Güntter", "Müller"];
     let e = taufe(1, "1811-07-09", "", v, "Eva", "Joseph");
     schreiben(&daten, "V/SAM_9004.json", vec![e]);
     let mut p = hausgeschichte_waehlen(oeffnen_in(dir, daten));
-    p.n(N::Ansicht(Ansicht::Eintraege));
+    p.n(N::Ansicht(Ansicht::Fehlt));
     p.n(N::Umfang(Umfang::Seite("V/SAM_9004.json".into())));
     assert!(
         p.da("Haus 114 in der Hausgeschichte"),

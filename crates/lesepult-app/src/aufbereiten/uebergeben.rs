@@ -275,23 +275,34 @@ impl Aufbereiten {
     fn noch_offen(&self, band: Option<&str>) -> Vec<String> {
         let umfang = band.map_or(Umfang::Alles, |b| Umfang::Ordner(b.to_owned()));
         let mut fragen = std::collections::HashSet::new();
-        let (mut namen, mut kurzschrift) = (0, 0);
+        let (mut namen, mut kurzschrift, mut unlesbar) = (0, 0, 0);
         for z in self.tabelle.iter().filter(|z| umfang.dabei(&z.ort.rel)) {
             for p in &z.punkte {
                 match (&p.art, p.offen) {
                     (PunktArt::Lesung, true) => kurzschrift += 1,
                     (PunktArt::Lesung, false) => namen += 1,
+                    (PunktArt::Unlesbar, _) => unlesbar += 1,
+                    (PunktArt::Abkuerzung { .. }, _) => {}
                     _ => drop(fragen.insert(&p.schluessel)),
                 }
             }
         }
+        let kuerzel = (self.kurz.zeilen.iter())
+            .filter(|z| z.offen_in(&umfang))
+            .count();
         let vergleiche = (self.personen)
             .karten(FallArt::Vergleichen, &umfang)
             .count();
         [
-            (fragen.len(), "Frage", "Fragen"),
+            (kuerzel, "Abkürzung", "Abkürzungen"),
+            (fragen.len(), "fehlende Angabe", "fehlende Angaben"),
             (vergleiche, "Personenvergleich", "Personenvergleiche"),
             (namen, "unsicherer Name", "unsichere Namen"),
+            (
+                unlesbar,
+                "Eintrag mit Unlesbarem",
+                "Einträge mit Unlesbarem",
+            ),
             (
                 kurzschrift,
                 "Eintrag mit ungelesener Kurzschrift",

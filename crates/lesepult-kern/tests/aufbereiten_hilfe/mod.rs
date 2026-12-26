@@ -212,3 +212,28 @@ pub fn auf_schema_6(pfad: &std::path::Path) -> rusqlite::Connection {
     .unwrap();
     c
 }
+
+/// Was Schema 7 den Fundstellen hinzufügt; `status` gibt es dort schon immer.
+pub const DURCHGANG: &str = "ALTER TABLE citations ADD COLUMN durchgang_id INTEGER;
+    ALTER TABLE citations ADD COLUMN status TEXT NOT NULL DEFAULT 'ok';";
+
+/// Stellt eine Datei mit Schema 5 auf Schema 7 um, in der eine KI eingetragen hat.
+pub fn auf_schema_7(pfad: &std::path::Path) -> rusqlite::Connection {
+    let c = auf_schema_6(pfad);
+    c.execute_batch(DURCHGANG).unwrap();
+    c.execute_batch("PRAGMA user_version = 7; UPDATE projekt_angaben SET lesbar_ab = 7;")
+        .unwrap();
+    c
+}
+
+/// Die KI hat die Fundstellen dieser Quelle eingetragen; `status`: `pruefen` oder `ok`.
+pub fn von_ki(c: &rusqlite::Connection, quelle: &str, status: &str) {
+    let n = c
+        .execute(
+            "UPDATE citations SET durchgang_id = 1, status = ?2
+             WHERE source_id = (SELECT id FROM sources WHERE titel = ?1)",
+            [quelle, status],
+        )
+        .unwrap();
+    assert!(n > 0, "{quelle}");
+}

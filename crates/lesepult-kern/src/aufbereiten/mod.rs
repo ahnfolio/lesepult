@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod abkuerzungen;
 pub mod antworten;
 pub mod besitzer;
 pub mod erschliessen;

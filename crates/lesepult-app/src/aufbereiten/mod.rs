@@ -5,6 +5,8 @@
 //! und stößt eine neue Berechnung an. Hat ein anderer Rechner inzwischen geantwortet, kommen
 //! die eigenen Antworten zu seinen dazu; wo beide etwas anderes sagen, bleibt seine.
 
+pub mod abkuerzungen;
+mod abkuerzungen_ansicht;
 pub mod aenderung;
 pub mod fragen;
 pub mod haus;
@@ -43,6 +45,7 @@ use crate::projekt::{Leser, ProjektTab, seite_lesen};
 use crate::pruefen::OffeneSeite;
 use crate::speicherdienst::SpeicherStatus;
 use crate::task::{blockierend, blockierend_ergebnis};
+use abkuerzungen::{Abkuerzungen, KurzNachricht, KurzZeile};
 use aenderung::{
     Aenderung, Datei, Wirkung, abdruck, aus_antwort, gruppen_umbenennen, ki_uebernehmen, vorlaeufig,
 };
@@ -71,7 +74,9 @@ const BILDER_MAX: usize = 300;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Ansicht {
     #[default]
-    Eintraege,
+    Abkuerzungen,
+    /// „Fehlende Angaben“
+    Fehlt,
     Personen,
 }
 
@@ -113,10 +118,10 @@ pub struct Gewaehlt {
 #[derive(Debug, Clone)]
 pub enum AufbereitenNachricht {
     Ansicht(Ansicht),
+    Kurz(KurzNachricht),
     Person(PersonenNachricht),
     Uebergabe(UebergabeNachricht),
     Umfang(Umfang),
-    NurOffene(bool),
     TabelleGescrollt {
         ab: f32,
         hoehe: f32,
@@ -231,11 +236,8 @@ pub struct BildOrt {
 #[derive(Debug, Default)]
 pub struct Aufbereiten {
     pub umfang: Umfang,
-    pub alle_zeigen: bool,
     pub gewaehlt: Option<Gewaehlt>,
     pub eingabe: String,
-    /// Rechts steht das Feld für etwas Eigenes.
-    pub eigenes: bool,
     abgewaehlt: HashSet<usize>,
 
     /// Abstand der Tabelle von oben, ihre Höhe und Breite (0: noch nicht gemeldet).
@@ -253,6 +255,7 @@ pub struct Aufbereiten {
     aktiv: bool,
     haus: haus::Hausdatei,
     uebergabe: Uebergabe,
+    pub kurz: Abkuerzungen,
     personen: Personen,
     ablage: Option<Ablage>,
     laedt: bool,
@@ -284,7 +287,7 @@ impl Aufbereiten {
     }
 
     fn gezeigt(&self) -> impl Iterator<Item = &Zeile> {
-        self.im_umfang().filter(|z| self.alle_zeigen || z.offen())
+        self.im_umfang().filter(|z| z.offen())
     }
 
     fn im_umfang(&self) -> impl Iterator<Item = &Zeile> {
@@ -293,13 +296,13 @@ impl Aufbereiten {
             .filter(|z| self.umfang.dabei(&z.ort.rel))
     }
 
-    /// (offene Einträge, alle Einträge) im gewählten Umfang.
+    /// (Einträge mit fehlenden Angaben, alle Einträge) im gewählten Umfang.
     pub fn zahlen(&self) -> (usize, usize) {
         self.im_umfang()
             .fold((0, 0), |(o, a), z| (o + usize::from(z.offen()), a + 1))
     }
 
-    /// Offene Fragen der Seite; `None`, solange nichts errechnet ist.
+    /// Fehlende Angaben der Seite; `None`, solange nichts errechnet ist.
     pub fn fragen_der_seite(&self, rel: &str) -> Option<usize> {
         self.fassung.as_ref()?;
         Some(
@@ -307,9 +310,14 @@ impl Aufbereiten {
                 .iter()
                 .filter(|z| z.ort.rel == rel)
                 .flat_map(|z| &z.punkte)
-                .filter(|p| p.offen)
+                .filter(|p| p.fehlt())
                 .count(),
         )
+    }
+
+    /// Alle Abkürzungen, offene zuerst.
+    pub fn abkuerzungen(&self) -> &[KurzZeile] {
+        &self.kurz.zeilen
     }
 
     pub fn ansicht(&self) -> Ansicht {
@@ -438,7 +446,6 @@ impl Aufbereiten {
         if neu {
             // Ein Ausschnitt, der fehlte, bekommt eine neue Gelegenheit.
             self.bilder.retain(|_, b| b.is_ok());
-            self.eigenes = false;
             self.eingabe = self
                 .auswahl()
                 .and_then(|(_, p)| p)
@@ -470,7 +477,7 @@ impl Aufbereiten {
                     punkt: z
                         .punkte
                         .iter()
-                        .find(|p| p.offen)
+                        .find(|p| p.fehlt())
                         .map(|p| p.schluessel.clone()),
                 }
             });
@@ -567,9 +574,7 @@ impl Aufbereiten {
     fn wahl_pruefen(&mut self) {
         let gut = match (&self.gewaehlt, self.auswahl()) {
             (Some(g), Some((z, p))) => {
-                self.umfang.dabei(&z.ort.rel)
-                    && (g.punkt.is_none() || p.is_some())
-                    && (self.alle_zeigen || z.offen())
+                self.umfang.dabei(&z.ort.rel) && (g.punkt.is_none() || p.is_some()) && z.offen()
             }
             _ => false,
         };
@@ -649,6 +654,7 @@ impl Aufbereiten {
             gruppen_umbenennen(&mut a.regeln.gruppen, rel, ids);
         }
         self.personen.umbenennen(rel, ids);
+        self.kurz.umbenennen(rel, ids);
         if let Some(f) = &mut self.fassung {
             f.umbenennen(rel, ids);
         }
@@ -1135,6 +1141,17 @@ impl App {
                     (rel.clone(), lage, false)
                 })
                 .collect()
+        } else if a.ansicht() == Ansicht::Abkuerzungen {
+            let orte = a.kurz.auswahl().map_or(&[][..], |z| &z.stellen);
+            let (von, bis) = a.stellen_fenster(orte.len());
+            orte[von..bis]
+                .iter()
+                .map(|o| {
+                    let rel = &o.stelle.eintrag.rel;
+                    let (_, lage) = liste::zeile_im_foto(t, rel, &o.stelle.zeilen, Some(&o.stelle));
+                    (rel.clone(), lage, false)
+                })
+                .collect()
         } else if stellen.len() > 1 {
             let (von, bis) = a.stellen_fenster(stellen.len());
             stellen[von..bis]
@@ -1146,12 +1163,19 @@ impl App {
                 })
                 .collect()
         } else {
-            let Some((z, _)) = a.auswahl() else {
+            let Some((z, p)) = a.auswahl() else {
                 return Task::none();
             };
             let s = stellen.first().map(|s| s.1);
             let (_, lage) = liste::zeile_im_foto(t, &z.ort.rel, &z.zeilen, s);
-            vec![(z.ort.rel.clone(), lage, true)]
+            let belege = p.map_or(&[][..], |p| &p.belege);
+            let mut orte = vec![(z.ort.rel.clone(), lage, belege.is_empty())];
+            orte.extend(belege.iter().take(liste::BELEGE_MAX).map(|(_, s)| {
+                let rel = &s.eintrag.rel;
+                let (_, lage) = liste::zeile_im_foto(t, rel, &s.zeilen, Some(s));
+                (rel.clone(), lage, false)
+            }));
+            orte
         };
         let fehlt: Vec<_> = orte
             .into_iter()
@@ -1414,7 +1438,6 @@ impl App {
         };
         if wahl == Wahl::Eigenes {
             a.waehlen(Some(neu));
-            a.eigenes = true;
             return Task::none();
         }
         if let (PunktArt::Nennung { alt }, Wahl::Nennung(heute)) = (&punkt.art, &wahl) {
@@ -1462,15 +1485,7 @@ impl App {
             }
         };
         let orte: HashSet<EintragOrt> = gemeint.iter().map(|s| s.eintrag.clone()).collect();
-        a.rueck.push(Schritt {
-            text: format!("Antwort: {}", punkt.text),
-            aenderungen: aenderungen.clone(),
-        });
-        if a.rueck.len() > GRENZE {
-            a.rueck.remove(0);
-        }
-        a.vor.clear();
-        a.anwenden(aenderungen);
+        a.schritt(format!("Antwort: {}", punkt.text), aenderungen);
         // Nein zur KI beantwortet nichts: Jetzt gilt die Frage der Regeln.
         if let (Some(ki), Wahl::Nein) = (punkt.ki, wahl) {
             let sonst = *ki.sonst;
@@ -1740,6 +1755,8 @@ impl App {
                         }
                         a.stellen = neu.stellen;
                         a.personen.karten = neu.karten;
+                        a.kurz.zeilen = neu.abkuerzungen;
+                        a.kurz.wahl_pruefen();
                         a.wahl_pruefen();
                         a.personen_auffrischen();
                     }
@@ -1786,6 +1803,7 @@ impl App {
             }
             N::Uebergabe(u) => return self.uebergabe_nachricht(u),
             N::Antworten { ort, punkt, wahl } => return self.antworten(ort, punkt, wahl),
+            N::Kurz(n) => return self.kurz_nachricht(n),
             N::Person(n) => self.person_nachricht(n),
             N::SeiteOeffnen(ort) => {
                 let zeile = self
@@ -1810,6 +1828,7 @@ impl App {
                 match n {
                     N::Ansicht(neu) => {
                         a.personen.ansicht = neu;
+                        a.stellen_ab = 0.0;
                         a.zur_wahl = true;
                     }
                     N::Umfang(u) => {
@@ -1817,11 +1836,6 @@ impl App {
                         a.personen.liste_ab = 0.0;
                         a.personen_auffrischen();
                         a.tabelle_ab = 0.0;
-                        a.wahl_pruefen();
-                        a.zur_wahl = true;
-                    }
-                    N::NurOffene(an) => {
-                        a.alle_zeigen = !an;
                         a.wahl_pruefen();
                         a.zur_wahl = true;
                     }
@@ -1852,6 +1866,9 @@ impl App {
                         {
                             return self.antworten(ort, punkt, wahl);
                         }
+                    }
+                    N::Taste(taste) if a.ansicht() == Ansicht::Abkuerzungen => {
+                        return self.kurz_taste(taste);
                     }
                     // Über Personen entscheidet nur ein Klick: „ja“ wäre zu schnell gedrückt.
                     N::Taste(taste) if a.ansicht() == Ansicht::Personen => {

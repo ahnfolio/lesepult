@@ -728,20 +728,49 @@ fn musterdorf(wurzel: &Path) -> (PathBuf, PathBuf) {
 #[test]
 #[ignore = "Werkzeug: schreibt Bildschirmfotos"]
 fn aufbereiten() {
-    use lesepult_app::aufbereiten::{AufbereitenNachricht as N, Taste};
+    use lesepult_app::aufbereiten::abkuerzungen::KurzNachricht as K;
+    use lesepult_app::aufbereiten::{Ansicht, AufbereitenNachricht as N};
     use lesepult_app::seitenleiste::LeisteNachricht as L;
+    use lesepult_kern::aufbereiten::regelwerk::KurzArt;
     let d = tempfile::tempdir().unwrap();
     let (daten, arbeit) = musterdorf(d.path());
+    // Eine unbekannte Abkürzung mit Vorschlag der KI und ein abgekürzter Beruf.
+    let datei = daten.join("V/SAM_9004.json");
+    let mut s: Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
+    s["eintraege"][0]["id"] = json!("e-0a1b2c3d");
+    s["eintraege"][0]["personen"][0]["beruf"] = json!("Häck.");
+    std::fs::write(&datei, s.to_string()).unwrap();
+    let datei = daten.join("_aufbereitung/vorschlaege/V/SAM_9004.json");
+    std::fs::create_dir_all(datei.parent().unwrap()).unwrap();
+    let ki = json!({"eintrag": "e-0a1b2c3d", "person": [0, "Verstorbener"], "feld": "vorname",
+        "wert": "Hans Georg", "geschrieben": "Hsgg.",
+        "grund": "„Hs.“ steht im selben Band oft für Hans, „gg.“ für Georg."});
+    std::fs::write(datei, json!({"vorschlaege": [ki]}).to_string()).unwrap();
     let (_a, mut app) = leere_app();
     app.projekt_laden_sofort(&daten, &arbeit);
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+    let kurz = |k| Message::Aufbereiten(N::Kurz(k));
     let gross = (1626.0, 1068.0);
     senden(&mut app, Message::Leiste(L::Gruppe("V".into())));
-    foto_bei(&mut app, "40-aufbereiten-eintraege", gross);
-    senden(&mut app, Message::Aufbereiten(N::Taste(Taste::Weiter)));
-    foto_bei(&mut app, "41-aufbereiten-eine-stelle", gross);
-    senden(&mut app, Message::Aufbereiten(N::NurOffene(false)));
-    foto_bei(&mut app, "42-aufbereiten-alle", gross);
+    foto_bei(&mut app, "40-aufbereiten-abkuerzungen", gross);
+    let hsgg = (KurzArt::Vorname, "Hsgg.".to_owned());
+    senden(&mut app, kurz(K::Waehlen(hsgg)));
+    foto_bei(&mut app, "41-aufbereiten-abkuerzung-ki", gross);
+    let joh = (KurzArt::Vorname, "Joh.".to_owned());
+    senden(&mut app, kurz(K::Festlegen(joh, "Johann".into())));
+    let a = &app.projekt().unwrap().aufbereiten;
+    let ort = a.kurz.auswahl().unwrap().stellen[2].person.clone();
+    senden(&mut app, kurz(K::Stelle(ort, Some("Johannes".into()))));
+    senden(&mut app, Message::MeldungSchliessen);
+    foto_bei(&mut app, "41-aufbereiten-abkuerzung-festgelegt", gross);
+    senden(&mut app, kurz(K::Neu));
+    senden(&mut app, kurz(K::NeuKurz("Häck".into())));
+    senden(&mut app, kurz(K::NeuArt(KurzArt::Beruf)));
+    foto_bei(&mut app, "41-aufbereiten-abkuerzung-neu", gross);
+    senden(&mut app, kurz(K::NeuAbbrechen));
+    foto_bei(&mut app, "41-aufbereiten-abkuerzung-klein", (1100.0, 720.0));
+    senden(&mut app, Message::Aufbereiten(N::Ansicht(Ansicht::Fehlt)));
+    foto_bei(&mut app, "42-aufbereiten-fehlende-angaben", gross);
     let klein = (1100.0, 720.0);
     foto_bei(&mut app, "43-aufbereiten-klein", klein);
     senden(&mut app, Message::Leiste(L::Umschalten));
@@ -757,7 +786,7 @@ fn aufbereiten() {
 #[test]
 #[ignore = "Werkzeug: schreibt Bildschirmfotos"]
 fn ki() {
-    use lesepult_app::aufbereiten::{AufbereitenNachricht as N, Taste};
+    use lesepult_app::aufbereiten::{Ansicht, AufbereitenNachricht as N, Taste};
     use lesepult_app::inspektor::InspektorReiter;
     use lesepult_app::seitenleiste::LeisteNachricht as L;
     let d = tempfile::tempdir().unwrap();
@@ -814,8 +843,7 @@ fn ki() {
         }
         panic!("kein Vorschlag „{teil}“");
     };
-    ki_waehlen(&mut app, "SAM_9004");
-    foto_bei(&mut app, "56-aufbereiten-ki", gross);
+    senden(&mut app, Message::Aufbereiten(N::Ansicht(Ansicht::Fehlt)));
     ki_waehlen(&mut app, "SAM_9002");
     foto_bei(&mut app, "57-aufbereiten-ki-haus", gross);
     let tab = app.projekt().unwrap().id;

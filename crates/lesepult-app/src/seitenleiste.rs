@@ -13,7 +13,7 @@ use lesepult_kern::seite::SeitenStand;
 use lesepult_kern::uebersicht::SeiteKurz;
 
 use crate::app::{App, Message, Workspace};
-use crate::aufbereiten::{AufbereitenNachricht, Umfang};
+use crate::aufbereiten::{Ansicht, AufbereitenNachricht, Umfang};
 use crate::neu::NeuNachricht;
 use crate::projekt::ProjektTab;
 use crate::seiten::{SeitenFilter, anzahl, gruppen_folge, gruppen_titel, passt_suche};
@@ -177,21 +177,28 @@ fn treffer(t: &ProjektTab, suche: &str) -> Option<HashSet<String>> {
 
 // ---------- Ansicht ----------
 
+/// Der Knopf „Seiten“ im Band (für Tests).
+pub const KNOPF: iced::widget::Id = iced::widget::Id::new("band-seiten");
+pub const KNOPF_BREITE: f32 = 88.0;
+
 /// Der Knopf „Seiten“, der die Leiste auf- und zuklappt.
-pub fn knopf<'a>(an: bool, niedrig: bool) -> Element<'a, Message> {
+pub fn knopf<'a>(an: bool) -> Element<'a, Message> {
     let b = button(
         row![
             symbol(pfad::RASTER, 16.0, stil::BLAU_DUNKEL),
-            halbfett("Seiten", if niedrig { 13 } else { 14 }).wrapping(text::Wrapping::None),
+            halbfett("Seiten", 14).wrapping(text::Wrapping::None),
         ]
         .spacing(7)
+        .height(Length::Fill)
         .align_y(Alignment::Center),
     )
-    .padding(if niedrig { [4, 9] } else { [8, 12] })
+    .padding([0, 12])
+    .width(KNOPF_BREITE)
+    .height(crate::band::MODUS_HOEHE)
     .style(stil::knopf_an(an))
     .on_press(senden(LeisteNachricht::Umschalten));
     hinweis(
-        b,
+        container(b).id(KNOPF),
         if an {
             "Seitenleiste ausblenden"
         } else {
@@ -477,7 +484,10 @@ fn stand_text(tab: &ProjektTab, k: &SeiteKurz) -> String {
     match k.stand {
         SeitenStand::Offen => "offen".into(),
         SeitenStand::Bearbeitung => "in Arbeit".into(),
-        SeitenStand::Geprueft if tab.workspace == Workspace::Aufbereiten => {
+        SeitenStand::Geprueft
+            if tab.workspace == Workspace::Aufbereiten
+                && tab.aufbereiten.ansicht() != Ansicht::Abkuerzungen =>
+        {
             match tab.aufbereiten.fragen_der_seite(&k.pfad) {
                 None => String::new(),
                 Some(0) => "geklärt".into(),

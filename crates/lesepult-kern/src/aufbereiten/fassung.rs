@@ -1,17 +1,19 @@
 //! Die ganze aufbereitete Fassung: aus Abschrift, Regeln und Antworten errechnet, nie
 //! gespeichert.
 
+use super::abkuerzungen::{Abkuerzung, Festgelegt, beruf, sammeln, vorname};
 use super::antworten::{Ablage, Antwort, AntwortArt, GemeintFeld};
 use super::besitzer::Besitzerbestand;
 use super::erschliessen::{Hausfund, hauptperson, haus_erschliessen, voller_name};
-use super::gemeint::{Gemeint, Grund, Sicherheit, antwort_anwenden, wie_geschrieben};
+use super::gemeint::{Gemeint, Grund, Sicherheit, antwort_anwenden};
 use super::geschrieben::{
     Angabe, GeschriebenePerson, GeschriebenerEintrag, Herkunft, eintraege_lesen,
 };
 use super::haushalt::{Wohnt, ist_taeufling, wohnt};
 use super::hausnummer::hausnummer;
-use super::namen::{Namensgruppe, familienname, familiennamen, gleicher_name, mehrdeutig, vorname};
+use super::namen::{Namensgruppe, familienname, familiennamen, gleicher_name};
 use super::personen::{Mensch, zusammenfassen};
+use super::regelwerk::KurzArt;
 use super::vergleich::{Fall, vergleichen};
 use super::zaehlung::{Zaehlungsurteil, gruppe, urteil, zaehlung};
 use super::{EintragOrt, PersonOrt};
@@ -65,8 +67,9 @@ pub struct Aufbereitet {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Frage {
     /// Ohne Möglichkeiten: Abkürzung unbekannt.
-    Vorname {
-        abkuerzung: String,
+    Abkuerzung {
+        art: KurzArt,
+        kurz: String,
         moeglich: Vec<String>,
         orte: Vec<PersonOrt>,
     },
@@ -94,7 +97,7 @@ impl Frage {
         let p = |o: &PersonOrt| format!("{}#{}", e(&o.eintrag), o.platz);
         let feld = |f: &GemeintFeld| format!("{f:?}").to_lowercase();
         match self {
-            Frage::Vorname { abkuerzung, .. } => format!("vorname:{abkuerzung}"),
+            Frage::Abkuerzung { art, kurz, .. } => format!("{}:{kurz}", feld(&art.feld())),
             Frage::Angabe(o, f) => format!("angabe:{}:{}", p(o), feld(f)),
             Frage::Ungelesen(o, f) => format!("ungelesen:{}:{}", p(o), feld(f)),
             Frage::Hausnummer(o) => format!("hausnummer:{}", e(o)),
@@ -115,6 +118,8 @@ pub struct Fassung {
     pub faelle: Vec<Fall>,
     /// Nach Art gruppiert.
     pub fragen: Vec<Frage>,
+    /// Alle Abkürzungen, auch die festgelegten.
+    pub abkuerzungen: Vec<Abkuerzung>,
     /// Ähnlich geschriebene Familiennamen im ganzen Projekt. Kein Eintrag wird deshalb gefragt:
     /// Ob es derselbe Name ist, klärt der Vergleich der Personen.
     pub schreibweisen: Vec<Namensgruppe>,
@@ -308,7 +313,7 @@ pub fn berechnen(
                             &p.name,
                             GemeintFeld::Name,
                         ),
-                        beruf: fertig(wie_geschrieben(&p.beruf), &p.beruf, GemeintFeld::Beruf),
+                        beruf: fertig(beruf(&p.beruf, regeln), &p.beruf, GemeintFeld::Beruf),
                         wohnt: im_haus.unwrap_or_else(|| wohnt(&e.art, &p.ort.rolle, &e)),
                         geschrieben: p.clone(),
                     }
@@ -432,13 +437,15 @@ pub fn berechnen(
         let mut orte = f.menschen.iter().flat_map(|&m| &menschen[m].nennungen);
         orte.any(|n| dabei(&n.eintrag.rel))
     });
-    let fragen = fragen(&alle, &urteile, ablage, &dabei);
     alle.retain(|a| dabei(&a.geschrieben.ort.rel));
+    let abkuerzungen = sammeln(alle.iter(), regeln);
+    let fragen = fragen(&alle, &urteile, &abkuerzungen);
     Fassung {
         eintraege: alle,
         menschen,
         faelle,
         fragen,
+        abkuerzungen,
         schreibweisen: gruppen,
     }
 }
@@ -446,23 +453,14 @@ pub fn berechnen(
 fn fragen(
     alle: &[Aufbereitet],
     urteile: &BTreeMap<String, Zaehlungsurteil>,
-    ablage: &Ablage,
-    dabei: &dyn Fn(&str) -> bool,
+    abkuerzungen: &[Abkuerzung],
 ) -> Vec<Frage> {
     let offen = |g: &Gemeint| g.sicherheit == Sicherheit::Fragen;
-    let hier: Vec<&Aufbereitet> = alle
-        .iter()
-        .filter(|a| dabei(&a.geschrieben.ort.rel))
-        .collect();
-    let personen = || {
-        hier.iter()
-            .flat_map(|a| a.personen.iter().map(move |p| (*a, p)))
-    };
+    let personen = (alle.iter()).flat_map(|a| a.personen.iter().map(move |p| (a, p)));
 
-    let mut kurz: BTreeMap<String, (Vec<String>, Vec<PersonOrt>)> = BTreeMap::new();
     let mut einzeln = Vec::new();
     let mut rollen = Vec::new();
-    for (a, p) in personen() {
+    for (a, p) in personen {
         let g = &p.geschrieben;
         for (feld, gemeint, angabe) in [
             (GemeintFeld::Vorname, &p.vorname, &g.vorname),
@@ -480,12 +478,8 @@ fn fragen(
                 && angabe.herkunft != Herkunft::Abweichend
                 && !angabe.text.is_empty();
             match feld {
-                GemeintFeld::Vorname if allgemein => {
-                    for (k, moeglich) in mehrdeutig(angabe, &ablage.regeln) {
-                        let e = kurz.entry(k).or_insert_with(|| (moeglich, Vec::new()));
-                        e.1.push(p.ort.clone());
-                    }
-                }
+                // Eine Abkürzung: Die Frage gilt allen ihren Stellen.
+                GemeintFeld::Vorname if allgemein => {}
                 // Was dasteht, wird in „Prüfen“ geklärt.
                 GemeintFeld::Name if angabe.unsicher && gemeint.alte_antwort.is_none() => {}
                 _ => einzeln.push(Frage::Angabe(p.ort.clone(), feld)),
@@ -499,7 +493,7 @@ fn fragen(
     let mut haeuser = Vec::new();
     let mut daten = Vec::new();
     let mut zaehlungen: BTreeMap<String, Zaehlungsurteil> = BTreeMap::new();
-    for a in &hier {
+    for a in alle {
         let ort = &a.geschrieben.ort;
         let entschieden = a.hausnummer.grund == Grund::Nutzer;
         if !a.hausfunde.is_empty() && !entschieden {
@@ -519,13 +513,19 @@ fn fragen(
         }
     }
 
-    kurz.into_iter()
-        .map(|(abkuerzung, (moeglich, orte))| Frage::Vorname {
-            abkuerzung,
-            moeglich,
-            orte,
-        })
-        .chain(einzeln)
+    let kurz = abkuerzungen
+        .iter()
+        .filter(|a| a.festgelegt == Festgelegt::Offen)
+        .map(|a| Frage::Abkuerzung {
+            art: a.art,
+            kurz: a.kurz.clone(),
+            moeglich: a.heisst.clone(),
+            orte: (a.stellen.iter())
+                .filter(|s| s.hier.is_none())
+                .map(|s| s.ort.clone())
+                .collect(),
+        });
+    kurz.chain(einzeln)
         .chain(
             zaehlungen
                 .into_iter()

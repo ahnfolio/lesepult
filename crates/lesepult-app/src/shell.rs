@@ -207,6 +207,9 @@ fn felder_eintrag(projekt: Option<&ProjektTab>) -> Element<'_, Message> {
     )
 }
 
+/// Das aufgeklappte Menü (für Tests).
+pub const MENUE: iced::widget::Id = iced::widget::Id::new("menue");
+
 /// Aufgeklapptes Menü als Ebene über der Oberfläche.
 pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
     let projekt = app.projekt();
@@ -231,20 +234,10 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
             })
     };
     let (links, oben, inhalt): (f32, f32, Element<'_, Message>) = match menue {
-        Menue::Workspace => (
-            if projekt.is_some_and(|p| p.workspace == Workspace::Aufbereiten) {
-                108.0
-            } else {
-                11.0
-            },
-            LEISTE_HOEHE
-                + if projekt.is_some_and(|p| !p.workspace.mit_seite()) {
-                    50.0
-                } else {
-                    80.0
-                },
-            ws_eintraege(true).into(),
-        ),
+        Menue::Workspace => {
+            let (x, y) = crate::band::auswahl_ort(projekt.map_or(Workspace::Seiten, |p| p.workspace));
+            (x, LEISTE_HOEHE + y, ws_eintraege(true).into())
+        }
         Menue::Gruppe(art) => {
             return match projekt {
                 Some(p) => crate::band::gruppe_menue(p, art, LEISTE_HOEHE + 8.0),
@@ -416,14 +409,20 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
             .into(),
         ),
     };
-    container(container(inhalt).style(stil::menue).padding(6).width(300))
-        .padding(Padding {
-            top: oben,
-            left: links,
-            right: 0.0,
-            bottom: 0.0,
-        })
-        .into()
+    container(
+        container(inhalt)
+            .id(MENUE)
+            .style(stil::menue)
+            .padding(6)
+            .width(300),
+    )
+    .padding(Padding {
+        top: oben,
+        left: links,
+        right: 0.0,
+        bottom: 0.0,
+    })
+    .into()
 }
 
 /// Dialog als Ebene über allem.

@@ -56,10 +56,18 @@ const KNOPF_RAND: f32 = 7.0;
 const KNOPF_ABSTAND: f32 = 6.0;
 /// Rand einer Gruppe links und rechts, Abstand ihrer Spalten, Rand des Bands.
 const GRUPPE_RAND: f32 = 4.0;
+/// Rand einer Gruppe oben.
+const GRUPPE_OBEN: f32 = 7.0;
 const SPALTEN_ABSTAND: f32 = 2.0;
 const BAND_RAND: f32 = 6.0;
 /// Breite des Knopfs „Modus“ (für das längste Wort, damit nichts springt).
-const MODUS_BREITE: f32 = 150.0;
+const MODUS_BREITE: f32 = 142.0;
+/// Höhe von „Seiten“ und „Modus“, in jedem Bereich gleich.
+pub const MODUS_HOEHE: f32 = 34.0;
+/// Abstand zwischen „Seiten“ und „Modus“.
+const MODUS_ABSTAND: f32 = 6.0;
+/// Breite der Gruppe „Modus“ (ohne Rand).
+const MODUS_GRUPPE: f32 = crate::seitenleiste::KNOPF_BREITE + MODUS_ABSTAND + MODUS_BREITE;
 /// Breite der aufgeklappten Auswahl einer Gruppe.
 const MENUE_BREITE: f32 = 230.0;
 
@@ -541,7 +549,7 @@ fn gruppenbreite(g: &Gruppe, stufe: Stufe) -> f32 {
 }
 
 /// Wo die erste Gruppe beginnt (nach „Modus“).
-const GRUPPEN_AB: f32 = BAND_RAND + MODUS_BREITE + 2.0 * GRUPPE_RAND + 1.0;
+const GRUPPEN_AB: f32 = BAND_RAND + MODUS_GRUPPE + 2.0 * GRUPPE_RAND + 1.0;
 
 fn summe(gruppen: &[Gruppe], stufen: &[Stufe]) -> f32 {
     GRUPPEN_AB
@@ -653,7 +661,7 @@ fn gruppe_rahmen<'a>(
     row![
         container(spalte)
             .padding(Padding {
-                top: 7.0,
+                top: GRUPPE_OBEN,
                 right: GRUPPE_RAND,
                 bottom: 4.0,
                 left: GRUPPE_RAND,
@@ -716,13 +724,31 @@ fn modus<'a>(ws: Workspace) -> Element<'a, Message> {
             symbol(pfad::UNTEN, 12.0, stil::TINTE),
         ]
         .spacing(7)
+        .height(Length::Fill)
         .align_y(Alignment::Center),
     )
-    .padding([7, 9])
+    .padding([0, 9])
     .width(MODUS_BREITE)
+    .height(MODUS_HOEHE)
     .style(stil::knopf)
     .on_press(Message::MenueUmschalten(Menue::Workspace));
     hinweis(container(knopf).id(MODUS), ws.beschreibung())
+}
+
+/// Linke obere Ecke der Auswahl unter dem Modus, von der Titelzeile aus.
+pub fn auswahl_ort(ws: Workspace) -> (f32, f32) {
+    let rand = BAND_RAND + GRUPPE_RAND;
+    let x = if ws == Workspace::Seiten {
+        rand
+    } else {
+        rand + crate::seitenleiste::KNOPF_BREITE + MODUS_ABSTAND
+    };
+    let mitte = if ws.mit_seite() {
+        GRUPPE_OBEN + ZEILE * REIHEN as f32 / 2.0
+    } else {
+        HOEHE_SEITEN / 2.0
+    };
+    (x, mitte + MODUS_HOEHE / 2.0 + 3.0)
 }
 
 /// Rückgängig oder Wiederholen in „Aufbereiten“; der Tooltip nennt den Schritt.
@@ -752,9 +778,9 @@ fn schritt<'a>(
 pub fn ansicht(tab: &ProjektTab, leiste: bool) -> Element<'_, Message> {
     let ws = tab.workspace;
     let innen: Element<'_, Message> = if !ws.mit_seite() {
-        let mut reihe = Row::new().spacing(8).align_y(Alignment::Center);
+        let mut reihe = Row::new().spacing(MODUS_ABSTAND).align_y(Alignment::Center);
         if ws != Workspace::Seiten {
-            reihe = reihe.push(crate::seitenleiste::knopf(leiste, false));
+            reihe = reihe.push(crate::seitenleiste::knopf(leiste));
         }
         reihe = reihe.push(modus(ws));
         if ws == Workspace::Aufbereiten {
@@ -787,10 +813,12 @@ pub fn ansicht(tab: &ProjektTab, leiste: bool) -> Element<'_, Message> {
             let stufen = stufen(&gruppen, platz.width);
             let mut reihe = Row::new().height(Length::Fill).push(gruppe_rahmen(
                 "Modus",
-                MODUS_BREITE,
-                container(column![crate::seitenleiste::knopf(leiste, true), modus(ws)].spacing(4))
-                    .center_y(ZEILE * REIHEN as f32)
-                    .into(),
+                MODUS_GRUPPE,
+                container(
+                    row![crate::seitenleiste::knopf(leiste), modus(ws)].spacing(MODUS_ABSTAND),
+                )
+                .center_y(ZEILE * REIHEN as f32)
+                .into(),
             ));
             for (g, s) in gruppen.into_iter().zip(stufen) {
                 reihe = reihe.push(gruppe_ansicht(g, s));

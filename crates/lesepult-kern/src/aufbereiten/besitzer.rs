@@ -3,7 +3,7 @@
 //! sich dadurch eine Lesung.
 
 use super::hausnummer::normalisieren;
-use super::hauspersonen::{self, Hausperson, Hauspersonen};
+use super::hauspersonen::{self, Hausperson, Hauspersonen, nur_belegtes};
 use super::namen::{aehnlich, vereinfachen};
 use super::regelwerk::Hausverweis;
 use rusqlite::{Connection, OpenFlags};
@@ -88,9 +88,7 @@ impl Besitzerbestand {
 /// Schemas der Projektdatei, die hier bekannt sind. Ein neueres sagt mit `lesbar_ab`, welchen
 /// Stand man dafür kennen muss: Es kann etwa Quellen enthalten, die aus dieser Abschrift
 /// übergeben wurden, und die dürfen nicht als Beleg für die eigenen Angaben zählen.
-const SCHEMA: std::ops::RangeInclusive<i64> = 5..=6;
-/// Ab hier haben Personen und Projektdatei eine Kennung.
-const MIT_KENNUNG: i64 = 6;
+const SCHEMA: std::ops::RangeInclusive<i64> = 5..=7;
 
 /// Liest die Projektdatei der Ortsgeschichte (`*.hausgeschichte`), ohne sie zu ändern. Blockiert:
 /// nie im Oberflächen-Thread aufrufen.
@@ -123,7 +121,8 @@ pub fn aus_projektdatei(pfad: &Path) -> Result<Besitzerbestand, String> {
         ));
     }
     let lesen = || -> rusqlite::Result<Besitzerbestand> {
-        let mut s = c.prepare(
+        let belegt = nur_belegtes(stand);
+        let mut s = c.prepare(&format!(
             "SELECT z.name, h.hausnummer, p.nachname, coalesce(o.titel, s.titel, '') AS quelle,
                     min(coalesce(e.jahr, o.von, s.von)), max(coalesce(e.jahr, o.bis, s.bis))
              FROM events e
@@ -135,10 +134,10 @@ pub fn aus_projektdatei(pfad: &Path) -> Result<Besitzerbestand, String> {
              LEFT JOIN sources s ON s.id = c.source_id
              -- Eine Zweitschrift zählt als ihr Original, nicht als weiterer Beleg.
              LEFT JOIN sources o ON o.id = s.abschrift_von
-             WHERE p.nachname != ''
+             WHERE p.nachname != '' AND {belegt}
              GROUP BY z.name, h.hausnummer, p.nachname, quelle
-             ORDER BY z.name, h.hausnummer, 5, p.nachname, quelle",
-        )?;
+             ORDER BY z.name, h.hausnummer, 5, p.nachname, quelle"
+        ))?;
         let mut aus = Besitzerbestand::default();
         let mut zeilen = s.query([])?;
         while let Some(z) = zeilen.next()? {
@@ -154,7 +153,7 @@ pub fn aus_projektdatei(pfad: &Path) -> Result<Besitzerbestand, String> {
                     bis: z.get(5)?,
                 });
         }
-        aus.personen = hauspersonen::lesen(&c, stand >= MIT_KENNUNG)?;
+        aus.personen = hauspersonen::lesen(&c, stand)?;
         Ok(aus)
     };
     lesen().map_err(unlesbar)

@@ -6,7 +6,7 @@ use gemeinsam::{leere_app, senden};
 use iced::{Settings, Size};
 use iced_test::simulator::Simulator;
 use lesepult_app::app::{App, Menue, Message, Workspace};
-use lesepult_app::aufbereiten::Umfang;
+use lesepult_app::aufbereiten::{Ansicht, AufbereitenNachricht as N, Umfang};
 use lesepult_app::seitenleiste::LeisteNachricht as L;
 use serde_json::{Value, json};
 
@@ -17,8 +17,8 @@ struct Probe {
     breite: f32,
 }
 
-fn eintrag(vorname: &str) -> Value {
-    json!({"art": "Taufe", "datum": "1809-01-01", "hausnummer": "3", "zeilen": [1],
+fn eintrag(vorname: &str, datum: &str) -> Value {
+    json!({"art": "Taufe", "datum": datum, "hausnummer": "3", "zeilen": [1],
         "personen": [{"rolle": "Vater", "vorname": vorname, "name": "Muster"}]})
 }
 
@@ -40,11 +40,15 @@ fn probe(breite: f32) -> Probe {
     };
     schreiben(
         "V/SAM_9001.json",
-        seite("Joh. Muster", "geprueft", vec![eintrag("Joh.")]),
+        seite("Joh. Muster", "geprueft", vec![eintrag("Joh.", "")]),
     );
     schreiben(
         "V/SAM_9002.json",
-        seite("Eva Ahorner", "geprueft", vec![eintrag("Eva")]),
+        seite(
+            "Eva Ahorner",
+            "geprueft",
+            vec![eintrag("Eva", "1809-01-01")],
+        ),
     );
     schreiben(
         "V/SAM_9003.json",
@@ -96,6 +100,10 @@ fn band_und_seite_waehlen_den_umfang() {
     assert!(!p.da("SAM_9001"), "zugeklappt");
     p.klick("Band V");
     assert_eq!(p.umfang(), Umfang::Ordner("V".into()));
+    assert!(p.da("SAM_9001") && p.da("geprüft") && p.da("in Arbeit"));
+    // Wie viel fehlt, steht nur neben „Fehlende Angaben“ und „Personen“.
+    assert!(!p.da("1 Frage"));
+    senden(&mut p.app, Message::Aufbereiten(N::Ansicht(Ansicht::Fehlt)));
     for text in ["SAM_9001", "1 Frage", "geklärt", "in Arbeit"] {
         assert!(p.da(text), "„{text}“ fehlt");
     }

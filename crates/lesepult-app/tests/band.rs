@@ -288,6 +288,39 @@ fn modus_als_auswahl() {
     rechteck(&mut u, band::MODUS);
 }
 
+/// „Seiten“ und der Modus stehen in jedem Bereich gleich: nebeneinander und gleich hoch. Die
+/// Auswahl klappt direkt unter ihrem Knopf auf.
+#[test]
+fn seiten_und_modus_nebeneinander() {
+    let (_d, _a, mut app) = app_offen();
+    let mut breiten = Vec::new();
+    for ws in [Workspace::Pruefen, Workspace::Abschreiben] {
+        senden(&mut app, Message::WorkspaceWaehlen(ws));
+        let (s, m) = {
+            let mut u = ui(&app);
+            (
+                rechteck(&mut u, lesepult_app::seitenleiste::KNOPF),
+                rechteck(&mut u, band::MODUS),
+            )
+        };
+        assert_eq!((s.y, s.height), (m.y, m.height), "{ws:?}");
+        assert!(
+            s.x + s.width <= m.x && m.x - (s.x + s.width) < 12.0,
+            "{ws:?}"
+        );
+        klick(&mut app, band::MODUS);
+        let wahl = rechteck(&mut ui(&app), lesepult_app::shell::MENUE);
+        assert!((wahl.x - m.x).abs() < 2.0, "{ws:?}: {wahl:?} {m:?}");
+        assert!(
+            (0.0..8.0).contains(&(wahl.y - m.y - m.height)),
+            "{ws:?}: {wahl:?} {m:?}"
+        );
+        klick(&mut app, band::MODUS);
+        breiten.push((s.x, s.width, m.x, m.width));
+    }
+    assert_eq!(breiten[0], breiten[1], "nichts springt");
+}
+
 #[test]
 fn kein_felder_und_lage_knopf() {
     let (_d, _a, mut app) = app_offen();
@@ -898,8 +931,8 @@ fn schmales_fenster_alle_knoepfe_erreichbar() {
             );
         }
     }
-    // Bei 1440 px steht jedes Wort da.
-    let mut u = ui_bei(&app, 1440.0);
+    // Bei 1520 px steht jedes Wort da, auch mit allen Zusätzen.
+    let mut u = ui_bei(&app, 1520.0);
     for wort in alle_worte() {
         assert!(u.find(wort).is_ok(), "{wort} mit Wort");
     }
@@ -935,12 +968,15 @@ fn schmales_fenster_alle_knoepfe_erreichbar() {
 fn stufen_rechnen() {
     let (_d, _a, app) = app_offen();
     let t = app.projekt().unwrap();
-    assert!(
-        band::stufen_bei(t, 1440.0)
-            .iter()
-            .all(|(_, s)| *s == Stufe::Voll)
-    );
-    for breite in [1400.0, 1280.0, 1150.0, 1024.0, 900.0, 800.0, 560.0] {
+    // Mit allen Zusätzen zugleich verliert bei 1440 px nur eine Gruppe ihre Wörter.
+    let ohne_wort = |breite| -> Vec<_> {
+        let mut v = band::stufen_bei(t, breite);
+        v.retain(|(_, s)| *s != Stufe::Voll);
+        v
+    };
+    assert_eq!(ohne_wort(1520.0), []);
+    assert_eq!(ohne_wort(1440.0), [(GruppeArt::Lage, Stufe::Symbole)]);
+    for breite in [1400.0, 1280.0, 1150.0, 1024.0, 900.0, 800.0, 600.0] {
         assert!(band::breite_bei(t, breite) <= breite, "{breite}");
     }
     assert!(

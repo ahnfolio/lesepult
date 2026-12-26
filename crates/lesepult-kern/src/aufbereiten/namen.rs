@@ -1,57 +1,9 @@
-//! Regeln für Vornamen (Abkürzungen) und Familiennamen (Schreibweisen).
+//! Regeln für Familiennamen (Schreibweisen) und der Vergleich von Namen.
 
 use super::gemeint::{Gemeint, Grund, Sicherheit, wie_geschrieben};
 use super::geschrieben::{Angabe, GeschriebenerEintrag, Herkunft};
 use super::regelwerk::Regelwerk;
 use std::collections::HashMap;
-
-/// Wörter eines Vornamens; „Joh.Gg.“ sind zwei.
-fn woerter(text: &str) -> impl Iterator<Item = &str> {
-    text.split_whitespace().flat_map(|w| w.split_inclusive('.'))
-}
-
-/// Abkürzungen in der Angabe, die nicht genau eine Bedeutung haben, mit den möglichen (keine:
-/// unbekannt).
-pub fn mehrdeutig(a: &Angabe, regeln: &Regelwerk) -> Vec<(String, Vec<String>)> {
-    woerter(&a.text)
-        .filter_map(|w| match regeln.abkuerzungen.get(w) {
-            Some(b) if b.len() == 1 => None,
-            Some(b) => Some((w.to_owned(), b.clone())),
-            None => w.ends_with('.').then(|| (w.to_owned(), Vec::new())),
-        })
-        .collect()
-}
-
-pub fn vorname(a: &Angabe, regeln: &Regelwerk) -> Gemeint {
-    let g = wie_geschrieben(a);
-    if g.sicherheit == Sicherheit::Fragen || a.text.is_empty() {
-        return g;
-    }
-    if let Some((kurz, moeglich)) = mehrdeutig(a, regeln).first() {
-        let grund = if moeglich.is_empty() {
-            format!("Abkürzung „{kurz}“ unbekannt")
-        } else {
-            format!("„{kurz}“ kann {} sein", moeglich.join(" oder "))
-        };
-        return Gemeint {
-            grund: Grund::Offen(grund),
-            sicherheit: Sicherheit::Fragen,
-            ..g
-        };
-    }
-    let voll = woerter(&a.text)
-        .map(|w| regeln.abkuerzungen.get(w).map_or(w, |b| b[0].as_str()))
-        .collect::<Vec<_>>()
-        .join(" ");
-    if voll == a.text {
-        return g;
-    }
-    Gemeint {
-        wert: Some(voll),
-        grund: Grund::Abkuerzung,
-        ..g
-    }
-}
 
 /// Zum Vergleichen: klein, ohne Umlautpunkte, th→t, ck→k, tz→z, dt→t, Doppelbuchstaben einfach.
 pub fn vereinfachen(name: &str) -> String {

@@ -3,6 +3,7 @@
 mod aufbereiten_hilfe;
 
 use aufbereiten_hilfe::*;
+use lesepult_kern::aufbereiten::abkuerzungen::Festgelegt;
 use lesepult_kern::aufbereiten::antworten::Ablage;
 use lesepult_kern::aufbereiten::fassung::{Fassung, Frage, OHNE_PLATZ, berechnen};
 use lesepult_kern::aufbereiten::gemeint::{Grund, Sicherheit};
@@ -204,9 +205,7 @@ fn drei_taufen_ein_vater() {
         .fragen
         .iter()
         .filter_map(|q| match q {
-            Frage::Vorname {
-                abkuerzung, orte, ..
-            } => Some((abkuerzung.as_str(), orte.len())),
+            Frage::Abkuerzung { kurz, orte, .. } => Some((kurz.as_str(), orte.len())),
             _ => None,
         })
         .collect();
@@ -466,4 +465,98 @@ fn schnell_genug() {
         f.fragen.len()
     );
     assert!(d.as_secs_f64() < 1.0, "{d:?}");
+}
+
+/// Kurz, was sie heißt, wer es festgelegt hat und an wie vielen Stellen sie steht.
+fn kuerzel(f: &Fassung) -> Vec<(&str, String, Festgelegt, usize)> {
+    f.abkuerzungen
+        .iter()
+        .map(|a| {
+            (
+                a.kurz.as_str(),
+                a.heisst.join("/"),
+                a.festgelegt,
+                a.stellen.len(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn abkuerzungen_mit_stellen() {
+    let e = || {
+        vec![
+            taufe("1808", "1", "Joh.", "Muster", "Häck."),
+            taufe("1809", "2", "Joh. Gg.", "Anders", "Häck."),
+            taufe("1810", "3", "[?Xyl.]", "Beispiel", "Weber"),
+        ]
+    };
+    let mut a = ablage();
+    let f = mit(e(), &a);
+    assert_eq!(
+        kuerzel(&f),
+        [
+            ("Gg.", "Georg".to_owned(), Festgelegt::Mitgeliefert, 1),
+            ("Joh.", "Johann/Johannes".to_owned(), Festgelegt::Offen, 2),
+            ("Häck.", String::new(), Festgelegt::Offen, 2),
+        ],
+        "unsicher Gelesenes klärt „Prüfen“"
+    );
+    let s: Vec<_> = f.fragen.iter().map(Frage::schluessel).collect();
+    assert_eq!(s, ["vorname:Joh.", "beruf:Häck."]);
+
+    // Einmal festgelegt, gilt es überall; eine Stelle weicht ab und bleibt dabei.
+    a.regeln
+        .abkuerzungen
+        .insert("Joh.".into(), vec!["Johann".into()]);
+    a.regeln
+        .abkuerzungen_beruf
+        .insert("Häck.".into(), vec!["Häcker".into()]);
+    a.regeln
+        .abkuerzungen_beruf
+        .insert("Wgn.".into(), vec!["Wagner".into()]);
+    antworten(
+        &mut a,
+        "e-1",
+        Some((0, "Vater")),
+        "vorname",
+        "Johannes",
+        "Joh.",
+    );
+    let f = mit(e(), &a);
+    assert_eq!(
+        kuerzel(&f)[1..],
+        [
+            ("Joh.", "Johann".to_owned(), Festgelegt::Projekt, 2),
+            ("Häck.", "Häcker".to_owned(), Festgelegt::Projekt, 2),
+            ("Wgn.", "Wagner".to_owned(), Festgelegt::Projekt, 0),
+        ]
+    );
+    let hier: Vec<_> = f.abkuerzungen[1]
+        .stellen
+        .iter()
+        .map(|s| s.hier.as_deref())
+        .collect();
+    assert_eq!(hier, [Some("Johannes"), None]);
+    let p = |i: usize| &f.eintraege[i].personen[0];
+    assert_eq!(p(0).vorname.wert.as_deref(), Some("Johannes"));
+    assert_eq!(p(1).vorname.wert.as_deref(), Some("Johann Georg"));
+    assert_eq!(p(0).beruf.wert.as_deref(), Some("Häcker"));
+    assert!(f.fragen.is_empty(), "{:?}", f.fragen);
+}
+
+#[test]
+fn einzeln_beantwortet_ist_nicht_offen() {
+    let mut a = ablage();
+    antworten(
+        &mut a,
+        "e-1",
+        Some((0, "Vater")),
+        "vorname",
+        "Johannes",
+        "Joh.",
+    );
+    let f = mit(vec![taufe("1808", "1", "Joh.", "Muster", "")], &a);
+    assert_eq!(f.abkuerzungen[0].festgelegt, Festgelegt::Einzeln);
+    assert!(f.fragen.is_empty());
 }

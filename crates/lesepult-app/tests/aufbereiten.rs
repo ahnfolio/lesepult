@@ -7,9 +7,12 @@ use std::path::{Path, PathBuf};
 
 use gemeinsam::{ausfuehren, leere_app, nachrichten, senden, ui};
 use lesepult_app::app::{App, Message, Workspace};
+use lesepult_app::aufbereiten::abkuerzungen::{Eigenes, Filter, KurzNachricht as K, KurzZeile};
 use lesepult_app::aufbereiten::fragen::{Wahl, Zeile};
-use lesepult_app::aufbereiten::{AufbereitenNachricht as N, Taste, Umfang};
+use lesepult_app::aufbereiten::{Ansicht, AufbereitenNachricht as N, Taste, Umfang};
 use lesepult_kern::aufbereiten::EintragOrt;
+use lesepult_kern::aufbereiten::abkuerzungen::Festgelegt;
+use lesepult_kern::aufbereiten::regelwerk::KurzArt;
 use serde_json::{Value, json};
 
 fn vater(n: i64, datum: &str, haus: &str, vorname: &str, name: &str, beruf: &str) -> Value {
@@ -142,6 +145,37 @@ impl Probe {
         (z.ort.clone(), z.punkte[0].schluessel.clone())
     }
 
+    fn k(&mut self, k: K) {
+        self.n(N::Kurz(k));
+    }
+
+    fn fehlt(&mut self) {
+        self.n(N::Ansicht(Ansicht::Fehlt));
+    }
+
+    fn vorname(&mut self, kurz: &str, heisst: &str) {
+        self.k(K::Festlegen((KurzArt::Vorname, kurz.into()), heisst.into()));
+    }
+
+    fn kurz(&self, kurz: &str) -> &KurzZeile {
+        let a = self.app.projekt().unwrap().aufbereiten.abkuerzungen();
+        a.iter()
+            .find(|z| z.kurz == kurz)
+            .unwrap_or_else(|| panic!("„{kurz}“ fehlt in {a:?}"))
+    }
+
+    /// Öffnet das Projekt noch einmal, wie nach einem Neustart.
+    fn neu_oeffnen(&mut self) {
+        let (a, mut app) = leere_app();
+        app.projekt_laden_sofort(&self.daten, &self.daten.join("../arbeit"));
+        senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+        (self._app, self.app) = (a, app);
+    }
+
+    fn regeln(&self) -> Value {
+        self.datei("_aufbereitung/regeln.json")
+    }
+
     fn datei(&self, rel: &str) -> Value {
         serde_json::from_slice(&std::fs::read(self.daten.join(rel)).unwrap()).unwrap()
     }
@@ -168,29 +202,21 @@ fn bereich_nur_mit_zusatz_eintraege() {
 }
 
 #[test]
-fn zu_klaeren_zeigt_nur_fragen() {
+fn fehlende_angaben_ohne_abkuerzungen() {
     let mut p = oeffnen();
     p.n(N::Umfang(Umfang::Alles));
-    assert_eq!(
-        p.liste(),
-        [
-            "9001: Joh. Beispiel, Weber, 31",
-            "9002: Mich. Muster, Müller",
-            "9002: Joh. Anders, Bauer, 12"
-        ]
-    );
-    p.n(N::NurOffene(false));
-    assert_eq!(p.zeilen().len(), 5);
+    assert_eq!(p.liste(), ["9002: Mich. Muster, Müller"]);
+    assert_eq!(p.app.projekt().unwrap().aufbereiten.zahlen(), (1, 5));
     p.n(N::Umfang(Umfang::Ordner("VI".into())));
-    assert_eq!(p.liste(), ["9003: Gg. Ahorner, 5"]);
+    assert!(p.liste().is_empty());
     p.n(N::Umfang(Umfang::Seite("V/SAM_9002.json".into())));
-    assert_eq!(p.zeilen().len(), 2);
+    assert_eq!(p.zeilen().len(), 1);
 }
 
 #[test]
 fn antwort_verschwindet_aus_liste_und_ist_gespeichert() {
     let mut p = oeffnen();
-    let z = p.zeilen()[1].clone();
+    let z = p.zeilen()[0].clone();
     assert_eq!(z.punkte[0].text, "Eine Taufe der Familie nennt 114");
     p.antworten("Mich.", Wahl::Ja);
     assert!(!p.liste().iter().any(|z| z.contains("Mich.")));
@@ -207,42 +233,7 @@ fn antwort_verschwindet_aus_liste_und_ist_gespeichert() {
     let (_a, mut app) = leere_app();
     app.projekt_laden_sofort(&p.daten, &p.daten.join("../arbeit"));
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
-    assert_eq!(app.projekt().unwrap().aufbereiten.zeilen().len(), 2);
-}
-
-#[test]
-fn fuer_alle_gleichen() {
-    let mut p = oeffnen();
-    p.antworten("Beispiel", Wahl::Wert("Johann".into()));
-    assert_eq!(p.liste(), ["9002: Mich. Muster, Müller"]);
-    assert_eq!(
-        p.datei("_aufbereitung/regeln.json")["abkuerzungen"]["Joh."],
-        json!(["Johann"])
-    );
-    assert!(!p.antwortdatei("V/SAM_9001.json").exists());
-}
-
-#[test]
-fn abgewaehlte_stelle_bleibt_offen() {
-    let mut p = oeffnen();
-    let (ort, punkt) = p.punkt("Beispiel");
-    p.n(N::Waehlen {
-        ort,
-        punkt: Some(punkt),
-    });
-    let stellen = p.app.projekt().unwrap().aufbereiten.stellen();
-    assert_eq!(stellen.len(), 2);
-    p.n(N::Stelle { nr: 1, an: false });
-    p.antworten("Beispiel", Wahl::Wert("Johannes".into()));
-    assert_eq!(
-        p.liste(),
-        ["9002: Mich. Muster, Müller", "9002: Joh. Anders, Bauer, 12"]
-    );
-    assert!(!p.daten.join("_aufbereitung/regeln.json").exists());
-    assert_eq!(
-        p.datei("_aufbereitung/seiten/V/SAM_9001.json")["antworten"][0]["wert"],
-        "Johannes"
-    );
+    assert!(app.projekt().unwrap().aufbereiten.zeilen().is_empty());
 }
 
 /// Die zweite Antwort kommt, während die erste noch geschrieben wird, und gehört in eine andere
@@ -256,41 +247,37 @@ fn schnelle_antworten_kommen_beide_an() {
         punkt,
         wahl: Wahl::Ja,
     }));
-    let (ort, punkt) = p.punkt("Beispiel");
-    let zweite = p.app.update(Message::Aufbereiten(N::Antworten {
-        ort,
-        punkt,
-        wahl: Wahl::Wert("Johann".into()),
-    }));
+    let joh = (KurzArt::Vorname, "Joh.".to_owned());
+    let n = N::Kurz(K::Festlegen(joh, "Johann".into()));
+    let zweite = p.app.update(Message::Aufbereiten(n));
     ausfuehren(&mut p.app, zweite);
     ausfuehren(&mut p.app, erste);
     assert!(p.antwortdatei("V/SAM_9002.json").exists());
-    assert_eq!(
-        p.datei("_aufbereitung/regeln.json")["abkuerzungen"]["Joh."],
-        json!(["Johann"])
-    );
+    assert_eq!(p.regeln()["abkuerzungen"]["Joh."], json!(["Johann"]));
 }
 
 #[test]
 fn rueckgaengig_bringt_frage_zurueck() {
     let mut p = oeffnen();
     let vorher = p.liste();
-    p.antworten("Beispiel", Wahl::Wert("Johann".into()));
+    p.vorname("Joh.", "Johann");
     p.antworten("Mich.", Wahl::Nein);
     assert!(p.liste().is_empty());
     senden(&mut p.app, Message::Rueckgaengig);
     senden(&mut p.app, Message::Rueckgaengig);
     assert_eq!(p.liste(), vorher);
+    assert_eq!(p.kurz("Joh.").festgelegt, Festgelegt::Offen);
     assert_eq!(
         p.datei("_aufbereitung/seiten/V/SAM_9002.json")["antworten"],
         json!([])
     );
     assert_eq!(
-        p.datei("_aufbereitung/regeln.json")["abkuerzungen"]["Joh."],
+        p.regeln()["abkuerzungen"]["Joh."],
         json!(["Johann", "Johannes"])
     );
     senden(&mut p.app, Message::Wiederholen);
-    assert_eq!(p.liste(), ["9002: Mich. Muster, Müller"]);
+    assert_eq!(p.kurz("Joh.").bedeutung(), Some("Johann"));
+    assert_eq!(p.liste(), vorher);
 }
 
 #[test]
@@ -371,23 +358,15 @@ fn geaenderte_offene_seite_wird_erst_gespeichert() {
 #[test]
 fn abschrift_geaendert_fragt_neu() {
     let mut p = oeffnen();
-    let (ort, punkt) = p.punkt("Beispiel");
-    p.n(N::Waehlen {
-        ort,
-        punkt: Some(punkt),
-    });
-    p.n(N::Stelle { nr: 1, an: false });
-    p.antworten("Beispiel", Wahl::Wert("Johannes".into()));
+    p.k(K::Waehlen((KurzArt::Vorname, "Joh.".into())));
+    let ort = p.kurz("Joh.").stellen[0].person.clone();
+    p.k(K::Stelle(ort, Some("Johannes".into())));
     let mut v = p.datei("V/SAM_9001.json");
     v["eintraege"][1]["personen"][0]["vorname"] = json!("Jos.");
     schreiben(&p.daten, "V/SAM_9001.json", &v);
-    let (_a, mut app) = leere_app();
-    app.projekt_laden_sofort(&p.daten, &p.daten.join("../arbeit"));
-    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
-    let t = &app.projekt().unwrap().aufbereiten;
-    let z = t
-        .zeilen()
-        .into_iter()
+    p.neu_oeffnen();
+    let z = p.zeilen();
+    let z = (z.iter())
         .find(|z| z.geschrieben[0].contains("Jos."))
         .unwrap();
     assert!(
@@ -415,13 +394,8 @@ fn konflikt_behaelt_eigene_antworten() {
     let nun = p.datei("_aufbereitung/seiten/V/SAM_9002.json");
     assert_eq!(nun["antworten"].as_array().unwrap().len(), 1, "{nun}");
     assert_eq!(nun["antworten"][0]["wert"], "Johannes");
-    assert_eq!(
-        p.liste(),
-        [
-            "9001: Joh. Beispiel, Weber, 31",
-            "9002: Mich. Muster, Müller"
-        ]
-    );
+    assert_eq!(p.liste(), ["9002: Mich. Muster, Müller"]);
+    assert_eq!(p.kurz("Joh.").abweichend(), 1);
     assert!(
         meldung(&p.app).contains("anderen Rechner"),
         "{}",
@@ -451,14 +425,14 @@ fn widerspruch_vom_anderen_rechner_bleibt() {
 #[test]
 fn tabwechsel_waehrend_berechnung() {
     let mut p = oeffnen();
-    let (ort, punkt) = p.punkt("Beispiel");
+    let (ort, punkt) = p.punkt("Mich.");
     let t = p.app.update(Message::Aufbereiten(N::Antworten {
         ort,
         punkt,
-        wahl: Wahl::Wert("Johann".into()),
+        wahl: Wahl::Ja,
     }));
     // Sofort weg, noch bevor gerechnet und geschrieben ist.
-    assert_eq!(p.liste(), ["9002: Mich. Muster, Müller"]);
+    assert!(p.liste().is_empty());
     let n = nachrichten(t);
     assert!(!n.is_empty());
     let _ = p.app.update(Message::TabWaehlen(0));
@@ -466,8 +440,8 @@ fn tabwechsel_waehrend_berechnung() {
         senden(&mut p.app, m);
     }
     senden(&mut p.app, Message::TabWaehlen(1));
-    assert_eq!(p.liste(), ["9002: Mich. Muster, Müller"]);
-    assert!(p.daten.join("_aufbereitung/regeln.json").exists());
+    assert!(p.liste().is_empty());
+    assert!(p.antwortdatei("V/SAM_9002.json").exists());
 }
 
 #[test]
@@ -479,30 +453,31 @@ fn aeltere_berechnung_wird_verworfen() {
         lauf: 0,
         ergebnis: Ok(Default::default()),
     });
-    assert_eq!(p.zeilen().len(), 3);
+    assert_eq!(p.zeilen().len(), 1);
+    assert_eq!(p.kurz("Joh.").stellen.len(), 2);
 }
 
 #[test]
 fn schliessen_wartet_auf_antwort() {
     let mut p = oeffnen();
-    let (ort, punkt) = p.punkt("Beispiel");
+    let (ort, punkt) = p.punkt("Mich.");
     let t = p.app.update(Message::Aufbereiten(N::Antworten {
         ort,
         punkt,
-        wahl: Wahl::Wert("Johann".into()),
+        wahl: Wahl::Ja,
     }));
     let zu = p.app.update(Message::TabSchliessen(1));
     assert_eq!(p.app.tabs.len(), 2, "wartet auf die Antwort");
     ausfuehren(&mut p.app, t);
     ausfuehren(&mut p.app, zu);
     assert_eq!(p.app.tabs.len(), 1);
-    assert!(p.daten.join("_aufbereitung/regeln.json").exists());
+    assert!(p.antwortdatei("V/SAM_9002.json").exists());
 }
 
 #[test]
 fn seite_oeffnen_springt_zur_zeile() {
     let mut p = oeffnen();
-    let (ort, _) = p.punkt("Anders");
+    let ort = p.kurz("Joh.").stellen[1].person.eintrag.clone();
     p.n(N::SeiteOeffnen(ort));
     let t = p.app.projekt().unwrap();
     assert_eq!(t.workspace, Workspace::Pruefen);
@@ -524,51 +499,48 @@ fn kurzschrift_nie_sichtbar() {
     app.projekt_laden_sofort(&p.daten, &p.daten.join("../arbeit"));
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
     p.app = app;
-    p.n(N::NurOffene(false));
-    let alles = format!("{:?}", p.zeilen());
-    assert!(alles.contains("⟨?⟩"), "{alles}");
+    let a = &p.app.projekt().unwrap().aufbereiten;
+    let alles = format!("{:?} {:?}", a.zeilen(), a.abkuerzungen());
     assert!(!alles.contains("Zwilling"), "{alles}");
+    assert_eq!(p.zeilen().len(), 0, "gelesen wird in „Prüfen“");
+}
+
+/// Auch in Band VI fehlt eine Hausnummer.
+fn zwei_ohne_haus() -> Probe {
+    let mut p = oeffnen_nach(&["eintraege"], |daten| {
+        let e = vater(1, "1812-01-01", "", "Mich.", "Muster", "Müller");
+        schreiben(
+            daten,
+            "VI/SAM_9003.json",
+            &seite(&["Mich. Muster Müller"], vec![e]),
+        );
+    });
+    p.fehlt();
+    p
 }
 
 #[test]
 fn tasten_beantworten_und_springen() {
-    let mut p = oeffnen();
+    let mut p = zwei_ohne_haus();
+    let gewaehlt = |p: &Probe| {
+        let a = &p.app.projekt().unwrap().aufbereiten;
+        a.gewaehlt.clone().map(|g| g.ort.rel)
+    };
+    assert_eq!(gewaehlt(&p).as_deref(), Some("V/SAM_9002.json"));
     p.n(N::Taste(Taste::Weiter));
-    let g = p
-        .app
-        .projekt()
-        .unwrap()
-        .aufbereiten
-        .gewaehlt
-        .clone()
-        .unwrap();
-    assert_eq!(g.ort.rel, "V/SAM_9002.json");
+    assert_eq!(gewaehlt(&p).as_deref(), Some("VI/SAM_9003.json"));
     p.n(N::Taste(Taste::Ja));
-    assert!(!p.liste().iter().any(|z| z.contains("Mich.")));
+    assert_eq!(p.liste(), ["9002: Mich. Muster, Müller"]);
     // Die nächste Frage ist gewählt.
-    let g = p
-        .app
-        .projekt()
-        .unwrap()
-        .aufbereiten
-        .gewaehlt
-        .clone()
-        .unwrap();
-    assert!(p.zeilen().iter().any(|z| z.ort == g.ort));
-    // Ohne Ja und Nein tun die Tasten nichts.
-    let vorher = p.liste();
-    p.n(N::Taste(Taste::Ja));
-    assert_eq!(p.liste(), vorher);
+    assert_eq!(gewaehlt(&p).as_deref(), Some("V/SAM_9002.json"));
+    p.n(N::Taste(Taste::Nein));
+    assert!(p.liste().is_empty());
 }
 
 #[test]
 fn eigene_angabe_statt_vorschlag() {
     let mut p = oeffnen();
-    let (ort, punkt) = p.punkt("Mich.");
-    p.n(N::Waehlen {
-        ort,
-        punkt: Some(punkt),
-    });
+    p.fehlt();
     p.n(N::Eingabe("Unsinn".into()));
     p.n(N::EingabeFertig);
     assert!(
@@ -612,12 +584,12 @@ fn nicht_lesbare_antwortdatei_wird_gemeldet_und_bleibt() {
 #[test]
 fn leer_alles_geklaert_text() {
     let mut p = oeffnen();
-    p.antworten("Beispiel", Wahl::Wert("Johann".into()));
     p.antworten("Mich.", Wahl::Ja);
+    p.fehlt();
     assert!(ui(&p.app).find("Alles geklärt").is_ok());
 }
 
-// ---------- Ansicht „Einträge“ ----------
+// ---------- Ansicht „Fehlende Angaben“ ----------
 
 fn sichtbar(app: &App, text: &str) -> bool {
     ui(app).find(text).is_ok()
@@ -638,77 +610,47 @@ fn klick(app: &mut App, text: &str) {
 #[test]
 fn tabelle_beantwortet_per_klick() {
     let mut p = oeffnen();
+    p.fehlt();
     for text in [
-        "3 offen",
-        "Ganzes Projekt, 3 von 5 Einträgen",
-        "12. Mai 1808",
-        "Taufe · 9001",
-        "Joh. Beispiel, Weber, 31",
-        "Johann oder Johannes?",
-        "„Joh.“ steht an 2 Stellen",
+        "Ganzes Projekt, 1 von 5 Einträgen",
+        "30. Mai 1809",
+        "Taufe · 9002",
+        "Mich. Muster, Müller",
+        "Haus 114?",
+        "Eine Taufe der Familie nennt 114",
+        "Was die Hausgeschichte braucht, aber nicht in der Quelle steht.",
+        "Unsicher Gelesenes klärst du in „Prüfen“, hier kommt es nicht vor.",
     ] {
         assert!(sichtbar(&p.app, text), "„{text}“ fehlt");
     }
-    // Die gewählte Frage steht auch rechts; „nein“ gehört zur zweiten Zeile.
     klick(&mut p.app, "nein");
-    assert!(!p.liste().iter().any(|z| z.contains("Mich.")));
-    assert!(sichtbar(&p.app, "2 offen"));
+    assert!(p.liste().is_empty());
     assert!(sichtbar(&p.app, "Alle Antworten gespeichert"));
 }
 
+/// Rechts steht, worauf sich der Vorschlag stützt.
 #[test]
-fn schalter_nur_offene_zeigen() {
+fn rechts_steht_warum() {
     let mut p = oeffnen();
-    assert!(!sichtbar(&p.app, "Gg. Ahorner, 5"));
-    klick(&mut p.app, "nur offene zeigen");
-    assert!(sichtbar(&p.app, "Gg. Ahorner, 5"));
-    assert!(sichtbar(&p.app, "selbst ausgefüllt"));
-    assert!(sichtbar(&p.app, "Ganzes Projekt, 5 Einträge"));
-}
-
-#[test]
-fn rechts_stehen_die_stellen_der_frage() {
-    let mut p = oeffnen();
+    p.fehlt();
     for text in [
-        "SAM_9001, Zeile 2 · Taufe 1808",
-        "SAM_9002, Zeile 2 · Taufe 1809",
-        "Was heißt „Joh.“ an den angehakten Stellen?",
-        "Die Abschrift bleibt, wie sie ist.",
+        "Warum Haus 114?",
+        "Dieser Eintrag",
+        "SAM_9002, Zeile 1 · 30. Mai 1809",
+        "Andere Einträge dazu",
+        "SAM_9001, Zeile 1 · Taufe 1808",
         "Seite öffnen",
     ] {
         assert!(sichtbar(&p.app, text), "„{text}“ fehlt");
     }
-    klick(&mut p.app, "SAM_9002, Zeile 2 · Taufe 1809");
-    let an: Vec<bool> = p
-        .app
-        .projekt()
-        .unwrap()
-        .aufbereiten
-        .stellen()
-        .iter()
-        .map(|s| s.2)
-        .collect();
-    assert_eq!(an, [true, false]);
     klick(&mut p.app, "Seite öffnen");
     assert_eq!(p.app.projekt().unwrap().workspace, Workspace::Pruefen);
 }
 
 #[test]
-fn anderes_oeffnet_ein_feld() {
-    let mut p = oeffnen();
-    assert!(!sichtbar(&p.app, "Übernehmen"));
-    klick(&mut p.app, "anderes …");
-    assert!(sichtbar(&p.app, "Übernehmen"));
-    p.n(N::Eingabe("Johannes Georg".into()));
-    klick(&mut p.app, "Übernehmen");
-    assert_eq!(p.liste(), ["9002: Mich. Muster, Müller"]);
-}
-
-#[test]
 fn einzelne_stelle_zeigt_feld_mit_vorschlag() {
     let mut p = oeffnen();
-    p.n(N::Taste(Taste::Weiter));
-    assert!(sichtbar(&p.app, "SAM_9002, Zeile 1 · Taufe, 30. Mai 1809"));
+    p.fehlt();
     assert!(sichtbar(&p.app, "ja, 114"));
     klick(&mut p.app, "ja, 114");
     assert!(!p.liste().iter().any(|z| z.contains("Mich.")));
@@ -722,26 +664,27 @@ fn grosse_tabelle_zeichnet_nur_das_fenster() {
         .map(|i| {
             vater(
                 1,
-                "1812-01-01",
+                "",
                 &(i + 1).to_string(),
-                "Joh.",
+                "Franz",
                 &format!("Name{i}"),
                 "",
             )
         })
         .collect();
-    schreiben(&p.daten, "VI/SAM_9003.json", &seite(&["Joh."], eintraege));
+    schreiben(&p.daten, "VI/SAM_9003.json", &seite(&["Franz"], eintraege));
     let (_a, mut app) = leere_app();
     app.projekt_laden_sofort(&p.daten, &p.daten.join("../arbeit"));
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
     p.app = app;
+    p.fehlt();
     p.n(N::Umfang(Umfang::Ordner("VI".into())));
-    assert!(sichtbar(&p.app, "Joh. Name0, 1"));
-    assert!(!sichtbar(&p.app, "Joh. Name900, 901"));
+    assert!(sichtbar(&p.app, "Franz Name0, 1"));
+    assert!(!sichtbar(&p.app, "Franz Name900, 901"));
     // Mit den Tasten ans Ende: die gewählte Zeile kommt ins Bild.
     p.n(N::Taste(Taste::Hoch));
     let a = &p.app.projekt().unwrap().aufbereiten;
-    assert_eq!(a.auswahl().unwrap().0.geschrieben, ["Joh. Name1499, 1500"]);
+    assert_eq!(a.auswahl().unwrap().0.geschrieben, ["Franz Name1499, 1500"]);
     let (von, bis) = a.im_fenster();
     assert!(bis == 1500 && von > 1400, "{von}..{bis}");
 }
@@ -769,29 +712,18 @@ fn ausschnitte_kommen_aus_dem_foto() {
 }
 
 #[test]
-fn unsicherer_name_verweist_auf_pruefen() {
-    let mut p = oeffnen();
-    schreiben(
-        &p.daten,
-        "VI/SAM_9003.json",
-        &seite(
-            &["Gg. [?Anderer] 5"],
-            vec![vater(1, "1812-01-01", "5", "Gg.", "[?Anderer]", "")],
-        ),
-    );
-    let (_a, mut app) = leere_app();
-    app.projekt_laden_sofort(&p.daten, &p.daten.join("../arbeit"));
-    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
-    p.app = app;
+fn unsicheres_steht_nur_in_pruefen() {
+    let mut p = oeffnen_nach(&["eintraege"], |daten| {
+        let mut ohne = vater(2, "1812-01-02", "[?]", "Franz", "Ahorner", "[?]");
+        ohne["personen"][0]["vorname"] = json!("[?]");
+        let zeilen = ["Gg. [?Anderer] 5", "[?] Ahorner [?] [?]"];
+        let e = vater(1, "1812-01-01", "5", "Gg.", "[?Anderer]", "");
+        schreiben(daten, "VI/SAM_9003.json", &seite(&zeilen, vec![e, ohne]));
+    });
     p.n(N::Umfang(Umfang::Ordner("VI".into())));
-    // Zählt nicht als offen: Gelesen wird in „Prüfen“.
-    assert!(p.liste().is_empty());
-    p.n(N::NurOffene(false));
-    for text in ["Anderer?", "Name unsicher gelesen"] {
-        assert!(sichtbar(&p.app, text), "„{text}“ fehlt");
-    }
-    klick(&mut p.app, "In Prüfen öffnen");
-    assert_eq!(p.app.projekt().unwrap().workspace, Workspace::Pruefen);
+    p.fehlt();
+    assert!(p.liste().is_empty(), "{:?}", p.liste());
+    assert!(sichtbar(&p.app, "Alles geklärt"));
 }
 
 /// Die Einträge von 9002 haben die ids `e-1` und `e-2`, dazu diese Vorschläge der KI.
@@ -819,29 +751,14 @@ fn ki_johannes(geschrieben: &str) -> Value {
 #[test]
 fn ki_schlaegt_an_ihrer_stelle_vor() {
     let mut p = mit_ki(json!([ki_johannes("Joh.")]));
-    let z = p.zeilen()[2].clone();
-    assert_eq!(z.punkte.len(), 1);
-    assert_eq!(z.punkte[0].text, "Johannes?");
-    assert_eq!(
-        z.punkte[0].ki.as_ref().unwrap().grund,
-        "Steht in Band VI ausgeschrieben."
-    );
-    assert_eq!(z.gemeint[0][0].text, "Johannes?");
-    // Die übrigen Stellen fragen wie immer.
-    assert_eq!(p.zeilen()[0].punkte[0].text, "„Joh.“ steht an 2 Stellen");
-    let (ort, punkt) = p.punkt("Anders");
-    p.n(N::Waehlen {
-        ort,
-        punkt: Some(punkt),
-    });
-    {
-        let mut u = ui(&p.app);
-        for t in ["KI schlägt vor", "KI schlägt vor: Johannes", "ja, Johannes"] {
-            assert!(u.find(t).is_ok(), "„{t}“ fehlt");
-        }
-    }
-    p.n(N::Taste(Taste::Ja));
-    assert_eq!(p.liste().len(), 2);
+    let z = p.kurz("Joh.").clone();
+    assert_eq!(z.ki, None, "eine Stelle sagt nichts über alle");
+    let da: Vec<_> = z.stellen.iter().filter(|s| s.ki.is_some()).collect();
+    assert_eq!(da.len(), 1);
+    assert_eq!(da[0].ki.as_ref().unwrap().wert, "Johannes");
+    assert!(sichtbar(&p.app, "KI schlägt an 1 Stelle etwas vor"));
+    p.k(K::Waehlen(z.schluessel()));
+    p.k(K::Stelle(da[0].person.clone(), Some("Johannes".into())));
     let a = &p.datei("_aufbereitung/seiten/V/SAM_9002.json")["antworten"];
     assert_eq!(
         *a,
@@ -851,27 +768,54 @@ fn ki_schlaegt_an_ihrer_stelle_vor() {
     assert!(!p.daten.join("_aufbereitung/regeln.json").exists());
 }
 
+/// Für eine unbekannte Abkürzung gilt der Vorschlag überall.
+#[test]
+fn ki_zu_unbekannter_abkuerzung() {
+    let mut p = mit_ki(
+        json!([{"eintrag": "e-2", "person": [0, "Vater"], "feld": "vorname",
+        "wert": "Hans Georg", "grund": "„Hs.“ steht für Hans.", "geschrieben": "Hsgg."}]),
+    );
+    let mut v = p.datei("V/SAM_9002.json");
+    v["eintraege"][1]["personen"][0]["vorname"] = json!("Hsgg.");
+    schreiben(&p.daten, "V/SAM_9002.json", &v);
+    p.neu_oeffnen();
+    p.k(K::Waehlen((KurzArt::Vorname, "Hsgg.".into())));
+    for t in [
+        "Hans Georg?",
+        "KI schlägt vor",
+        "KI schlägt vor: Hans Georg",
+    ] {
+        assert!(sichtbar(&p.app, t), "„{t}“ fehlt");
+    }
+    p.n(N::Taste(Taste::Ja));
+    assert_eq!(p.kurz("Hsgg.").bedeutung(), Some("Hans Georg"));
+    assert_eq!(p.regeln()["abkuerzungen"]["Hsgg."], json!(["Hans Georg"]));
+}
+
 #[test]
 fn nein_zur_ki_bringt_die_frage_der_regeln() {
-    let mut p = mit_ki(json!([ki_johannes("Joh.")]));
+    let haus = json!({"eintrag": "e-1", "feld": "hausnummer", "wert": "115",
+        "grund": "Nachbar von 114.", "geschrieben": ""});
+    let mut p = mit_ki(json!([haus]));
+    p.fehlt();
     let vorher = p.datei("_aufbereitung/vorschlaege/V/SAM_9002.json");
-    p.antworten("Anders", Wahl::Nein);
-    assert_eq!(p.zeilen()[2].punkte[0].text, "„Joh.“ steht an 2 Stellen");
-    let g = p.app.projekt().unwrap().aufbereiten.gewaehlt.clone();
+    p.antworten("Mich.", Wahl::Nein);
     assert_eq!(
-        g.map(|g| (g.ort.id, g.punkt.unwrap())),
-        Some(("e-2".into(), "vorname:Joh.".into())),
-        "die Frage bleibt gewählt"
+        p.zeilen()[0].punkte[0].text,
+        "Eine Taufe der Familie nennt 114"
     );
+    let g = p.app.projekt().unwrap().aufbereiten.gewaehlt.clone();
+    let g = g.expect("die Frage bleibt gewählt");
+    assert_eq!(g.ort.id, "e-1");
     let a = p.datei("_aufbereitung/seiten/V/SAM_9002.json");
     assert_eq!(a["antworten"], json!([]));
     assert_eq!(
         a["vorschlaege_abgelehnt"],
-        json!([{"eintrag": "e-2", "person": [0, "Vater"], "feld": "vorname", "wert": "Johannes"}])
+        json!([{"eintrag": "e-1", "feld": "hausnummer", "wert": "115"}])
     );
     assert_eq!(p.datei("_aufbereitung/vorschlaege/V/SAM_9002.json"), vorher);
     senden(&mut p.app, Message::Rueckgaengig);
-    assert!(p.zeilen()[2].punkte[0].ki.is_some());
+    assert!(p.zeilen()[0].punkte[0].ki.is_some());
 }
 
 #[test]
@@ -879,8 +823,12 @@ fn ki_zu_haus_und_ueberholtes() {
     let haus = json!({"eintrag": "e-1", "feld": "hausnummer", "wert": "115", "grund": "Nachbar von 114.",
         "geschrieben": ""});
     let mut p = mit_ki(json!([haus, ki_johannes("Jos.")]));
-    assert!(p.zeilen()[2].punkte[0].ki.is_none(), "dort steht Joh.");
-    let z = p.zeilen()[1].clone();
+    let joh = p.kurz("Joh.");
+    assert!(
+        joh.stellen.iter().all(|s| s.ki.is_none()),
+        "dort steht Joh."
+    );
+    let z = p.zeilen()[0].clone();
     assert_eq!(z.punkte[0].text, "Haus 115?");
     p.antworten("Mich.", Wahl::Ja);
     let a = &p.datei("_aufbereitung/seiten/V/SAM_9002.json")["antworten"][0];
@@ -895,15 +843,13 @@ fn ki_zu_haus_und_ueberholtes() {
 fn vorschlag_aendert_keine_andere_frage() {
     let ohne = oeffnen();
     let mit = mit_ki(json!([ki_johannes("Joh.")]));
-    let andere = |p: &Probe| {
+    let fragen = |p: &Probe| {
         let z = p.zeilen();
-        [z[0].punkte.clone(), z[1].punkte.clone()]
-            .concat()
-            .into_iter()
-            .map(|p| (p.text, p.knoepfe))
-            .collect::<Vec<_>>()
+        let k = p.kurz("Joh.");
+        let kurz = (k.heisst.clone(), k.moeglich.clone(), k.festgelegt);
+        (z.len(), z[0].punkte[0].text.clone(), kurz)
     };
-    assert_eq!(andere(&ohne), andere(&mit));
+    assert_eq!(fragen(&ohne), fragen(&mit));
 }
 
 #[test]
@@ -925,20 +871,197 @@ fn fremde_eintraege_und_antworten_erscheinen_von_selbst() {
     senden(&mut p.app, Message::ProjektPruefen);
     assert_eq!(p.app.projekt().unwrap().aufbereiten.zahlen().1, vorher + 1);
 
-    // Regeln von einem anderen Rechner: „Gg.“ heißt jetzt Georg.
-    let offen = |p: &Probe| {
-        p.app
-            .projekt()
-            .unwrap()
-            .aufbereiten
-            .fragen_der_seite("VI/SAM_9003.json")
-    };
-    let vorher = offen(&p);
+    // Regeln von einem anderen Rechner.
+    assert_eq!(p.kurz("Joh.").bedeutung(), None);
     schreiben(
         &p.daten,
         "_aufbereitung/regeln.json",
-        &json!({"abkuerzungen": {"Gg.": ["Georg"], "Joh.": ["Johann"]}}),
+        &json!({"abkuerzungen": {"Joh.": ["Johann"]}}),
     );
     senden(&mut p.app, Message::ProjektPruefen);
-    assert_ne!(offen(&p), vorher);
+    assert_eq!(p.kurz("Joh.").bedeutung(), Some("Johann"));
+}
+
+// ---------- Ansicht „Abkürzungen“ ----------
+
+/// Dazu zwei Berufe: „Häck.“ ist unbekannt.
+fn mit_beruf() -> Probe {
+    oeffnen_nach(&["eintraege"], |daten| {
+        let e = vec![
+            vater(1, "1812-01-01", "5", "Gg.", "Ahorner", "Häck."),
+            vater(2, "1812-01-02", "6", "Franz", "Neumann", "Häck."),
+        ];
+        let zeilen = ["Gg. Ahorner Häck. 5", "Franz Neumann Häck. 6"];
+        schreiben(daten, "VI/SAM_9003.json", &seite(&zeilen, e));
+    })
+}
+
+fn beruf(kurz: &str) -> (KurzArt, String) {
+    (KurzArt::Beruf, kurz.into())
+}
+
+#[test]
+fn abkuerzungen_stehen_zuerst() {
+    let p = mit_beruf();
+    let a = &p.app.projekt().unwrap().aufbereiten;
+    assert_eq!(a.ansicht(), Ansicht::Abkuerzungen);
+    let liste: Vec<(&str, usize, Festgelegt)> = (a.abkuerzungen().iter())
+        .map(|z| (z.kurz.as_str(), z.stellen.len(), z.festgelegt))
+        .collect();
+    assert_eq!(
+        liste,
+        [
+            ("Joh.", 2, Festgelegt::Offen),
+            ("Häck.", 2, Festgelegt::Offen),
+            ("Gg.", 1, Festgelegt::Mitgeliefert),
+            ("Mich.", 2, Festgelegt::Mitgeliefert),
+        ]
+    );
+    for text in [
+        "Alle 4",
+        "Offen 2",
+        "Mitgeliefert 2",
+        "Johann oder Johannes?",
+        "unbekannt",
+        "Was heißt „Joh.“?",
+        "Gilt für alle 2 Stellen und für alles, was später dazukommt.",
+        "SAM_9001, Zeile 2 · Taufe 1808",
+        "Die Abschrift bleibt, wie sie ist: Dort steht weiter „Joh.“",
+    ] {
+        assert!(sichtbar(&p.app, text), "„{text}“ fehlt");
+    }
+}
+
+#[test]
+fn einmal_festgelegt_gilt_ueberall_und_spaeter() {
+    let mut p = oeffnen();
+    klick(&mut p.app, "Johann");
+    assert!(sichtbar(&p.app, "„Joh.“ heißt Johann"));
+    assert_eq!(p.kurz("Joh.").festgelegt, Festgelegt::Projekt);
+    assert_eq!(p.regeln()["abkuerzungen"]["Joh."], json!(["Johann"]));
+    assert!(!p.antwortdatei("V/SAM_9001.json").exists());
+    let e = vater(1, "1812-01-01", "5", "Joh.", "Ahorner", "");
+    schreiben(
+        &p.daten,
+        "VI/SAM_9004.json",
+        &seite(&["Joh. Ahorner 5"], vec![e]),
+    );
+    p.neu_oeffnen();
+    let z = p.kurz("Joh.");
+    assert_eq!((z.bedeutung(), z.stellen.len()), (Some("Johann"), 3));
+}
+
+#[test]
+fn einzelne_stelle_weicht_ab() {
+    let mut p = oeffnen();
+    p.vorname("Joh.", "Johann");
+    let ort = p.kurz("Joh.").stellen[1].person.clone();
+    p.k(K::Stelle(ort.clone(), Some("Johannes".into())));
+    let z = p.kurz("Joh.");
+    assert_eq!((z.bedeutung(), z.abweichend()), (Some("Johann"), 1));
+    assert_eq!(z.stellen[0].person.eintrag.rel, ort.eintrag.rel);
+    for text in [
+        "1 Stelle anders: Johannes",
+        "Gilt an 1 von 2 Stellen und für alles, was später dazukommt.",
+    ] {
+        assert!(sichtbar(&p.app, text), "„{text}“ fehlt");
+    }
+    let a = p.datei("_aufbereitung/seiten/V/SAM_9002.json");
+    assert_eq!(a["antworten"][0]["wert"], "Johannes");
+    // Eine andere Bedeutung lässt die einzelne Stelle stehen.
+    p.vorname("Joh.", "Johann Georg");
+    assert_eq!(p.kurz("Joh.").abweichend(), 1);
+    // „wie oben“ nimmt sie zurück.
+    let ort = p.kurz("Joh.").stellen[0].person.clone();
+    p.k(K::Stelle(ort, None));
+    assert_eq!(p.kurz("Joh.").abweichend(), 0);
+    let a = p.datei("_aufbereitung/seiten/V/SAM_9002.json");
+    assert_eq!(a["antworten"], json!([]));
+    senden(&mut p.app, Message::Rueckgaengig);
+    assert_eq!(p.kurz("Joh.").abweichend(), 1);
+}
+
+#[test]
+fn eigene_bedeutung_ueberall_oder_nur_hier() {
+    let mut p = oeffnen();
+    assert!(!sichtbar(&p.app, "An allen Stellen heißt es:"));
+    klick(&mut p.app, "anderes …");
+    assert!(sichtbar(&p.app, "An allen Stellen heißt es:"));
+    p.k(K::Eingabe(" Johann Georg ".into()));
+    klick(&mut p.app, "Übernehmen");
+    assert_eq!(p.kurz("Joh.").bedeutung(), Some("Johann Georg"));
+    assert!(!sichtbar(&p.app, "Übernehmen"));
+    let z = p.kurz("Joh.");
+    let (s, ort) = (z.schluessel(), z.stellen[0].person.clone());
+    p.k(K::Eigenes(s, Eigenes::Stelle(ort)));
+    assert!(sichtbar(
+        &p.app,
+        "Nur hier, SAM_9001 · Taufe 1808 („Joh.“):"
+    ));
+    p.k(K::Eingabe("Jonathan".into()));
+    klick(&mut p.app, "Nur hier übernehmen");
+    let z = p.kurz("Joh.");
+    assert_eq!(z.stellen[0].hier.as_deref(), Some("Jonathan"));
+    assert_eq!(z.bedeutung(), Some("Johann Georg"));
+}
+
+#[test]
+fn loeschen_bringt_die_vorgabe_zurueck() {
+    let mut p = mit_beruf();
+    assert!(!sichtbar(&p.app, "Löschen"));
+    p.vorname("Mich.", "Micha");
+    klick(&mut p.app, "Löschen");
+    let z = p.kurz("Mich.");
+    assert_eq!(
+        (z.bedeutung(), z.festgelegt),
+        (Some("Michael"), Festgelegt::Mitgeliefert)
+    );
+    p.k(K::Festlegen(beruf("Häck."), "Häcker".into()));
+    klick(&mut p.app, "Löschen");
+    p.neu_oeffnen();
+    assert_eq!(p.kurz("Häck.").festgelegt, Festgelegt::Offen);
+}
+
+#[test]
+fn neue_abkuerzung_fuer_beruf() {
+    let mut p = mit_beruf();
+    klick(&mut p.app, "+ Abkürzung");
+    p.k(K::NeuArt(KurzArt::Beruf));
+    p.k(K::NeuKurz("Häck".into()));
+    assert!(sichtbar(
+        &p.app,
+        "Meinst du „Häck.“? Das steht an 2 Stellen."
+    ));
+    p.k(K::NeuKurz("Häck.".into()));
+    assert!(sichtbar(&p.app, "„Häck.“ steht an 2 Stellen."));
+    p.k(K::NeuHeisst("Häcker".into()));
+    klick(&mut p.app, "Festlegen");
+    assert!(sichtbar(&p.app, "„Häck.“ heißt Häcker"));
+    assert_eq!(p.regeln()["abkuerzungen_beruf"]["Häck."], json!(["Häcker"]));
+    assert_eq!(p.kurz("Häck.").festgelegt, Festgelegt::Projekt);
+    // Zwei Wörter sind keine Abkürzung.
+    p.k(K::Neu);
+    p.k(K::NeuKurz("b. d. T.".into()));
+    p.k(K::NeuHeisst("bei der Taufe".into()));
+    p.k(K::NeuFertig);
+    assert!(meldung(&p.app).contains("einzelnes Wort"));
+}
+
+#[test]
+fn filter_und_tasten_der_abkuerzungen() {
+    let mut p = mit_beruf();
+    let gewaehlt = |p: &Probe| {
+        let a = &p.app.projekt().unwrap().aufbereiten;
+        a.kurz.auswahl().unwrap().kurz.clone()
+    };
+    p.n(N::Taste(Taste::Runter));
+    assert_eq!(gewaehlt(&p), "Häck.");
+    p.n(N::Taste(Taste::Weiter));
+    assert_eq!(gewaehlt(&p), "Joh.");
+    p.n(N::Taste(Taste::Hoch));
+    assert_eq!(gewaehlt(&p), "Mich.");
+    p.k(K::Filter(Filter::Offen));
+    assert!(!sichtbar(&p.app, "mitgeliefert"));
+    p.k(K::Filter(Filter::VonDir));
+    assert!(sichtbar(&p.app, "Keine"));
 }

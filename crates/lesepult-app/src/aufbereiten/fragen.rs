@@ -1,9 +1,10 @@
-//! Aus der errechneten Fassung die Tabelle „Einträge“: was geschrieben steht, was gemeint ist
-//! und was noch jemand entscheiden muss. Nur Daten, keine Oberfläche; läuft im Hintergrund.
+//! Aus der errechneten Fassung die Fragen, die noch jemand beantworten muss: für „Fehlende
+//! Angaben“, die KI und die Übergabe. Nur Daten, keine Oberfläche; läuft im Hintergrund.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
+use lesepult_kern::aufbereiten::abkuerzungen::{ausgeschrieben, mehrdeutig, vorname};
 use lesepult_kern::aufbereiten::antworten::{Ablage, GemeintFeld};
 use lesepult_kern::aufbereiten::erschliessen::Hausfund;
 use lesepult_kern::aufbereiten::fassung::{
@@ -12,8 +13,7 @@ use lesepult_kern::aufbereiten::fassung::{
 use lesepult_kern::aufbereiten::gemeint::{Gemeint, Grund, Sicherheit};
 use lesepult_kern::aufbereiten::geschrieben::{Angabe, GeschriebenerEintrag, Herkunft};
 use lesepult_kern::aufbereiten::kennungen::Ungeklaert;
-use lesepult_kern::aufbereiten::namen::{mehrdeutig, vorname};
-use lesepult_kern::aufbereiten::regelwerk::Regelwerk;
+use lesepult_kern::aufbereiten::regelwerk::KurzArt;
 use lesepult_kern::aufbereiten::vorschlaege::Abgelehnt;
 use lesepult_kern::aufbereiten::zaehlung::gruppe;
 use lesepult_kern::aufbereiten::{EintragOrt, PersonOrt};
@@ -48,7 +48,9 @@ pub struct Knopf {
 /// Was gefragt ist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PunktArt {
-    Vorname {
+    /// Beantwortet wird sie in „Abkürzungen“, für alle Stellen.
+    Abkuerzung {
+        art: KurzArt,
         kurz: String,
     },
     Angabe(PersonOrt, GemeintFeld),
@@ -65,8 +67,10 @@ pub enum PunktArt {
     Nennung {
         alt: String,
     },
-    /// Steht nicht fest, was dasteht: das klärt „Prüfen“.
+    /// Ungelesene Kurzschrift oder ein unsicher gelesener Name: das klärt „Prüfen“.
     Lesung,
+    /// Nicht lesbar: auch das klärt „Prüfen“.
+    Unlesbar,
 }
 
 /// Eine Frage an einem Eintrag.
@@ -79,6 +83,46 @@ pub struct Punkt {
     /// Zählt als offen; sonst nur ein Hinweis.
     pub offen: bool,
     pub ki: Option<Ki>,
+    /// Andere Einträge, auf die sich die Frage stützt, je mit dem Haus, das sie nennen.
+    pub belege: Vec<(String, Stelle)>,
+}
+
+impl Punkt {
+    /// Gehört die Frage zu „Fehlende Angaben“?
+    pub fn fehlt(&self) -> bool {
+        self.offen
+            && !matches!(
+                self.art,
+                PunktArt::Abkuerzung { .. } | PunktArt::Lesung | PunktArt::Unlesbar
+            )
+    }
+
+    /// Was fehlt, ganz kurz: „Haus 114?“
+    pub fn marke(&self) -> String {
+        if self.ki.is_some() {
+            return self.text.clone();
+        }
+        match &self.art {
+            PunktArt::Haus { moeglich } if moeglich.is_empty() => "Hausnummer?".into(),
+            PunktArt::Haus { moeglich } => {
+                let mut m = moeglich.clone();
+                m.dedup();
+                format!("Haus {}?", oder(&m))
+            }
+            PunktArt::Zaehlung { vorschlag, .. } => {
+                format!("{}?", vorschlag.as_deref().unwrap_or("Zählung"))
+            }
+            PunktArt::Datum => "Datum?".into(),
+            PunktArt::Rolle(_) => "Wohnt hier?".into(),
+            PunktArt::Nennung { .. } => "Wer ist das?".into(),
+            PunktArt::Angabe(_, GemeintFeld::Vorname) => "Vorname?".into(),
+            PunktArt::Angabe(_, GemeintFeld::Name) => "Name?".into(),
+            PunktArt::Angabe(..) => "Beruf?".into(),
+            PunktArt::Abkuerzung { .. } | PunktArt::Lesung | PunktArt::Unlesbar => {
+                self.text.clone()
+            }
+        }
+    }
 }
 
 /// Was die KI zu einer Frage vorschlägt.
@@ -88,20 +132,6 @@ pub struct Ki {
     pub grund: String,
     /// Die Frage der Regeln; sie gilt, wenn jemand nein sagt.
     pub sonst: Box<Punkt>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stueck {
-    pub text: String,
-    pub offen: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stand {
-    /// Nichts war zu deuten.
-    WieGeschrieben,
-    SelbstAusgefuellt,
-    Beantwortet,
 }
 
 /// Ein Eintrag der Tabelle.
@@ -116,14 +146,13 @@ pub struct Zeile {
     pub unter: String,
     /// Eine Zeile je Person.
     pub geschrieben: Vec<String>,
-    pub gemeint: Vec<Vec<Stueck>>,
     pub punkte: Vec<Punkt>,
-    pub stand: Stand,
 }
 
 impl Zeile {
+    /// Fehlt hier eine Angabe?
     pub fn offen(&self) -> bool {
-        self.punkte.iter().any(|p| p.offen)
+        self.punkte.iter().any(Punkt::fehlt)
     }
 }
 
@@ -145,6 +174,7 @@ pub struct Stelle {
 pub struct Tabelle {
     pub fassung: Fassung,
     pub zeilen: Vec<Zeile>,
+    pub abkuerzungen: Vec<super::abkuerzungen::KurzZeile>,
     /// Frage → alle Stellen im Projekt.
     pub stellen: BTreeMap<String, Vec<Stelle>>,
     pub karten: Vec<super::personen::Karte>,
@@ -241,38 +271,6 @@ fn roh(a: &Angabe) -> String {
     }
 }
 
-/// Teile einer Zeile; offene bleiben für sich, damit sie auffallen.
-#[derive(Default)]
-struct Satz(Vec<Stueck>);
-
-impl Satz {
-    fn dazu(&mut self, text: &str, offen: bool, trenner: &str) {
-        if text.is_empty() {
-            return;
-        }
-        match self.0.last_mut() {
-            Some(l) if !l.offen && !offen => {
-                l.text.push_str(trenner);
-                l.text.push_str(text);
-                return;
-            }
-            Some(l) if !l.offen => l.text.push_str(trenner.trim_end()),
-            Some(_) if !offen && trenner == ", " => {
-                self.0.push(Stueck {
-                    text: format!(", {text}"),
-                    offen,
-                });
-                return;
-            }
-            _ => {}
-        }
-        self.0.push(Stueck {
-            text: text.to_owned(),
-            offen,
-        });
-    }
-}
-
 fn personen(e: &Aufbereitet) -> impl Iterator<Item = &AufbereitetePerson> {
     e.personen.iter().filter(|p| p.ort.platz != OHNE_PLATZ)
 }
@@ -328,144 +326,8 @@ fn oder(teile: &[String]) -> String {
     }
 }
 
-/// Der Vorname mit `wert` statt der Abkürzung `kurz`, übrige Abkürzungen nach den Regeln.
-pub fn ausgeschrieben(text: &str, kurz: &str, wert: &str, regeln: &Regelwerk) -> String {
-    let voll = text
-        .split_whitespace()
-        .flat_map(|w| w.split_inclusive('.'))
-        .map(|w| if w == kurz { wert } else { w })
-        .collect::<Vec<_>>()
-        .join(" ");
-    let a = Angabe {
-        text: voll.clone(),
-        ..Angabe::default()
-    };
-    let g = vorname(&a, regeln);
-    g.wert
-        .filter(|_| g.sicherheit == Sicherheit::Klar)
-        .unwrap_or(voll)
-}
-
-fn offener_vorname(p: &AufbereitetePerson, regeln: &Regelwerk) -> String {
-    let a = &p.geschrieben.vorname;
-    if let Some(alt) = &p.vorname.alte_antwort {
-        return format!("{alt}?");
-    }
-    match mehrdeutig(a, regeln).into_iter().next() {
-        Some((kurz, moeglich)) if !moeglich.is_empty() => {
-            let voll: Vec<String> = moeglich
-                .iter()
-                .map(|w| ausgeschrieben(&a.text, &kurz, w, regeln))
-                .collect();
-            format!("{}?", oder(&voll))
-        }
-        Some(_) => format!("{}?", a.text),
-        None => "?".into(),
-    }
-}
-
 fn haus_offen(e: &Aufbereitet) -> bool {
     !e.hausfunde.is_empty() && e.hausnummer.grund != Grund::Nutzer
-}
-
-fn haus_stueck(e: &Aufbereitet, ki: Option<&str>) -> (String, bool) {
-    let h = &e.hausnummer;
-    if let Some(w) = ki {
-        return (format!("Haus {w}?"), true);
-    }
-    if haus_offen(e) {
-        let mut haeuser: Vec<String> = e.hausfunde.iter().map(|f| f.haus.clone()).collect();
-        haeuser.dedup();
-        return (format!("Haus {}?", oder(&haeuser)), true);
-    }
-    let z = &e.zaehlung;
-    match &h.wert {
-        Some(w) if fragt(h) => (format!("Haus {w}?"), true),
-        None if fragt(h) => ("Haus ?".into(), true),
-        Some(w) if fragt(z) => match &z.wert {
-            Some(z) => (format!("Haus {w}, {z}?"), true),
-            None => (format!("Haus {w}, welche Zählung?"), true),
-        },
-        Some(w) => (format!("Haus {w}"), false),
-        None => (String::new(), false),
-    }
-}
-
-fn gemeint(e: &Aufbereitet, regeln: &Regelwerk, punkte: &[Punkt]) -> Vec<Vec<Stueck>> {
-    // Was die KI vorschlägt, steht als Frage an seiner Stelle.
-    let ki = |person: Option<&PersonOrt>, feld: GemeintFeld| {
-        let person = person.map(|p| p.platz);
-        let mut alle = punkte
-            .iter()
-            .filter_map(|p| Some(&p.ki.as_ref()?.vorschlag));
-        let v = alle.find(|v| v.feld == feld && v.person.as_ref().map(|p| p.0) == person)?;
-        Some(v.wert.as_str())
-    };
-    let (mut haus, haus_offen) = haus_stueck(e, ki(None, GemeintFeld::Hausnummer));
-    let mut aus = Vec::new();
-    let angabe = |g: &Gemeint| match (&g.wert, fragt(g)) {
-        (_, true) => match &g.alte_antwort {
-            Some(alt) => format!("{alt}?"),
-            None => "?".into(),
-        },
-        (Some(w), false) => w.clone(),
-        (None, false) => String::new(),
-    };
-    for p in personen(e) {
-        let mut satz = Satz::default();
-        let von_ki = |feld| ki(Some(&p.ort), feld).map(|w| format!("{w}?"));
-        if let Some(w) = von_ki(GemeintFeld::Vorname) {
-            satz.dazu(&w, true, " ");
-        } else if fragt(&p.vorname) {
-            satz.dazu(&offener_vorname(p, regeln), true, " ");
-        } else {
-            satz.dazu(&angabe(&p.vorname), false, " ");
-        }
-        if let Some(w) = von_ki(GemeintFeld::Name) {
-            satz.dazu(&w, true, " ");
-        } else if name_unsicher(p) && !fragt(&p.name) {
-            satz.dazu(&format!("{}?", angabe(&p.name)), true, " ");
-        } else {
-            satz.dazu(&angabe(&p.name), fragt(&p.name), " ");
-        }
-        if satz.0.is_empty() {
-            satz.dazu(&roh(&p.geschrieben.bezeichnung), false, " ");
-        }
-        match von_ki(GemeintFeld::Beruf) {
-            Some(w) => satz.dazu(&w, true, ", "),
-            None => satz.dazu(&angabe(&p.beruf), fragt(&p.beruf), ", "),
-        }
-        satz.dazu(&std::mem::take(&mut haus), haus_offen, ", ");
-        if !satz.0.is_empty() {
-            aus.push(satz.0);
-        }
-    }
-    let mut rest = Satz::default();
-    rest.dazu(&haus, haus_offen, ", ");
-    if fragt(&e.datum) {
-        let d = ki(None, GemeintFeld::Datum).map_or("Datum".into(), datum_lang);
-        rest.dazu(&format!("{d}?"), true, ", ");
-    }
-    if !rest.0.is_empty() {
-        aus.push(rest.0);
-    }
-    aus
-}
-
-fn stand(e: &Aufbereitet) -> Stand {
-    let alle = || {
-        personen(e)
-            .flat_map(|p| [&p.vorname, &p.name, &p.beruf])
-            .chain([&e.hausnummer, &e.datum])
-    };
-    let von_hand = |g: &Gemeint| g.grund == Grund::Nutzer;
-    if alle().any(von_hand) || (e.zaehlung.vermutet && von_hand(&e.zaehlung)) {
-        Stand::Beantwortet
-    } else if alle().any(|g| !matches!(g.grund, Grund::WieGeschrieben)) {
-        Stand::SelbstAusgefuellt
-    } else {
-        Stand::WieGeschrieben
-    }
 }
 
 pub(super) fn zahlwort(n: usize) -> String {
@@ -523,7 +385,7 @@ fn lassen(geschrieben: &str) -> Knopf {
     knopf(text, Wahl::Nein)
 }
 
-fn titel(e: &GeschriebenerEintrag) -> String {
+pub(super) fn titel(e: &GeschriebenerEintrag) -> String {
     let jahr = e.datum.as_deref().and_then(|d| d.get(..4)).unwrap_or("");
     format!("{} {jahr}", art(e)).trim_end().to_owned()
 }
@@ -536,24 +398,26 @@ fn art(e: &GeschriebenerEintrag) -> &str {
 /// Zählung ergibt sich aus dem Vergleich der Häuser.
 pub fn ki_feld(art: &PunktArt) -> Option<GemeintFeld> {
     match art {
-        PunktArt::Vorname { .. } => Some(GemeintFeld::Vorname),
+        PunktArt::Abkuerzung { art, .. } => Some(art.feld()),
         PunktArt::Angabe(_, f) => Some(*f),
         PunktArt::Haus { .. } => Some(GemeintFeld::Hausnummer),
         PunktArt::Datum => Some(GemeintFeld::Datum),
         PunktArt::Rolle(_) => Some(GemeintFeld::Wohnt),
-        PunktArt::Zaehlung { .. } | PunktArt::Nennung { .. } | PunktArt::Lesung => None,
+        PunktArt::Zaehlung { .. }
+        | PunktArt::Nennung { .. }
+        | PunktArt::Lesung
+        | PunktArt::Unlesbar => None,
     }
 }
 
 /// Die Frage `sonst` an der Stelle `s` als Vorschlag der KI, wenn es dort einen gibt.
 fn ki_punkt(s: &Stelle, feld: GemeintFeld, sonst: &Punkt, ablage: &Ablage) -> Option<Punkt> {
     let v = ablage.vorschlag(&s.eintrag, s.person.as_ref(), feld, &s.geschrieben)?;
-    let art = match (&sonst.art, &s.person) {
-        (PunktArt::Vorname { .. }, Some(p)) => PunktArt::Angabe(p.clone(), feld),
-        (PunktArt::Haus { .. }, _) => PunktArt::Haus {
+    let art = match &sonst.art {
+        PunktArt::Haus { .. } => PunktArt::Haus {
             moeglich: vec![v.wert.clone()],
         },
-        (art, _) => art.clone(),
+        art => art.clone(),
     };
     let text = match feld {
         GemeintFeld::Hausnummer => format!("Haus {}?", v.wert),
@@ -577,7 +441,38 @@ fn ki_punkt(s: &Stelle, feld: GemeintFeld, sonst: &Punkt, ablage: &Ablage) -> Op
             grund: v.grund.clone(),
             sonst: Box::new(sonst.clone()),
         }),
+        belege: Vec::new(),
     })
+}
+
+fn angabe(p: &AufbereitetePerson, feld: GemeintFeld) -> (&Gemeint, &Angabe) {
+    match feld {
+        GemeintFeld::Vorname => (&p.vorname, &p.geschrieben.vorname),
+        GemeintFeld::Name => (&p.name, &p.geschrieben.name),
+        _ => (&p.beruf, &p.geschrieben.beruf),
+    }
+}
+
+fn unlesbar(a: &Angabe) -> bool {
+    a.unsicher && a.text.is_empty()
+}
+
+/// Merkt vor, dass an der Stelle etwas nicht zu lesen ist, je Eintrag einmal.
+fn punkte_unlesbar(punkte: &mut HashMap<EintragOrt, Vec<Punkt>>, s: Option<Stelle>) {
+    let Some(s) = s else { return };
+    let schluessel = format!("unlesbar:{}#{}", s.eintrag.rel, s.eintrag.id);
+    let p = punkte.entry(s.eintrag).or_default();
+    if !p.iter().any(|x| x.schluessel == schluessel) {
+        p.push(Punkt {
+            schluessel,
+            art: PunktArt::Unlesbar,
+            text: "Nicht lesbar".into(),
+            knoepfe: Vec::new(),
+            offen: true,
+            ki: None,
+            belege: Vec::new(),
+        });
+    }
 }
 
 /// Wer eine früher übergebene Nennung heute ist.
@@ -611,6 +506,7 @@ fn nennung_punkt(u: &Ungeklaert) -> Punkt {
         knoepfe,
         offen: true,
         ki: None,
+        belege: Vec::new(),
     }
 }
 
@@ -656,8 +552,9 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
         };
         let (art, text, knoepfe, orte): (PunktArt, String, Vec<Knopf>, Vec<Option<Stelle>>) =
             match f {
-                Frage::Vorname {
-                    abkuerzung: k,
+                Frage::Abkuerzung {
+                    art,
+                    kurz: k,
                     moeglich,
                     orte,
                 } => {
@@ -678,11 +575,15 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                             stelle(
                                 &o.eintrag,
                                 Some(o),
-                                person(o)?.geschrieben.vorname.text.clone(),
+                                angabe(person(o)?, art.feld()).1.text.clone(),
                             )
                         })
                         .collect();
-                    (PunktArt::Vorname { kurz: k.clone() }, text, knoepfe, orte)
+                    let art = PunktArt::Abkuerzung {
+                        art: *art,
+                        kurz: k.clone(),
+                    };
+                    (art, text, knoepfe, orte)
                 }
                 Frage::Ungelesen(o, feld) => {
                     // Eine Frage je Eintrag genügt: Gelesen wird in „Prüfen“.
@@ -696,20 +597,26 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                 }
                 Frage::Angabe(o, feld) => {
                     let Some(p) = person(o) else { continue };
-                    let (g, a) = match feld {
-                        GemeintFeld::Vorname => (&p.vorname, &p.geschrieben.vorname),
-                        GemeintFeld::Name => (&p.name, &p.geschrieben.name),
-                        _ => (&p.beruf, &p.geschrieben.beruf),
-                    };
+                    let (g, a) = angabe(p, *feld);
+                    if unlesbar(a) && g.alte_antwort.is_none() {
+                        let s = stelle(&o.eintrag, Some(o), String::new());
+                        punkte_unlesbar(&mut punkte, s);
+                        continue;
+                    }
                     let mut knoepfe = Vec::new();
                     let text = match &g.alte_antwort {
                         Some(alt) => {
                             knoepfe.push(wert_knopf(alt));
                             if *feld == GemeintFeld::Vorname {
-                                let voll = match mehrdeutig(a, regeln).into_iter().next() {
+                                let voll = match mehrdeutig(&a.text, KurzArt::Vorname, regeln)
+                                    .into_iter()
+                                    .next()
+                                {
                                     Some((k, m)) => m
                                         .iter()
-                                        .map(|w| ausgeschrieben(&a.text, &k, w, regeln))
+                                        .map(|w| {
+                                            ausgeschrieben(&a.text, KurzArt::Vorname, &k, w, regeln)
+                                        })
                                         .collect(),
                                     None => vorname(a, regeln).wert.into_iter().collect::<Vec<_>>(),
                                 };
@@ -778,6 +685,10 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                 Frage::Hausnummer(ort) => {
                     let Some(e) = nach_ort.get(ort) else { continue };
                     let h = &e.hausnummer;
+                    if unlesbar(&e.geschrieben.hausnummer) && h.alte_antwort.is_none() {
+                        punkte_unlesbar(&mut punkte, stelle(ort, None, String::new()));
+                        continue;
+                    }
                     if h.grund == Grund::Ungelesen {
                         (
                             PunktArt::Lesung,
@@ -913,6 +824,24 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
             _ => f.schluessel(),
         };
         let feld = ki_feld(&art);
+        let belege = match f {
+            Frage::Haus { funde, .. } => funde
+                .iter()
+                .flat_map(|f| f.orte.iter().map(move |o| (f, o)))
+                .filter_map(|(f, o)| {
+                    let e = &nach_ort.get(o)?.geschrieben;
+                    let s = Stelle {
+                        eintrag: o.clone(),
+                        person: None,
+                        geschrieben: e.hausnummer.text.clone(),
+                        zeilen: e.zeilen.clone(),
+                        titel: titel(e),
+                    };
+                    Some((f.haus.clone(), s))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         let punkt = Punkt {
             schluessel: schluessel.clone(),
             art,
@@ -920,6 +849,7 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
             knoepfe,
             offen: true,
             ki: None,
+            belege,
         };
         let orte: Vec<Stelle> = orte.into_iter().flatten().collect();
         let mut schon = HashSet::new();
@@ -979,6 +909,7 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                     knoepfe: Vec::new(),
                     offen: false,
                     ki: None,
+                    belege: Vec::new(),
                 });
             }
             Zeile {
@@ -990,18 +921,18 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                 },
                 unter: format!("{} · {}", art(g), seitenname(&g.ort.rel)),
                 geschrieben: geschrieben(e),
-                gemeint: gemeint(e, regeln, &punkte),
                 punkte,
-                stand: stand(e),
             }
         })
         .collect();
     drop((nach_ort, arten));
+    let abkuerzungen = super::abkuerzungen::zeilen(&fassung, ablage);
     let karten = super::personen::karten(&fassung);
     Tabelle {
         karten,
         fassung,
         zeilen,
+        abkuerzungen,
         stellen,
     }
 }
@@ -1028,24 +959,5 @@ mod tests {
         }
         assert_eq!(datum_lang("1809-05-30"), "30. Mai 1809");
         assert_eq!(datum_lang("1809-13"), "1809-13");
-    }
-
-    #[test]
-    fn offene_teile_stehen_fuer_sich() {
-        let mut s = Satz::default();
-        s.dazu("Georg", false, " ");
-        s.dazu("?", true, " ");
-        s.dazu("Bauer", false, ", ");
-        s.dazu("Haus 114?", true, ", ");
-        let t: Vec<_> = s.0.iter().map(|x| (x.text.as_str(), x.offen)).collect();
-        assert_eq!(
-            t,
-            [
-                ("Georg", false),
-                ("?", true),
-                (", Bauer,", false),
-                ("Haus 114?", true)
-            ]
-        );
     }
 }

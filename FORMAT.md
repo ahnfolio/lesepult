@@ -208,7 +208,7 @@ Antworten aus dem Bereich „Aufbereiten“ (Zusatz `eintraege`), unter `<daten>
 
 Vorschläge der KI sind keine Antworten: `{"vorschlaege": [{"eintrag", "person", "feld", "wert", "grund", "geschrieben"}]}`, Felder wie oben, höchstens einer je Stelle. Steht dort inzwischen anderes als `geschrieben`, verfällt er.
 
-`regeln.json`: `abkuerzungen` (Abkürzung → Bedeutungen), `familiennamen` (geschrieben → gemeint), `berufe_gleich`, `zaehlungen` (`name`, `von`, `bis`), `gleich_bis`, `abstand_jahre`, `zaehlung_je_gruppe`, `gruppen`, `vorauswahl`.
+`regeln.json`: `abkuerzungen` (Abkürzung eines Vornamens → Bedeutungen; mehrere: noch offen), `abkuerzungen_beruf` (dasselbe für Berufe), `familiennamen` (geschrieben → gemeint), `berufe_gleich`, `zaehlungen` (`name`, `von`, `bis`), `gleich_bis`, `abstand_jahre`, `zaehlung_je_gruppe`, `gruppen`, `vorauswahl`.
 
 `vorauswahl` sagt, wer in „Personen“ vorab angehakt ist: `abschrift` für Einträge, `hausgeschichte` für Personen von dort. Beide haben `regeln` und `zutreffen` (so viele Regeln müssen zutreffen). Eine Regel hat `name`, `an`, je `haus`, `beruf`, `partner` und `kind` eine Bedingung (`passt`, `kein_widerspruch` oder `egal`), `mindestens` (so viele der vier Angaben müssen passen) und `jahre` (Abstand, der noch passt). Eine Vorauswahl ist keine Antwort: Sie wird nicht gespeichert und ändert sich mit den Regeln.
 

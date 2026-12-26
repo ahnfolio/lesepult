@@ -1,14 +1,17 @@
 //! Prüft die Regeln für Vornamen, Familiennamen und Hausnummern und was Antworten daraus
 //! machen. Nur erfundene Daten.
 
+use lesepult_kern::aufbereiten::abkuerzungen::{
+    ausgeschrieben, bedeutung_aus, beruf, ist_wort, mehrdeutig, vorname,
+};
 use lesepult_kern::aufbereiten::antworten::{Antwort, AntwortArt, GemeintFeld};
 use lesepult_kern::aufbereiten::gemeint::{Gemeint, Grund, Sicherheit, antwort_anwenden};
 use lesepult_kern::aufbereiten::geschrieben::{
     Angabe, GeschriebenerEintrag, Herkunft, eintraege_lesen,
 };
 use lesepult_kern::aufbereiten::hausnummer::hausnummer;
-use lesepult_kern::aufbereiten::namen::{familienname, familiennamen, mehrdeutig, vorname};
-use lesepult_kern::aufbereiten::regelwerk::Regelwerk;
+use lesepult_kern::aufbereiten::namen::{familienname, familiennamen};
+use lesepult_kern::aufbereiten::regelwerk::{KurzArt, Regelwerk};
 use lesepult_kern::seite::Seite;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -84,7 +87,7 @@ fn joh_fragt() {
     let a = angabe("Joh. Gg.");
     assert_eq!(vorname(&a, &r).sicherheit, Sicherheit::Fragen);
     assert_eq!(
-        mehrdeutig(&a, &r),
+        mehrdeutig(&a.text, KurzArt::Vorname, &r),
         [(
             "Joh.".to_owned(),
             vec!["Johann".to_owned(), "Johannes".to_owned()]
@@ -106,7 +109,7 @@ fn unbekannte_abkuerzung_fragt() {
     // Nichts erfinden: vorläufig wie geschrieben.
     assert_eq!((wert(&g), g.sicherheit), (Some("Xyl."), Sicherheit::Fragen));
     assert_eq!(
-        mehrdeutig(&angabe("Xyl."), &r),
+        mehrdeutig("Xyl.", KurzArt::Vorname, &r),
         [("Xyl.".to_owned(), vec![])]
     );
 }
@@ -315,5 +318,51 @@ fn ungelesenes_und_unlesbares_fragt() {
             "{a:?}"
         );
         assert_eq!(hausnummer(&a).sicherheit, Sicherheit::Fragen, "{a:?}");
+    }
+}
+
+#[test]
+fn berufe_werden_ausgeschrieben() {
+    let mut r = Regelwerk::vorgabe();
+    let lesen = |t: &str, r: &Regelwerk| beruf(&angabe(t), r).wert.unwrap();
+    // Unbekannt: bleibt stehen und gilt trotzdem.
+    let g = beruf(&angabe("Häck."), &r);
+    assert_eq!((wert(&g), g.sicherheit), (Some("Häck."), Sicherheit::Klar));
+    for (kurz, voll) in [("Häck.", "Häcker"), ("u.", "und"), ("Wgn", "Wagner")] {
+        r.abkuerzungen_beruf.insert(kurz.into(), vec![voll.into()]);
+    }
+    assert_eq!(lesen("Häck.", &r), "Häcker");
+    assert_eq!(lesen("Häck. u. Wgn, alt", &r), "Häcker und Wagner, alt");
+    assert_eq!(lesen("Häckermeister", &r), "Häckermeister");
+    // Als Vorname heißt dasselbe nichts, und Vornamen gelten nicht im Beruf.
+    assert_eq!(vorname(&angabe("Häck."), &r).sicherheit, Sicherheit::Fragen);
+    assert_eq!(lesen("Gg.", &r), "Gg.");
+}
+
+#[test]
+fn abkuerzung_im_ganzen_namen() {
+    let r = Regelwerk::vorgabe();
+    let v = KurzArt::Vorname;
+    assert_eq!(
+        ausgeschrieben("Joh.Gg.", v, "Joh.", "Johann", &r),
+        "Johann Georg"
+    );
+    let heisst = |text, voll| bedeutung_aus(text, v, "Hsgg.", voll, &r);
+    assert_eq!(heisst("Hsgg.", "Hans Georg").as_deref(), Some("Hans Georg"));
+    assert_eq!(
+        heisst("Mich. Hsgg.", "Michael Hans Georg").as_deref(),
+        Some("Hans Georg")
+    );
+    assert_eq!(heisst("Mich. Hsgg.", "Hans Georg"), None);
+    assert_eq!(heisst("Hsgg.", ""), None);
+    for (t, gut) in [
+        ("Häck.", true),
+        ("Wgn", true),
+        ("Joh. Gg.", false),
+        (".", false),
+        ("12.", false),
+        ("", false),
+    ] {
+        assert_eq!(ist_wort(t), gut, "{t}");
     }
 }
