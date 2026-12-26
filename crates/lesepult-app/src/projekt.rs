@@ -89,6 +89,8 @@ pub struct ProjektTab {
     pub seiten: Vec<SeiteKurz>,
     /// Gelesene Seiten (Suchbestand); nie Quelle einer zu bearbeitenden Seite.
     pub bestand: BTreeMap<String, Seite>,
+    /// Woran zu erkennen ist, was sich auf der Platte geändert hat.
+    pub(crate) platte: crate::nachladen::Platte,
     /// Zählt Änderungen am Bestand ([`ProjektTab::bestand_nr`]).
     bestand_nr: u64,
     pub leiste: crate::seitenleiste::Leiste,
@@ -222,6 +224,7 @@ impl ProjektTab {
             seiten: Vec::new(),
             bestand: BTreeMap::new(),
             bestand_nr: 0,
+            platte: Default::default(),
             leiste: Default::default(),
             aufbereiten: Default::default(),
             ladefehler: Vec::new(),
@@ -385,6 +388,11 @@ impl ProjektTab {
     /// Pfad der Seitendatei.
     pub fn pfad(&self, rel: &str) -> Option<PathBuf> {
         self.dateien.get(rel).map(|(_, p)| p.clone())
+    }
+
+    /// Alle bekannten Seiten, auch noch nicht gelesene.
+    pub(crate) fn dateien(&self) -> impl Iterator<Item = &str> {
+        self.dateien.keys().map(String::as_str)
     }
 
     /// Jede Änderung am Bestand gibt eine neue Nummer.

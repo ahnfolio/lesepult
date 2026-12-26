@@ -754,7 +754,6 @@ fn wechsel_abschreiben_pruefen_ohne_popup() {
         assert!(app.fundstellen.is_none(), "{wann}: Fundstellen");
         assert!(app.menue.is_none() && app.dialog.is_none(), "{wann}");
         assert!(app.meldung.is_none(), "{wann}: {:?}", app.meldung);
-        assert!(offen(app).spiegel.lesarten.is_none(), "{wann}: Lesarten");
         assert!(offen(app).editor.is_none(), "{wann}: Feld");
         assert!(
             ui(app).find("Zeile 1 bearbeiten").is_err(),

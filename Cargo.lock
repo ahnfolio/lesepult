@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "gestalt"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "iced",
  "iced_test",
@@ -2432,7 +2432,7 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
 name = "lesepult-app"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "dirs",
  "dunce",
@@ -2458,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "lesepult-diktat"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "bzip2 0.6.1",
  "cpal",
@@ -2476,7 +2476,7 @@ dependencies = [
 
 [[package]]
 name = "lesepult-kern"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "dunce",
  "image",

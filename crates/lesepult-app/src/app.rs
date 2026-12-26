@@ -675,6 +675,13 @@ pub enum Message {
     Aktualisierung(AktualisierungNachricht),
     /// Takt: Wurde die offene Seite anderswo geändert (siehe [`crate::nachladen`])?
     PlattePruefen,
+    /// Takt: Wurden andere Seiten oder Antworten anderswo geändert?
+    ProjektPruefen,
+    /// Was sich dabei fand; `None`: nichts oder nicht lesbar.
+    ProjektGeprueft {
+        tab: u64,
+        ergebnis: Option<Box<crate::nachladen::Abgleich>>,
+    },
     /// Die offene Seite, wie sie auf der Platte steht; `None`: unverändert oder nicht lesbar.
     PlatteGelesen {
         tab: u64,
@@ -936,6 +943,8 @@ pub struct App {
     /// Mehr als ein Besitzer: Ein Blick auf die Platte läuft noch, auch über die Frist hinaus
     /// ([`Message::PlattePruefen`]).
     pub(crate) platte_liest: std::sync::Arc<()>,
+    /// Ebenso für den Blick auf das ganze Projekt ([`Message::ProjektPruefen`]).
+    pub(crate) projekt_liest: std::sync::Arc<()>,
     /// Einlesen, Packen oder Auspacken im Hintergrund, höchstens eins zugleich.
     pub lauf: Option<crate::neu::Lauf>,
     /// Laufende Nummer für Prüfungen und Läufe: Ergebnisse zu einer anderen gelten nicht.
@@ -1074,6 +1083,7 @@ impl App {
             diktat: Default::default(),
             aktualisierung: Default::default(),
             platte_liest: Default::default(),
+            projekt_liest: Default::default(),
             lauf: None,
             lauf_nr: 0,
             ordner_nr: 0,
@@ -1316,6 +1326,8 @@ impl App {
                 | Message::SchreiberGespeichert(..)
                 | Message::ExportFertig(_)
                 | Message::PlattePruefen
+                | Message::ProjektPruefen
+                | Message::ProjektGeprueft { .. }
                 | Message::PlatteGelesen { .. }
                 | Message::Diktat(
                     DiktatNachricht::Befehle(..)
@@ -1461,6 +1473,10 @@ impl App {
             Message::Aufbereiten(n) => return self.aufbereiten_nachricht(n),
             Message::Leiste(n) => return self.leiste_nachricht(n),
             Message::PlattePruefen => return self.platte_pruefen(),
+            Message::ProjektPruefen => return self.projekt_pruefen(),
+            Message::ProjektGeprueft { tab, ergebnis } => {
+                return self.projekt_geprueft(tab, ergebnis);
+            }
             Message::PlatteGelesen {
                 tab,
                 rel,
@@ -2095,7 +2111,6 @@ impl App {
         }
         if let Some(o) = self.seite_von(tab) {
             o.spiegel.menue = None;
-            o.spiegel.lesarten = None;
             o.feld_menue = None;
         }
         true
@@ -3433,6 +3448,11 @@ impl App {
             },
             if self.platte_pruefbar().is_some() {
                 iced::time::every(crate::nachladen::TAKT).map(|_| Message::PlattePruefen)
+            } else {
+                Subscription::none()
+            },
+            if self.projekt_pruefbar().is_some() {
+                iced::time::every(crate::nachladen::TAKT_PROJEKT).map(|_| Message::ProjektPruefen)
             } else {
                 Subscription::none()
             },

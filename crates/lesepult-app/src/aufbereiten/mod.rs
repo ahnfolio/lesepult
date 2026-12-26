@@ -1003,25 +1003,46 @@ impl App {
         let Some(t) = self.tab_mit_id(tab) else {
             return Task::none();
         };
-        let a = &mut t.aufbereiten;
-        a.aktiv = true;
-        if a.laedt || a.ausstehend().is_some() {
+        t.aufbereiten.aktiv = true;
+        if t.aufbereiten.laedt || t.aufbereiten.ausstehend().is_some() {
             return Task::none();
         }
+        let antworten = self.antworten_laden(tab);
+        let kennungen = self.kennungen_holen(tab);
+        Task::batch([antworten, kennungen, self.haus_neu_lesen(tab)])
+    }
+
+    /// Können geänderte Antworten jetzt geladen werden? Sonst später noch einmal.
+    pub(crate) fn antworten_ladbar(tab: &ProjektTab) -> bool {
+        let a = &tab.aufbereiten;
+        !a.laedt && a.ausstehend().is_none() && a.schreibfehler.is_none()
+    }
+
+    /// Lädt Antworten, Regeln und Vorschläge neu, falls der Bereich schon offen war.
+    pub(crate) fn antworten_nachladen(&mut self, tab: u64) -> Task<Message> {
+        match self.tab_mit_id(tab) {
+            Some(t) if t.aufbereiten.aktiv => self.antworten_laden(tab),
+            _ => Task::none(),
+        }
+    }
+
+    fn antworten_laden(&mut self, tab: u64) -> Task<Message> {
+        let Some(t) = self.tab_mit_id(tab) else {
+            return Task::none();
+        };
+        let a = &mut t.aufbereiten;
         a.laedt = true;
         a.geladen_ab = a.antworten_nr;
         a.ladefehler = None;
         let (p, frist) = (t.projekt.clone(), t.frist);
-        let antworten = Task::perform(
+        Task::perform(
             blockierend_ergebnis(move || {
                 laden(&p, vorgabe(&p), frist)
                     .map(Arc::new)
                     .map_err(|e| e.to_string())
             }),
             move |ergebnis| senden(AufbereitenNachricht::Geladen { tab, ergebnis }),
-        );
-        let kennungen = self.kennungen_holen(tab);
-        Task::batch([antworten, kennungen, self.haus_neu_lesen(tab)])
+        )
     }
 
     /// Nach jeder Nachricht: was als Nächstes im Hintergrund zu tun ist.

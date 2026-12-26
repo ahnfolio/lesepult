@@ -475,13 +475,6 @@ impl Widget<Message, Theme, Renderer> for Spiegelseite<'_> {
                         senden(shell, SpiegelNachricht::Doppelklick(*marke));
                     }
                     _ => {
-                        let stelle = match &k {
-                            Klick::Marke {
-                                marke,
-                                stelle: Some(s),
-                            } if !z.tasten.shift() => Some((marke.zeile, *s)),
-                            _ => None,
-                        };
                         senden(
                             shell,
                             SpiegelNachricht::Klick {
@@ -489,17 +482,6 @@ impl Widget<Message, Theme, Renderer> for Spiegelseite<'_> {
                                 erweitern: z.tasten.shift(),
                             },
                         );
-                        // Klick auf eine unsichere Stelle: ihre Lesarten.
-                        if let Some((zeile, stelle)) = stelle {
-                            senden(
-                                shell,
-                                SpiegelNachricht::Lesarten {
-                                    zeile,
-                                    stelle,
-                                    ort: p,
-                                },
-                            );
-                        }
                     }
                 }
             }

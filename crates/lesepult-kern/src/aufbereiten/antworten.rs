@@ -111,6 +111,17 @@ fn regeldatei(p: &Projekt) -> PathBuf {
 }
 
 /// Alle Dateien unter `ordner` als Pfad mit `/`, sortiert; fehlt der Ordner, keine.
+/// Alles, was [`laden`] liest: Regelwerk, Antworten und Vorschläge.
+pub fn antwortdateien(p: &Projekt) -> std::io::Result<Vec<PathBuf>> {
+    let mut alle = vec![regeldatei(p)];
+    for name in ["seiten", vorschlaege::ORDNER] {
+        let (o, mut v) = (ordner(p, name), Vec::new());
+        dateien(&o, "", &mut v)?;
+        alle.extend(v.into_iter().map(|rel| o.join(rel)));
+    }
+    Ok(alle)
+}
+
 fn dateien(ordner: &Path, vor: &str, aus: &mut Vec<String>) -> std::io::Result<()> {
     let eintraege = match std::fs::read_dir(ordner) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),

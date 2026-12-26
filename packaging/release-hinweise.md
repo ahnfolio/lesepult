@@ -1,5 +1,10 @@
 Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen, Desktop-App (Vorschau).
 
+## Neu in 0.4.1
+
+- **Gelbe Stellen:** Wer den Text einer unsicheren Stelle direkt ändert, hat sie gelesen. Beim Verlassen der Zeile gilt das als deine Lesung. Das kleine Fenster mit den Lesarten ist weg; ein Klick zeigt die Stelle rechts in der Spalte unter „Unsicher“.
+- **Änderungen von anderswo erscheinen von selbst:** Was ein KI-Programm oder ein anderer Rechner im Projekt ändert, ist nach wenigen Sekunden zu sehen, ohne Lesepult neu zu öffnen.
+
 ## Neu in 0.4.0
 
 **Der Bereich „Aufbereiten“** macht aus den Einträgen einer Abschrift (Taufen, Trauungen, Todesfälle) Angaben für das Programm Hausgeschichte. Er erscheint in Projekten mit dem Zusatz `eintraege`; alle anderen Projekte bleiben, wie sie sind. Einschalten geht noch nicht in der App: in `projekt.json` im Projektordner `"eintraege"` unter `"zusaetze"` ergänzen.
@@ -9,7 +14,7 @@ Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen,
 - **Übergabe:** Einmal die Projektdatei der Hausgeschichte wählen, dann schreibt Lesepult nach jeder Änderung eine Übergabedatei daneben. Einlesen muss sie die Hausgeschichte.
 - **KI, wenn du möchtest:** Ein verbundenes KI-Programm kann Einträge anlegen und Antworten vorschlagen. Entscheiden musst du.
 
-Wer 0.3.0 hat, bekommt diese Fassung oben rechts angeboten.
+Wer 0.3.0 oder neuer hat, bekommt diese Fassung oben rechts angeboten.
 
 ## Welche Datei brauche ich?
 

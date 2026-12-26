@@ -905,3 +905,40 @@ fn vorschlag_aendert_keine_andere_frage() {
     };
     assert_eq!(andere(&ohne), andere(&mit));
 }
+
+#[test]
+fn fremde_eintraege_und_antworten_erscheinen_von_selbst() {
+    let mut p = oeffnen();
+    senden(&mut p.app, Message::ProjektPruefen);
+    let vorher = p.app.projekt().unwrap().aufbereiten.zahlen().1;
+    schreiben(
+        &p.daten,
+        "VI/SAM_9003.json",
+        &seite(
+            &["Gg. Ahorner 5", "Joh. Neumann 6"],
+            vec![
+                vater(1, "1812-01-01", "5", "Gg.", "Ahorner", ""),
+                vater(2, "1812-01-02", "6", "Joh.", "Neumann", ""),
+            ],
+        ),
+    );
+    senden(&mut p.app, Message::ProjektPruefen);
+    assert_eq!(p.app.projekt().unwrap().aufbereiten.zahlen().1, vorher + 1);
+
+    // Regeln von einem anderen Rechner: „Gg.“ heißt jetzt Georg.
+    let offen = |p: &Probe| {
+        p.app
+            .projekt()
+            .unwrap()
+            .aufbereiten
+            .fragen_der_seite("VI/SAM_9003.json")
+    };
+    let vorher = offen(&p);
+    schreiben(
+        &p.daten,
+        "_aufbereitung/regeln.json",
+        &json!({"abkuerzungen": {"Gg.": ["Georg"], "Joh.": ["Johann"]}}),
+    );
+    senden(&mut p.app, Message::ProjektPruefen);
+    assert_ne!(offen(&p), vorher);
+}

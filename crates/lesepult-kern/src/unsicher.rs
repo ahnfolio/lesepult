@@ -474,6 +474,127 @@ pub fn stelle_mit_hausgeschichte(s: &mut Seite, zi: usize, k: usize, lesung: &st
     true
 }
 
+/// Eine unsichere Stelle, wie sie war, bevor jemand in der Zeile zu tippen begann.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Vorher {
+    stelle: String,
+    vermerk: Vermerk,
+}
+
+/// Eine getippte Lesung, die [`getippte_uebernehmen`] eingesetzt hat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Getippt {
+    /// Die Stelle, wie sie vor dem Tippen dastand.
+    pub stelle: String,
+    pub zeichen: Option<String>,
+    pub lesung: String,
+}
+
+/// Die unsicheren Stellen einer Zeile beim Betreten, je Eintrag in `unsicher`.
+pub fn stellen_vorher(text: &str, unsicher: Option<&Value>) -> Vec<Option<Vorher>> {
+    let mut z = Map::new();
+    z.insert("text".into(), Value::String(text.into()));
+    if let Some(u) = unsicher {
+        z.insert("unsicher".into(), u.clone());
+    }
+    if !stimmig(&z) {
+        abgleichen(&mut z);
+    }
+    let vorher = |u: &Value| {
+        Some(Vorher {
+            stelle: stelle_von(u)?.to_owned(),
+            vermerk: vermerk_von(u.as_object()?),
+        })
+    };
+    unsicher_liste(&z).iter().map(vorher).collect()
+}
+
+/// Ordnet `alt` nach einer Bearbeitung den Stellen des Modells zu. Kein Vorher haben neu angelegte
+/// und nur geteilte (etwa durch ein Kurzschrift-Zeichen darin): Dort hat niemand etwas gelesen.
+pub fn stellen_mitnehmen(alt: &[Option<Vorher>], modell: &Zeilenmodell) -> Vec<Option<Vorher>> {
+    let text = modell.zu_auszeichnung();
+    let texte: Vec<&str> = STELLE.find_iter(&text).map(|m| innen(m.as_str())).collect();
+    let stellen = modell.stellen();
+    let geteilt = |i: usize, v: &Vorher| {
+        let rest = texte.get(i).and_then(|t| innen(&v.stelle).strip_prefix(t));
+        let rechts = stellen.get(i + 1).zip(texte.get(i + 1));
+        rest.zip(rechts)
+            .is_some_and(|(rest, (st, t))| st.herkunft.is_none() && rest.ends_with(t))
+    };
+    stellen
+        .iter()
+        .enumerate()
+        .map(|(i, st)| {
+            let v = alt.get(st.herkunft?)?.clone()?;
+            (!geteilt(i, &v)).then_some(v)
+        })
+        .collect()
+}
+
+/// Wer in einer unsicheren Stelle getippt hat, hat sie gelesen: Jede Stelle der Zeile `zi`, die
+/// jetzt anders lautet als `vorher`, wird mit dem Getippten aufgelöst wie von
+/// [`stelle_aufloesen`]; der Beleg nennt die Stelle von vorher. Unsicher bleiben Kurzschrift und
+/// Stellen, deren Vermerke („ich unsicher“, „falsch gelesen“) dabei geändert wurden.
+pub fn getippte_uebernehmen(s: &mut Seite, zi: usize, vorher: &[Option<Vorher>]) -> Vec<Getippt> {
+    let mut aus = Vec::new();
+    // Von hinten: Auflösen verschiebt die Stellen dahinter.
+    for (k, v) in vorher.iter().enumerate().rev() {
+        let Some(v) = v else { continue };
+        let Some(z) = s.zeile(zi).filter(|z| stimmig(z)) else {
+            break;
+        };
+        let liste = unsicher_liste(z);
+        if liste.len() != vorher.len() {
+            break;
+        }
+        let Some(u) = liste[k].as_object() else {
+            continue;
+        };
+        let jetzt = stelle_von(&liste[k]).unwrap_or_default().to_owned();
+        let lesung = ohne_spitz(innen(&jetzt));
+        if jetzt == v.stelle
+            || lesung.trim().is_empty()
+            || vermerk_von(u) != v.vermerk
+            || crate::kurzschrift::ist_kurz_u(u)
+            || crate::kurzschrift::ist_kurz_eintrag(z, k)
+        {
+            continue;
+        }
+        let zeichen = u.get("zeichen").and_then(Value::as_str).map(str::to_owned);
+        // Erst die alte Stelle zurück, damit Beleg und Einträge sie nennen.
+        let mut probe = s.clone();
+        let Some(z) = probe.zeile_mut(zi) else { break };
+        let text = text_der(z).to_owned();
+        let Some(m) = STELLE.find_iter(&text).nth(k) else {
+            continue;
+        };
+        let (vor, nach) = (&text[..m.start()], &text[m.end()..]);
+        z.insert(
+            "text".into(),
+            Value::String(format!("{vor}{}{nach}", v.stelle)),
+        );
+        if let Some(u) = liste_mut(z, "unsicher")[k].as_object_mut() {
+            u.insert("stelle".into(), Value::String(v.stelle.clone()));
+        }
+        if !stelle_aufloesen(&mut probe, zi, k, &lesung, "Prüfer") {
+            continue;
+        }
+        // Auszeichnung in der Stelle bleibt.
+        if let Some(z) = probe.zeile_mut(zi) {
+            let text = format!("{vor}{}{nach}", innen(&jetzt));
+            z.insert("text".into(), Value::String(text));
+        }
+        *s = probe;
+        aus.push(Getippt {
+            stelle: v.stelle.clone(),
+            zeichen,
+            lesung,
+        });
+    }
+    aus.reverse();
+    aus
+}
+
 // ---------- Prüfer unsicher ----------
 
 /// Die Stelle `stelle` der Zeile `zi` als „Prüfer unsicher“ kennzeichnen, wie

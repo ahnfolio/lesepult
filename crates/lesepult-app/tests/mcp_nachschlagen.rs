@@ -30,7 +30,8 @@ struct Probe {
 /// Zeile 3: Kurzschrift.
 fn probe() -> Probe {
     let dir = tempfile::tempdir().unwrap();
-    let daten = dir.path().canonicalize().unwrap().join("Musterdorf");
+    // Wie die App; `std` schriebe unter Windows `\\?\C:\…`.
+    let daten = dunce::canonicalize(dir.path()).unwrap().join("Musterdorf");
     std::fs::create_dir_all(daten.join("V")).unwrap();
     std::fs::write(
         daten.join("projekt.json"),

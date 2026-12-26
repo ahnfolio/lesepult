@@ -58,6 +58,7 @@ use serde_json::Value;
 use crate::abschrift::{self, KLEIN, Stueck};
 use crate::app::{App, Message};
 use crate::foto::FotoAnsicht;
+use crate::inspektor::InspektorReiter;
 use crate::kopplung::Quelle;
 use crate::layout_vorschau::VorschauNachricht;
 use crate::projekt::ProjektTab;
@@ -548,18 +549,6 @@ pub enum SpiegelNachricht {
     TextHoeher,
     /// „Zeile im Quelltext bearbeiten“ (Bearbeitungsleiste aus Task 25).
     ImQuelltext,
-    /// Klick auf die unsichere Stelle `stelle` (Index in `unsicher`) der Zeile `zeile`:
-    /// ihre Lesarten bei `ort`.
-    Lesarten {
-        zeile: usize,
-        stelle: usize,
-        ort: Point,
-    },
-    LesartenZu,
-    /// Eingabe „Andere Lesung“.
-    LesartEingabe(String),
-    /// Eine Lesart übernehmen (`None`: die eigene, leer den Vorschlag).
-    LesartWaehlen(Option<String>),
     /// Ein Klick außerhalb der Spiegelseite (den kein Bedienelement nahm): kein Fokus mehr.
     FokusWeg,
     /// Die offene Zeile, die nicht mehr übernommen werden kann, verwerfen (nur auf
@@ -720,7 +709,6 @@ impl App {
                     .navigierbar()
                     .map(|o| {
                         o.spiegel.menue = None;
-                        o.spiegel.lesarten = None;
                     })
                     .and(self.projekt().map(|t| t.id))
                 else {
@@ -757,6 +745,10 @@ impl App {
                         }
                         if let Some(o) = self.navigierbar() {
                             o.stelle = stelle;
+                            // Ihre Lesarten stehen rechts in der Spalte.
+                            if stelle.is_some() {
+                                o.inspektor = InspektorReiter::Unsicher;
+                            }
                         }
                         // Gekoppelt ist die Spiegelseite das Foto: die Zeile steht schon,
                         // wo geklickt wurde, nichts verschiebt sich (sonst träfe der
@@ -891,6 +883,8 @@ impl App {
         let Some(o) = t.offen.as_mut() else {
             return Task::none();
         };
+        // Es stünde sonst neben dem Text, zu dem es gehört.
+        o.spiegel.menue = None;
         f(o.spiegel_sicht_mut(gekoppelt));
         if gekoppelt {
             self.ansicht_geaendert(Quelle::Foto)
@@ -954,7 +948,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
             .and_then(Value::as_array)
             .is_none_or(Vec::is_empty);
     // Immer derselbe Stapel (die Spiegelseite behält so ihren Zustand, etwa den Fokus):
-    // Hinweis auf leerer Seite, Kontextmenü, Lesarten.
+    // Hinweis auf leerer Seite, Kontextmenü.
     let hinweis: Element<'a, Message> = if leer {
         // Nur der Knopf; die Erklärung steht im Tooltip (Erklärungen nur als Tooltip).
         let karte = container(gestalt::hinweis(
@@ -972,8 +966,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         space().into()
     };
     let menue = bearbeiten::kontextmenue(tab, o).unwrap_or_else(|| space().into());
-    let lesarten = bearbeiten::lesarten_wahl(o).unwrap_or_else(|| space().into());
-    container(stack![seite, hinweis, menue, lesarten])
+    container(stack![seite, hinweis, menue])
         .id(SPIEGELSEITE)
         .into()
 }

@@ -986,3 +986,22 @@ fn minileiste_lage_bei_langer_zeile() {
     assert_eq!(e.auswahl_x(100.0), lesepult_app::editor::FELD_RAND);
     editor_mut(&mut app).waehlen(0, 0);
 }
+
+/// In einer unsicheren Stelle getippt, dann „Fertig“: Das ist die Lesung.
+#[test]
+fn getipptes_in_unsicherer_stelle_ist_die_lesung() {
+    let (_dir, mut app) = frei_mit(&["Anna [?Mustr] ledig"]);
+    senden(&mut app, Message::Bearbeiten(0));
+    editor_mut(&mut app).waehlen(5, 10);
+    senden(
+        &mut app,
+        Message::EditorAktion(Action::Edit(Edit::Paste(std::sync::Arc::new(
+            "Muster".into(),
+        )))),
+    );
+    senden(&mut app, Message::EditorFertig);
+    let z = offen(&app).seite.zeile(0).unwrap().clone();
+    assert_eq!(z["text"], "Anna Muster ledig");
+    assert_eq!(z["aufgeloest"][0]["stelle"], "[?Mustr]");
+    assert_eq!(z["aufgeloest"][0]["von"], "Prüfer");
+}

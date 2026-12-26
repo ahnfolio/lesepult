@@ -33,10 +33,10 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use iced::widget::{Column, Row, button, container, mouse_area, opaque, space, stack, text_input};
+use iced::widget::{Column, button, container, mouse_area, opaque, space, stack};
 use iced::{Element, Length, Padding, Point, Task};
 use lesepult_kern::felder::{felder, text_hoeher, text_tiefer, zuordnung};
-use lesepult_kern::kurzschrift::{ist_kurz_u, woerter_ohne_kurzschrift};
+use lesepult_kern::kurzschrift::woerter_ohne_kurzschrift;
 use lesepult_kern::satz::kurzschrift_bereiche;
 use lesepult_kern::schreibmarke::{
     self as kern, Auswahl, Marke, auswahl_loeschen, auswahl_text, einfuegen, enter, entf_am_ende,
@@ -44,7 +44,8 @@ use lesepult_kern::schreibmarke::{
 };
 use lesepult_kern::seite::Seite;
 use lesepult_kern::unsicher::{
-    Uebernahme, feld_uebernehmen, markiert, nach_bearbeitung, stelle_aufloesen, zeilenmodell_lesen,
+    Getippt, Uebernahme, Vorher, feld_uebernehmen, getippte_uebernehmen, markiert,
+    nach_bearbeitung, stellen_mitnehmen, stellen_vorher, zeilenmodell_lesen,
 };
 use lesepult_kern::zeilen_bearbeiten::zeile_einfuegen;
 use lesepult_kern::zeilenmodell::{FormatArt, Zeilenmodell};
@@ -123,13 +124,30 @@ pub struct SpiegelBearbeitung {
     pub zeile: Option<OffeneZeile>,
     /// Kontextmenü bei diesem Punkt der Spiegelseite.
     pub menue: Option<Point>,
-    /// Auswahl der Lesarten einer Stelle.
-    pub lesarten: Option<LesartenWahl>,
     /// Die Spiegelseite hat den Tastaturfokus (Klick hinein; ein Klick daneben nimmt ihn).
     /// Steht hier statt im Widget, damit er bleibt, wenn sich die Ansicht ringsum ändert.
     pub fokus: bool,
     /// R81: die Sitzung in der Zeile der Schreibmarke (über Tipp-Pausen hinweg).
     pub sitzung: Option<Sitzung>,
+}
+
+impl OffeneSeite {
+    /// Setzt ein, was in den unsicheren Stellen der Zeile `zi` getippt wurde; ein eigener
+    /// Rückgängig-Schritt.
+    pub(crate) fn getippte_lesungen(
+        &mut self,
+        zi: usize,
+        vorher: &[Option<Vorher>],
+    ) -> Vec<Getippt> {
+        let mut probe = self.seite.clone();
+        let gelesen = getippte_uebernehmen(&mut probe, zi, vorher);
+        if !gelesen.is_empty() {
+            self.schritt_abschliessen();
+            self.aendern_als("Lesart übernommen", |s| *s = probe);
+            self.schritt_abschliessen();
+        }
+        gelesen
+    }
 }
 
 /// R81: Eine Sitzung in einer Zeile: vom Betreten bis zum ausdrücklichen Übernehmen
@@ -149,18 +167,9 @@ pub struct Sitzung {
     /// `unsicher` der Zeile beim Betreten: das Wortpaar fällt weg, wenn es eine
     /// Kurzschrift-Stelle berührt (A-C3, R94).
     pub unsicher: Option<Value>,
-}
-
-/// Die kleine Auswahl der Lesarten an einer unsicheren Stelle.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LesartenWahl {
-    pub zeile: usize,
-    /// Index der Stelle in `unsicher`.
-    pub stelle: usize,
-    /// Punkt der Spiegelseite.
-    pub ort: Point,
-    /// Eingabe „Andere Lesung“.
-    pub eigene: String,
+    /// Die unsicheren Stellen beim Betreten, je Eintrag in `unsicher`, wie er jetzt ist: Was
+    /// darin getippt wurde, gilt am Ende als Lesung.
+    pub stellen: Vec<Option<Vorher>>,
 }
 
 /// Richtung einer Bewegung der Schreibmarke.
@@ -379,38 +388,6 @@ pub fn kopiertext(o: &OffeneSeite) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// Die Lesarten der Stelle, deren Auswahl offen ist (der Vorschlag zuerst); leer bei
-/// Kurzschrift (die liest nur ein Mensch).
-pub fn lesarten(o: &OffeneSeite) -> Vec<String> {
-    let Some(w) = &o.spiegel.lesarten else {
-        return Vec::new();
-    };
-    let s = anzeige(o);
-    let Some(z) = s.zeile(w.zeile) else {
-        return Vec::new();
-    };
-    let Some(u) = z
-        .get("unsicher")
-        .and_then(Value::as_array)
-        .and_then(|l| l.get(w.stelle))
-        .and_then(Value::as_object)
-    else {
-        return Vec::new();
-    };
-    if ist_kurz_u(u) || lesepult_kern::kurzschrift::ist_kurz_eintrag(z, w.stelle) {
-        return Vec::new();
-    }
-    u.get("lesarten")
-        .and_then(Value::as_array)
-        .map(|l| {
-            l.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 /// Welche Formate an der Markierung bzw. Marke liegen (für das Band).
 pub fn gedrueckt(o: &OffeneSeite) -> Vec<FormatArt> {
     let Some(sm) = o.schreibmarke.as_ref().filter(|s| s.schwebend.is_none()) else {
@@ -533,7 +510,7 @@ pub fn menue_eintraege(tab: &ProjektTab, o: &OffeneSeite) -> Vec<MenueEintrag> {
     ]
 }
 
-// ---------- Ansicht: Kontextmenü und Lesarten ----------
+// ---------- Ansicht: Kontextmenü ----------
 
 /// Eine Karte an `ort` in der Spiegelseite (innerhalb ihres Feldes), darunter eine
 /// Fläche, die beim Klick `zu` schickt.
@@ -597,55 +574,6 @@ pub fn kontextmenue<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Eleme
     ))
 }
 
-/// Die Auswahl der Lesarten an der Stelle (Vorschlag zuerst, „Andere Lesung“), sonst
-/// `None`.
-pub fn lesarten_wahl<'a>(o: &'a OffeneSeite) -> Option<Element<'a, Message>> {
-    let w = o.spiegel.lesarten.as_ref()?;
-    let liste = lesarten(o);
-    let mut chips = Row::new().spacing(4);
-    for (i, l) in liste.into_iter().enumerate() {
-        let k = button(t(l.clone()).size(13))
-            .padding([4, 10])
-            .style(if i == 0 {
-                stil::knopf_primaer
-            } else {
-                stil::knopf
-            })
-            .on_press(Message::Spiegel(SpiegelNachricht::LesartWaehlen(Some(l))));
-        chips = chips.push(hinweis(
-            k,
-            if i == 0 {
-                "Vorschlag übernehmen"
-            } else {
-                "Diese Lesung übernehmen"
-            },
-        ));
-    }
-    let eingabe = text_input("Andere Lesung", &w.eigene)
-        .size(13)
-        .padding([4, 8])
-        .on_input(|s| Message::Spiegel(SpiegelNachricht::LesartEingabe(s)))
-        .on_submit(Message::Spiegel(SpiegelNachricht::LesartWaehlen(None)));
-    let uebernehmen = hinweis(
-        button(t("Übernehmen").size(13))
-            .padding([4, 10])
-            .style(stil::knopf)
-            .on_press(Message::Spiegel(SpiegelNachricht::LesartWaehlen(None))),
-        "Die eigene Lesung übernehmen (leer: den Vorschlag)",
-    );
-    let inhalt = Column::new()
-        .spacing(6)
-        .push(chips.wrap())
-        .push(Row::new().spacing(4).push(eingabe).push(uebernehmen));
-    Some(karte_bei(
-        o,
-        Point::new(w.ort.x, w.ort.y + 18.0),
-        90.0,
-        inhalt.into(),
-        SpiegelNachricht::LesartenZu,
-    ))
-}
-
 // ---------- App ----------
 
 /// Nachrichten, vor denen die offene Zeile **nicht** übernommen wird: die der
@@ -686,6 +614,8 @@ pub fn bleibt_offen(m: &Message) -> bool {
             | Message::Abschreiben(_)
             | Message::Diktat(_)
             | Message::PlattePruefen
+            | Message::ProjektPruefen
+            | Message::ProjektGeprueft { .. }
             | Message::PlatteGelesen { .. }
             | Message::Formatieren(_)
             | Message::FormatEntfernen
@@ -709,7 +639,6 @@ pub fn maus(n: &SpiegelNachricht) -> bool {
             | SpiegelNachricht::Verschieben(_)
             | SpiegelNachricht::Feld(_)
             | SpiegelNachricht::Kontextmenue { .. }
-            | SpiegelNachricht::Lesarten { .. }
     )
 }
 
@@ -815,7 +744,6 @@ impl App {
                         schwebend: None,
                     });
                     o.spiegel.menue = None;
-                    o.spiegel.lesarten = None;
                 }
                 Some(_) => {}
             }
@@ -831,7 +759,7 @@ impl App {
         let Some(o) = self.navigierbar() else {
             return false;
         };
-        if o.spiegel.menue.take().is_some() || o.spiegel.lesarten.take().is_some() {
+        if o.spiegel.menue.take().is_some() {
             return true;
         }
         if o.schreibmarke.is_none() {
@@ -969,11 +897,13 @@ impl App {
                     .and_then(Value::as_str)
                     .map(str::to_owned);
                 let vermerkt = markiert(&oz.modell);
+                let beim_betreten = || stellen_vorher(&oz.alt_text, oz.unsicher_alt.as_ref());
                 match o.spiegel.sitzung.as_mut() {
                     Some(s) => {
                         s.zeile = Some(zi);
                         s.id = id;
                         s.vermerkt |= vermerkt;
+                        s.stellen = stellen_mitnehmen(&s.stellen, &oz.modell);
                     }
                     None => {
                         o.spiegel.sitzung = Some(Sitzung {
@@ -982,6 +912,7 @@ impl App {
                             text: oz.alt_text.clone(),
                             vermerkt,
                             unsicher: oz.unsicher_alt.clone(),
+                            stellen: stellen_mitnehmen(&beim_betreten(), &oz.modell),
                         })
                     }
                 }
@@ -1132,6 +1063,7 @@ impl App {
                 text: oz.alt_text.clone(),
                 vermerkt: false,
                 unsicher: oz.unsicher_alt.clone(),
+                stellen: stellen_vorher(&oz.alt_text, oz.unsicher_alt.as_ref()),
             });
         }
         o.spiegel.zeile = Some(oz);
@@ -1151,9 +1083,6 @@ impl App {
         let Some(zi) = s.zeile else {
             return;
         };
-        if s.vermerkt {
-            return;
-        }
         let seite = &o.seite;
         let zi =
             s.id.as_deref()
@@ -1167,7 +1096,12 @@ impl App {
                     })
                 })
                 .unwrap_or(zi);
-        let Some(jetzt) = seite
+        let gelesen = o.getippte_lesungen(zi, &s.stellen);
+        if s.vermerkt {
+            return;
+        }
+        let Some(jetzt) = o
+            .seite
             .zeile(zi)
             .and_then(|z| z.get("text"))
             .and_then(Value::as_str)
@@ -1186,6 +1120,15 @@ impl App {
         if let Some((alt, neu)) = woerter_ohne_kurzschrift(&vorher, &jetzt) {
             self.wort_in_zeile(tab, zi, &alt, &neu);
         }
+        self.gelesene_anbieten(tab, &gelesen);
+    }
+
+    /// Nach getippten Lesungen: Stehen dieselben unsicheren Stellen anderswo, bietet der Dialog
+    /// „Fundstellen“ sie an, falls er nicht schon offen ist.
+    pub(crate) fn gelesene_anbieten(&mut self, tab: u64, gelesen: &[Getippt]) {
+        if let (None, [eine]) = (&self.fundstellen, gelesen) {
+            self.gleiche_stelle_anbieten(tab, &eine.stelle, eine.zeichen.as_deref(), &eine.lesung);
+        }
     }
 
     /// Eine Bearbeitung in der offenen Zeile: `f` bekommt das Modell, die Markierung
@@ -1202,7 +1145,6 @@ impl App {
         };
         if let Some(o) = self.seite_von(tab) {
             o.spiegel.menue = None;
-            o.spiegel.lesarten = None;
         }
         if self.laedt_sperrt() {
             return;
@@ -1383,7 +1325,6 @@ impl App {
         };
         if let Some(o) = self.seite_von(tab) {
             o.spiegel.menue = None;
-            o.spiegel.lesarten = None;
         }
         if self.laedt_sperrt() || !self.spiegel_uebernehmen_in(tab) {
             return false;
@@ -1721,7 +1662,6 @@ impl App {
                         .as_ref()
                         .is_some_and(|s| s.schwebend.is_none())
                 {
-                    o.spiegel.lesarten = None;
                     o.spiegel.menue = Some(ort);
                 }
             }
@@ -1797,89 +1737,6 @@ impl App {
                     return Task::batch([task, umschalten]);
                 }
                 return task;
-            }
-            SpiegelNachricht::Lesarten { zeile, stelle, ort } => {
-                if let Some(o) = self.navigierbar() {
-                    o.spiegel.menue = None;
-                    o.spiegel.lesarten = Some(LesartenWahl {
-                        zeile,
-                        stelle,
-                        ort,
-                        eigene: String::new(),
-                    });
-                    if lesarten(o).is_empty() {
-                        o.spiegel.lesarten = None;
-                    }
-                }
-            }
-            SpiegelNachricht::LesartenZu => {
-                if let Some(o) = self.projekt_mut().and_then(|t| t.offen.as_mut()) {
-                    o.spiegel.lesarten = None;
-                }
-            }
-            SpiegelNachricht::LesartEingabe(s) => {
-                if let Some(w) = self.navigierbar().and_then(|o| o.spiegel.lesarten.as_mut()) {
-                    w.eigene = s;
-                }
-            }
-            SpiegelNachricht::LesartWaehlen(wahl) => {
-                let Some(o) = self.navigierbar() else {
-                    return Task::none();
-                };
-                let Some(w) = o.spiegel.lesarten.clone() else {
-                    return Task::none();
-                };
-                let lesung = wahl
-                    .or_else(|| {
-                        let e = w.eigene.trim();
-                        (!e.is_empty()).then(|| e.to_owned())
-                    })
-                    .or_else(|| lesarten(o).into_iter().next());
-                let Some(lesung) = lesung else {
-                    return Task::none();
-                };
-                // Task 29: Stelle und Glossarzeichen vor dem Auflösen (Dialog „Fundstellen“).
-                let (stelle, zeichen) = o
-                    .seite
-                    .zeile(w.zeile)
-                    .and_then(|z| z.get("unsicher"))
-                    .and_then(Value::as_array)
-                    .and_then(|l| l.get(w.stelle))
-                    .and_then(Value::as_object)
-                    .map(|u| {
-                        (
-                            u.get("stelle")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_owned(),
-                            u.get("zeichen").and_then(Value::as_str).map(str::to_owned),
-                        )
-                    })
-                    .unwrap_or_default();
-                if o.schreibmarke.is_none() {
-                    o.schreibmarke = Some(Schreibmarke {
-                        auswahl: auswahl_an(Marke {
-                            zeile: w.zeile,
-                            pos: 0,
-                        }),
-                        schwebend: None,
-                    });
-                }
-                let ging = self.spiegel_seite("Lesart übernommen", LESART_NICHT, |s, a| {
-                    stelle_aufloesen(s, w.zeile, w.stelle, &lesung, "Prüfer").then_some(())?;
-                    let laenge = zeilen_laenge(s, a.marke.zeile);
-                    let m = Marke {
-                        zeile: a.marke.zeile,
-                        pos: a.marke.pos.min(laenge),
-                    };
-                    Some((auswahl_an(m), Vec::new()))
-                });
-                if let Some(o) = self.projekt_mut().and_then(|t| t.offen.as_mut()) {
-                    o.spiegel.lesarten = None;
-                }
-                if ging && let Some(tab) = self.projekt().map(|t| t.id) {
-                    self.gleiche_stelle_anbieten(tab, &stelle, zeichen.as_deref(), &lesung);
-                }
             }
             SpiegelNachricht::FokusWeg => {
                 if let Some(o) = self.projekt_mut().and_then(|t| t.offen.as_mut()) {

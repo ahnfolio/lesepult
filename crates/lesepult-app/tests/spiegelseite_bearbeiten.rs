@@ -12,6 +12,8 @@ use iced::{Event, Point, Size, Task, event, window};
 use lesepult_app::app::{self, App, Message, Workspace};
 use lesepult_app::felder_werkzeug::FeldNachricht;
 use lesepult_app::foto::{Abbildung, FotoAnsicht};
+use lesepult_app::inspektor::InspektorReiter;
+use lesepult_app::inspektor_unsicher::gezeigte_stelle;
 use lesepult_app::pruefen::OffeneSeite;
 use lesepult_app::speicherdienst::NOTFASSUNG_OFFEN;
 use lesepult_app::spiegelseite::bearbeiten::{self, HOEHER_GESPERRT, Wohin};
@@ -654,63 +656,122 @@ fn strg_u_unterstreicht() {
     );
 }
 
-/// Klick auf eine unsichere Stelle: kleine Auswahl der Lesarten (Vorschlag zuerst),
-/// „Andere Lesung“; die Wahl löst die Stelle auf.
+fn mit_unsicheren() -> Seite {
+    seite(&json!({
+        "zeilen": [
+            {"n": 1, "id": "z-1", "y": 0.1, "x0": 0.1, "x1": 0.8, "text": "Johann [?Bauer] [?Hecker]",
+             "unsicher": [{"stelle": "[?Bauer]", "x": 0.3, "lesarten": ["Bauer", "Baur"]},
+                          {"stelle": "[?Hecker]", "lesarten": ["Häcker"]}]},
+            {"n": 2, "id": "z-2", "y": 0.15, "x0": 0.1, "x1": 0.8, "text": "Anna [?Musterfrau]",
+             "unsicher": [{"stelle": "[?Musterfrau]", "kurzschrift": true}]}],
+        "eintraege": [{"zeilen": [1], "personen": [{"rolle": "Vater", "name": "[?Bauer]"}]}]
+    }))
+}
+
+/// Wer in einer unsicheren Stelle tippt, hat sie gelesen: Beim Verlassen der Zeile gilt das
+/// als Lesung des Prüfers.
 #[test]
-fn lesart_waehlen_an_der_stelle() {
-    let s = seite(&json!({"zeilen": [
-        {"n": 1, "y": 0.1, "x0": 0.1, "x1": 0.8, "text": "Johann [?Bauer] [?Hecker]",
-         "unsicher": [{"stelle": "[?Bauer]", "lesarten": ["Bauer", "Baur"]},
-                      {"stelle": "[?Hecker]", "lesarten": ["Häcker"]}]},
-        {"n": 2, "y": 0.15, "x0": 0.1, "x1": 0.8, "text": "Anna [?Musterfrau]",
-         "unsicher": [{"stelle": "[?Musterfrau]", "kurzschrift": true,
-                       "lesarten": ["Musterfrau"]}]}
-    ]}));
-    let (_d, _a, mut app) = mit_seite(s);
-    let ort = Point::new(120.0, 80.0);
-    spiegel(
-        &mut app,
-        SpiegelNachricht::Lesarten {
-            zeile: 0,
-            stelle: 0,
-            ort,
-        },
+fn getipptes_in_unsicherer_stelle_ist_die_lesung() {
+    let (_d, _a, mut app) = mit_seite(mit_unsicheren());
+    klick(&mut app, 0, 11, false);
+    spiegel(&mut app, SpiegelNachricht::Ruecktaste);
+    pause(&mut app);
+    assert_eq!(
+        text(&app, 0),
+        "Johann [?Baur] [?Hecker]",
+        "noch in der Zeile"
     );
-    assert_eq!(bearbeiten::lesarten(offen(&app)), vec!["Bauer", "Baur"]);
-    // die Auswahl wird gezeichnet
-    let _ = gemeinsam::ui(&app);
-    spiegel(
-        &mut app,
-        SpiegelNachricht::LesartWaehlen(Some("Baur".into())),
-    );
+    tippen(&mut app, "e");
+    pause(&mut app);
+    spiegel(&mut app, SpiegelNachricht::Ruecktaste);
+    klick(&mut app, 1, 0, false);
     assert_eq!(text(&app, 0), "Johann Baur [?Hecker]");
-    let z = offen(&app).seite.zeile(0).unwrap().clone();
-    assert_eq!(z["aufgeloest"][0]["lesung"], "Baur");
-    assert_eq!(z["aufgeloest"][0]["von"], "Prüfer");
-    assert!(offen(&app).spiegel.lesarten.is_none(), "geschlossen");
-    // „Andere Lesung“
+    let s = &offen(&app).seite;
+    let z = s.zeile(0).unwrap();
+    assert_eq!(
+        z["aufgeloest"],
+        json!([{"stelle": "[?Bauer]", "lesung": "Baur", "x": 0.3, "zeichen": null,
+                "von": "Prüfer"}])
+    );
+    assert_eq!(z["unsicher"].as_array().unwrap().len(), 1);
+    assert_eq!(s.doc()["eintraege"][0]["personen"][0]["name"], "Baur");
+}
+
+#[test]
+fn unberuehrte_stellen_bleiben_unsicher() {
+    let (_d, _a, mut app) = mit_seite(mit_unsicheren());
+    // daneben getippt, und in der Stelle getippt und wieder gelöscht
+    klick(&mut app, 0, 0, false);
+    tippen(&mut app, "x");
+    pause(&mut app);
+    klick(&mut app, 0, 11, false);
+    tippen(&mut app, "n");
+    pause(&mut app);
+    spiegel(&mut app, SpiegelNachricht::Ruecktaste);
+    klick(&mut app, 1, 0, false);
+    assert_eq!(text(&app, 0), "xJohann [?Bauer] [?Hecker]");
+    assert!(
+        offen(&app)
+            .seite
+            .zeile(0)
+            .unwrap()
+            .get("aufgeloest")
+            .is_none()
+    );
+}
+
+/// Das ganze Wort überschrieben, auch in einem Zug mit der Zeile davor.
+#[test]
+fn ueberschriebene_stelle_ist_die_lesung() {
+    let (_d, _a, mut app) = mit_seite(mit_unsicheren());
+    klick(&mut app, 0, 7, false);
+    klick(&mut app, 0, 12, true);
+    tippen(&mut app, "Baur");
+    klick(&mut app, 1, 0, false);
+    assert_eq!(text(&app, 0), "Johann Baur [?Hecker]");
+    let z = offen(&app).seite.zeile(0).unwrap();
+    assert_eq!(z["aufgeloest"][0]["stelle"], "[?Bauer]");
+}
+
+/// Eben selbst als unsicher gekennzeichnet: Weitertippen macht die Stelle nicht sicher.
+#[test]
+fn eigene_unsicherheit_bleibt() {
+    let (_d, _a, mut app) = mit_seite(mit_unsicheren());
+    klick(&mut app, 0, 2, false);
+    senden(&mut app, Message::Formatieren(FormatArt::IchUnsicher));
+    pause(&mut app);
+    klick(&mut app, 0, 2, false);
+    tippen(&mut app, "x");
+    pause(&mut app);
+    // eine vorhandene Stelle geändert und dabei als unsicher bestätigt
+    klick(&mut app, 0, 12, false);
+    spiegel(&mut app, SpiegelNachricht::Ruecktaste);
+    senden(&mut app, Message::Formatieren(FormatArt::IchUnsicher));
+    let vorher = text(&app, 0);
+    klick(&mut app, 1, 0, false);
+    assert_eq!(text(&app, 0), vorher);
+    assert_eq!(vorher.matches("[?").count(), 3, "{vorher}");
+}
+
+/// Klick auf eine unsichere Stelle: kein Fenster über dem Text, die Spalte zeigt sie.
+#[test]
+fn klick_auf_unsichere_stelle_zeigt_sie_in_der_spalte() {
+    let (_d, _a, mut app) = mit_seite(mit_unsicheren());
+    offen_mut(&mut app).inspektor = InspektorReiter::Notiz;
+    klick(&mut app, 0, 2, false);
+    assert_eq!(offen(&app).inspektor, InspektorReiter::Notiz);
     spiegel(
         &mut app,
-        SpiegelNachricht::Lesarten {
-            zeile: 0,
-            stelle: 0,
-            ort,
+        SpiegelNachricht::Klick {
+            klick: Klick::Marke {
+                marke: Marke { zeile: 0, pos: 18 },
+                stelle: Some(1),
+            },
+            erweitern: false,
         },
     );
-    spiegel(&mut app, SpiegelNachricht::LesartEingabe("Hacker".into()));
-    spiegel(&mut app, SpiegelNachricht::LesartWaehlen(None));
-    assert_eq!(text(&app, 0), "Johann Baur Hacker");
-    // Kurzschrift: keine Lesarten (die Maschine liest keine Kurzschrift)
-    spiegel(
-        &mut app,
-        SpiegelNachricht::Lesarten {
-            zeile: 1,
-            stelle: 0,
-            ort,
-        },
-    );
-    assert!(offen(&app).spiegel.lesarten.is_none());
-    assert!(bearbeiten::lesarten(offen(&app)).is_empty());
+    assert_eq!(offen(&app).inspektor, InspektorReiter::Unsicher);
+    assert_eq!(gezeigte_stelle(offen(&app)), Some((0, 1)));
 }
 
 /// Kontextmenü „Text ab hier eine Zeile tiefer“: die Kästen bleiben, der Text rückt nach,
@@ -728,6 +789,19 @@ fn text_tiefer_aus_kontextmenue() {
         },
     );
     assert!(offen(&app).spiegel.menue.is_some());
+    // Beim Blättern bliebe es an der falschen Stelle stehen.
+    spiegel(
+        &mut app,
+        SpiegelNachricht::Verschieben(iced::Vector::new(0.0, -40.0)),
+    );
+    assert!(offen(&app).spiegel.menue.is_none());
+    spiegel(
+        &mut app,
+        SpiegelNachricht::Kontextmenue {
+            ort: Point::new(50.0, 60.0),
+            marke: None,
+        },
+    );
     let eintraege = bearbeiten::menue_eintraege(app.projekt().unwrap(), offen(&app));
     let tiefer = eintraege
         .iter()

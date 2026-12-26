@@ -40,6 +40,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::text_editor::{self, Action, Binding, Content, Cursor, Edit, KeyPress, Position};
 use iced::widget::{Id, operation};
 use iced::{Border, Element, Length, Task, Theme};
+use lesepult_kern::kurzschrift::woerter_ohne_kurzschrift;
 use lesepult_kern::seite::Seite;
 use lesepult_kern::unsicher::{self, Uebernahme};
 use lesepult_kern::zeilenmodell::{FormatArt, Zeilenmodell};
@@ -924,10 +925,25 @@ impl App {
             return false;
         };
         let mut probe = o.seite.clone();
+        let mut getippt = Vec::new();
         let ergebnis = if e.quelltext && !e.quelltext_wie_modell() {
             unsicher::quelltext_uebernehmen(&mut probe, zi, &e.alt_text, &e.inhalt.text())
         } else {
-            unsicher::feld_uebernehmen(&mut probe, zi, &e.alt_text, &e.modell)
+            let z_alt = o.seite.zeile(zi).cloned().unwrap_or_default();
+            let vorher = unsicher::stellen_vorher(&e.alt_text, z_alt.get("unsicher"));
+            let stellen = unsicher::stellen_mitnehmen(&vorher, &e.modell);
+            unsicher::feld_uebernehmen(&mut probe, zi, &e.alt_text, &e.modell).map(|mut u| {
+                if u.geaendert {
+                    getippt = unsicher::getippte_uebernehmen(&mut probe, zi, &stellen);
+                }
+                if !getippt.is_empty() && u.woerter.is_some() {
+                    let text = probe.zeile(zi).and_then(|z| z.get("text"));
+                    u.woerter = text
+                        .and_then(Value::as_str)
+                        .and_then(|t| woerter_ohne_kurzschrift(&z_alt, t));
+                }
+                u
+            })
         };
         match ergebnis {
             Err(text) => {
@@ -949,6 +965,7 @@ impl App {
                 if let Some((alt, neu)) = woerter {
                     self.wort_geaendert(tab, zi, &alt, &neu);
                 }
+                self.gelesene_anbieten(tab, &getippt);
                 true
             }
         }

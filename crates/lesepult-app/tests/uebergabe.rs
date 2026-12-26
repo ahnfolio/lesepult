@@ -43,7 +43,8 @@ fn oeffnen() -> Probe {
 
 fn oeffnen_nach(vorher: impl FnOnce(&Path)) -> Probe {
     let dir = tempfile::tempdir().unwrap();
-    let daten = dir.path().join("Musterdorf");
+    // Der volle Name: Unter Windows kann der Ordner für Temporäres kurz heißen (`RUNNER~1`).
+    let daten = dunce::canonicalize(dir.path()).unwrap().join("Musterdorf");
     std::fs::create_dir_all(&daten).unwrap();
     std::fs::write(
         daten.join("projekt.json"),

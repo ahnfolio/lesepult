@@ -227,3 +227,78 @@ fn nur_ein_haengender_leser() {
     }
     panic!("sieht nicht mehr nach");
 }
+
+#[test]
+fn schreibmarke_ohne_getipptes_sperrt_nicht() {
+    let (_d, p, mut app) = app();
+    app.meldung = None;
+    let klick = Klick::Marke {
+        marke: Marke { zeile: 0, pos: 4 },
+        stelle: None,
+    };
+    senden(
+        &mut app,
+        Message::Spiegel(SpiegelNachricht::Klick {
+            klick,
+            erweitern: false,
+        }),
+    );
+    schreiben(&p, ["Anna", "Georg"]);
+    senden(&mut app, Message::PlattePruefen);
+    assert_eq!(text(&app, 1), "Georg");
+}
+
+/// Text der ersten Zeile im Suchbestand.
+fn im_bestand(app: &App, rel: &str) -> Option<String> {
+    let s = app.projekt().unwrap().bestand.get(rel)?;
+    Some(s.zeile(0)?["text"].as_str()?.to_owned())
+}
+
+#[test]
+fn andere_seiten_kommen_nach() {
+    let (_d, p, mut app) = app();
+    let zwei = p.with_file_name("S02.json");
+    schreiben(&zwei, ["Neu", ""]);
+    senden(&mut app, Message::ProjektPruefen);
+    assert_eq!(im_bestand(&app, "S02.json").as_deref(), Some("Neu"));
+    assert_eq!(app.projekt().unwrap().seiten.len(), 2);
+
+    schreiben(&zwei, ["Geändert", ""]);
+    senden(&mut app, Message::ProjektPruefen);
+    assert_eq!(im_bestand(&app, "S02.json").as_deref(), Some("Geändert"));
+
+    // unverändert: kein neues Rechnen
+    let nr = app.projekt().unwrap().bestand_nr();
+    senden(&mut app, Message::ProjektPruefen);
+    assert_eq!(app.projekt().unwrap().bestand_nr(), nr);
+
+    // halb geschrieben: Der alte Stand bleibt, der nächste Blick geht wieder.
+    std::fs::write(&zwei, "{").unwrap();
+    senden(&mut app, Message::ProjektPruefen);
+    assert_eq!(im_bestand(&app, "S02.json").as_deref(), Some("Geändert"));
+    schreiben(&zwei, ["Fertig", ""]);
+    senden(&mut app, Message::ProjektPruefen);
+    assert_eq!(im_bestand(&app, "S02.json").as_deref(), Some("Fertig"));
+}
+
+#[test]
+fn offene_seite_bleibt_ihrem_eigenen_nachladen() {
+    let (_d, p, mut app) = app();
+    schreiben(&p, ["Fremd", ""]);
+    senden(&mut app, Message::ProjektPruefen);
+    assert_eq!(text(&app, 0), "Anna");
+    assert_eq!(im_bestand(&app, "S01.json").as_deref(), Some("Anna"));
+}
+
+#[test]
+fn verschwundener_ordner_leert_nichts() {
+    let (d, p, mut app) = app();
+    schreiben(&p.with_file_name("S02.json"), ["Neu", ""]);
+    senden(&mut app, Message::ProjektPruefen);
+    let (hier, weg) = (d.path().join("Heftchen"), d.path().join("weg"));
+    std::fs::rename(&hier, &weg).unwrap();
+    senden(&mut app, Message::ProjektPruefen);
+    assert_eq!(app.projekt().unwrap().seiten.len(), 2);
+    assert_eq!(im_bestand(&app, "S02.json").as_deref(), Some("Neu"));
+    std::fs::rename(&weg, &hier).unwrap();
+}
