@@ -1,38 +1,5 @@
 Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen, Desktop-App (Vorschau).
 
-## Neu in 0.6.0
-
-- **Ein verbundenes KI-Programm kann mehr:** Zu neuen Fotos Seiten anlegen, das Foto drehen, Felder und Zeilen erkennen, abschreiben, Zeilen ordnen, Wörter im ganzen Projekt ersetzen (erst mit Vorschau) und im Nachschlagewerk nachsehen und ergänzen. Vorhandenen Text ändert es nur, wenn du es verlangst; geprüfte Seiten nie. Gegenlesen musst du weiterhin. Ohne KI-Programm ändert sich nichts.
-- **Gänsefüßchen in „Aufbereiten“:** Steht in einer Zeile `"` oder „dito“, übernimmt „Aufbereiten“ die Angabe aus der Zeile darüber. Wo es nicht eindeutig ist, fragt es. Die Abschrift bleibt 1 zu 1.
-- **Foto drehen:** Wer danach Felder und Zeilen neu erkennen lässt, bekommt auf einer noch leeren Seite keine doppelten Zeilen mehr.
-
-Ein KI-Programm, das schon verbunden ist, vor dem Aktualisieren beenden und danach neu starten.
-
-## Neu in 0.5.0
-
-Alles Neue betrifft den Bereich „Aufbereiten“ (Projekte mit dem Zusatz `eintraege`). Statt „Einträge“ stehen dort jetzt zwei Ansichten:
-
-- **Abkürzungen:** Eine Liste aller abgekürzten Vornamen und Berufe. Was eine Abkürzung heißt, legst du einmal fest; es gilt im ganzen Projekt und für alles, was später dazukommt. Einzelne Stellen können abweichen. Eigene Abkürzungen kommen mit „+ Abkürzung“ dazu. Die Abschrift bleibt, wie sie ist.
-- **Fehlende Angaben:** Was die Hausgeschichte braucht, aber nicht in der Quelle steht, etwa eine Hausnummer. Daneben steht, worauf sich ein Vorschlag stützt, mit den Zeilen aus den Fotos.
-- **Unsicher Gelesenes** steht nur noch in „Prüfen“.
-- **Hausgeschichte mit KI-Einträgen:** Lesepult liest auch Projektdateien, in die dort eine KI eingetragen hat. Was noch niemand bestätigt hat, zählt nicht mit.
-
-## Neu in 0.4.1
-
-- **Gelbe Stellen:** Wer den Text einer unsicheren Stelle direkt ändert, hat sie gelesen. Beim Verlassen der Zeile gilt das als deine Lesung. Das kleine Fenster mit den Lesarten ist weg; ein Klick zeigt die Stelle rechts in der Spalte unter „Unsicher“.
-- **Änderungen von anderswo erscheinen von selbst:** Was ein KI-Programm oder ein anderer Rechner im Projekt ändert, ist nach wenigen Sekunden zu sehen, ohne Lesepult neu zu öffnen.
-
-## Neu in 0.4.0
-
-**Der Bereich „Aufbereiten“** macht aus den Einträgen einer Abschrift (Taufen, Trauungen, Todesfälle) Angaben für das Programm Hausgeschichte. Er erscheint in Projekten mit dem Zusatz `eintraege`; alle anderen Projekte bleiben, wie sie sind. Einschalten geht noch nicht in der App: in `projekt.json` im Projektordner `"eintraege"` unter `"zusaetze"` ergänzen.
-
-- **Einträge:** Links steht, was geschrieben ist, daneben, was gemeint ist. Abkürzungen löst Lesepult auf, wo es eindeutig ist; sonst fragt es. Die Abschrift bleibt, wie sie ist.
-- **Personen:** Lesepult schlägt vor, welche Einträge dieselbe Person nennen. Die Regeln dafür kannst du ändern und ergänzen.
-- **Übergabe:** Einmal die Projektdatei der Hausgeschichte wählen, dann schreibt Lesepult nach jeder Änderung eine Übergabedatei daneben. Einlesen muss sie die Hausgeschichte.
-- **KI, wenn du möchtest:** Ein verbundenes KI-Programm kann Einträge anlegen und Antworten vorschlagen. Entscheiden musst du.
-
-Wer 0.3.0 oder neuer hat, bekommt diese Fassung oben rechts angeboten.
-
 ## Welche Datei brauche ich?
 
 | Rechner | Datei |
@@ -73,6 +40,39 @@ Passiert dabei nichts, fehlen meist zwei Bausteine des Systems. Unter Ubuntu, De
 Ab 0.3.0 meldet sich Lesepult selbst: Gibt es eine neue Fassung, erscheint oben rechts **Neue Fassung**. Ein Klick darauf und auf **Jetzt aktualisieren** genügt. Ungefragt wird nichts eingebaut. Nachgesehen wird beim Start, höchstens einmal am Tag, bei GitHub; dabei wird nichts über dich oder deine Projekte verschickt. Abschalten: Einstellungen › Allgemein. Der Mac fragt danach vielleicht noch einmal, ob Lesepult das Mikrofon benutzen darf.
 
 Von Hand, auch von einer älteren Fassung aus: Lesepult schließen und die neue Datei genauso öffnen; sie ersetzt die alte Fassung (auf dem Mac beim Ziehen **Ersetzen** wählen). Einstellungen und Abschriften bleiben erhalten.
+
+## Neu in 0.6.0
+
+- **Ein verbundenes KI-Programm kann mehr:** Zu neuen Fotos Seiten anlegen, das Foto drehen, Felder und Zeilen erkennen, abschreiben, Zeilen ordnen, Wörter im ganzen Projekt ersetzen (erst mit Vorschau) und im Nachschlagewerk nachsehen und ergänzen. Vorhandenen Text ändert es nur, wenn du es verlangst; geprüfte Seiten nie. Gegenlesen musst du weiterhin. Ohne KI-Programm ändert sich nichts.
+- **Gänsefüßchen in „Aufbereiten“:** Steht in einer Zeile `"` oder „dito“, übernimmt „Aufbereiten“ die Angabe aus der Zeile darüber. Wo es nicht eindeutig ist, fragt es. Die Abschrift bleibt 1 zu 1.
+- **Foto drehen:** Wer danach Felder und Zeilen neu erkennen lässt, bekommt auf einer noch leeren Seite keine doppelten Zeilen mehr.
+
+Ein KI-Programm, das schon verbunden ist, vor dem Aktualisieren beenden und danach neu starten.
+
+## Neu in 0.5.0
+
+Alles Neue betrifft den Bereich „Aufbereiten“ (Projekte mit dem Zusatz `eintraege`). Statt „Einträge“ stehen dort jetzt zwei Ansichten:
+
+- **Abkürzungen:** Eine Liste aller abgekürzten Vornamen und Berufe. Was eine Abkürzung heißt, legst du einmal fest; es gilt im ganzen Projekt und für alles, was später dazukommt. Einzelne Stellen können abweichen. Eigene Abkürzungen kommen mit „+ Abkürzung“ dazu. Die Abschrift bleibt, wie sie ist.
+- **Fehlende Angaben:** Was die Hausgeschichte braucht, aber nicht in der Quelle steht, etwa eine Hausnummer. Daneben steht, worauf sich ein Vorschlag stützt, mit den Zeilen aus den Fotos.
+- **Unsicher Gelesenes** steht nur noch in „Prüfen“.
+- **Hausgeschichte mit KI-Einträgen:** Lesepult liest auch Projektdateien, in die dort eine KI eingetragen hat. Was noch niemand bestätigt hat, zählt nicht mit.
+
+## Neu in 0.4.1
+
+- **Gelbe Stellen:** Wer den Text einer unsicheren Stelle direkt ändert, hat sie gelesen. Beim Verlassen der Zeile gilt das als deine Lesung. Das kleine Fenster mit den Lesarten ist weg; ein Klick zeigt die Stelle rechts in der Spalte unter „Unsicher“.
+- **Änderungen von anderswo erscheinen von selbst:** Was ein KI-Programm oder ein anderer Rechner im Projekt ändert, ist nach wenigen Sekunden zu sehen, ohne Lesepult neu zu öffnen.
+
+## Neu in 0.4.0
+
+**Der Bereich „Aufbereiten“** macht aus den Einträgen einer Abschrift (Taufen, Trauungen, Todesfälle) Angaben für das Programm Hausgeschichte. Er erscheint in Projekten mit dem Zusatz `eintraege`; alle anderen Projekte bleiben, wie sie sind. Einschalten geht noch nicht in der App: in `projekt.json` im Projektordner `"eintraege"` unter `"zusaetze"` ergänzen.
+
+- **Einträge:** Links steht, was geschrieben ist, daneben, was gemeint ist. Abkürzungen löst Lesepult auf, wo es eindeutig ist; sonst fragt es. Die Abschrift bleibt, wie sie ist.
+- **Personen:** Lesepult schlägt vor, welche Einträge dieselbe Person nennen. Die Regeln dafür kannst du ändern und ergänzen.
+- **Übergabe:** Einmal die Projektdatei der Hausgeschichte wählen, dann schreibt Lesepult nach jeder Änderung eine Übergabedatei daneben. Einlesen muss sie die Hausgeschichte.
+- **KI, wenn du möchtest:** Ein verbundenes KI-Programm kann Einträge anlegen und Antworten vorschlagen. Entscheiden musst du.
+
+Wer 0.3.0 oder neuer hat, bekommt diese Fassung oben rechts angeboten.
 
 ## Zusammen arbeiten
 
