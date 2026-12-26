@@ -64,7 +64,7 @@ jobs:
           packaging/macos/aktualisieren-proben.sh target/Lesepult-macos.dmg "$VERSION" /Applications
       - uses: actions/upload-artifact@v7
         with:
-          name: lesepult-macos-${{ matrix.rechner }}
+          name: lesepult-macos
           path: target/Lesepult-macos.dmg
           if-no-files-found: error
 

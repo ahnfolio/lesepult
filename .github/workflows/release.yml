@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 
-concurrency: probe-mac
+concurrency: release
 
 jobs:
   version:
@@ -38,8 +38,6 @@ jobs:
     needs: version
     if: github.event_name == 'workflow_dispatch' || needs.version.outputs.neu == 'ja'
     uses: ./.github/workflows/bauen.yml
-    with:
-      systeme: macos
 
   veroeffentlichen:
     name: Release veröffentlichen
