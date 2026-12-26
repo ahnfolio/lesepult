@@ -22,7 +22,11 @@ jobs:
   macos:
     name: macOS (.dmg)
     if: contains(inputs.systeme, 'macos')
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rechner: [macos-15, macos-14, macos-15-intel]
+    runs-on: ${{ matrix.rechner }}
     timeout-minutes: 60
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -64,7 +68,7 @@ jobs:
           packaging/macos/aktualisieren-proben.sh target/Lesepult-macos.dmg "$VERSION" /Applications
       - uses: actions/upload-artifact@v7
         with:
-          name: lesepult-macos
+          name: lesepult-macos-${{ matrix.rechner }}
           path: target/Lesepult-macos.dmg
           if-no-files-found: error
 
