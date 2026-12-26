@@ -22,7 +22,7 @@ jobs:
   macos:
     name: macOS (.dmg)
     if: contains(inputs.systeme, 'macos')
-    runs-on: macos-latest
+    runs-on: macos-15 # bei macos-latest war am 26.12.2026 stundenlang kein Rechner frei
     timeout-minutes: 60
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
