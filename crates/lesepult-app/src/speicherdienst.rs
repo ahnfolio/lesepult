@@ -1662,6 +1662,16 @@ impl App {
             {
                 aus.push(format!("Nachschlagen: {w}"));
             }
+            if let Some(t) = self.tabs.iter().find_map(|t| match t {
+                Tab::Projekt(p) if p.id == *id => Some(p),
+                _ => None,
+            }) && let Some(w) = t.aufbereiten.ausstehend()
+            {
+                aus.push(format!("Aufbereiten: {w}"));
+            }
+            if let Some(w) = self.tab_ref(*id).and_then(|t| t.aufbereiten.uebergibt()) {
+                aus.push(format!("Aufbereiten: {w}"));
+            }
         }
         aus
     }
@@ -1788,6 +1798,27 @@ impl App {
                 self.dialog = None;
             }
             self.melden(NACHSCHLAG_NICHT_GESPEICHERT, true, None);
+            return Task::none();
+        }
+        // Eine Antwort, die sich nicht speichern ließ: bleiben und fragen.
+        let antwort = self.tabs.iter().position(
+            |t| matches!(t, Tab::Projekt(p) if gemeint(&was, p.id) && p.aufbereiten.gescheitert()),
+        );
+        if let Some(i) = antwort {
+            self.nach_notablage = None;
+            self.schliessen_seit = None;
+            if matches!(self.dialog, Some(Dialog::Haengt { .. })) {
+                self.dialog = None;
+            }
+            self.aktiv = i;
+            self.melden(
+                crate::aufbereiten::ANTWORT_NICHT_GESPEICHERT,
+                true,
+                Some((
+                    "Verwerfen",
+                    Message::Aufbereiten(crate::aufbereiten::AufbereitenNachricht::Verwerfen),
+                )),
+            );
             return Task::none();
         }
         if self.schliessen_ausstehend(&was).is_empty() {

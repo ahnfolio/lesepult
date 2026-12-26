@@ -4,7 +4,7 @@
 use crate::speichern::{sperre_benennen, umbenennen_wiederholt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -101,6 +101,13 @@ pub struct AppEinstellungen {
     /// Fotoordner je Projekt auf diesem Rechner (Schlüssel: kanonischer Datenordner). Geht
     /// vor dem der Python-App.
     pub fotos: BTreeMap<String, PathBuf>,
+    /// Projektdatei der Hausgeschichte je Projekt auf diesem Rechner (Schlüssel wie `fotos`).
+    pub hausgeschichte: BTreeMap<String, PathBuf>,
+    /// Projekte, in denen die KI in der Hausgeschichte nachsehen darf (Schlüssel wie `fotos`).
+    pub ki_nachschlagen: BTreeSet<String>,
+    /// Projekte, die jede Änderung von selbst an die Hausgeschichte übergeben (Schlüssel wie
+    /// `fotos`).
+    pub uebergabe_automatisch: BTreeSet<String>,
     pub aktualisierung: Aktualisierung,
 }
 
@@ -117,6 +124,9 @@ impl Default for AppEinstellungen {
             export: BTreeMap::new(),
             ansicht: BTreeMap::new(),
             fotos: BTreeMap::new(),
+            hausgeschichte: BTreeMap::new(),
+            ki_nachschlagen: BTreeSet::new(),
+            uebergabe_automatisch: BTreeSet::new(),
             aktualisierung: Aktualisierung::default(),
         }
     }
@@ -199,6 +209,53 @@ impl AppEinstellungen {
     pub fn fotoordner_merken(&mut self, daten: &Path, fotos: PathBuf) {
         self.fotos
             .insert(daten.to_string_lossy().into_owned(), fotos);
+    }
+
+    pub fn hausgeschichte(&self, daten: &Path) -> Option<&PathBuf> {
+        self.hausgeschichte.get(&*daten.to_string_lossy())
+    }
+
+    /// Darf die KI zu unsicheren Namen dieses Projekts in der Hausgeschichte nachsehen?
+    pub fn ki_darf_nachschlagen(&self, daten: &Path) -> bool {
+        self.ki_nachschlagen.contains(&*daten.to_string_lossy())
+    }
+
+    pub fn ki_nachschlagen_merken(&mut self, daten: &Path, an: bool) {
+        let daten = daten.to_string_lossy().into_owned();
+        if an {
+            self.ki_nachschlagen.insert(daten);
+        } else {
+            self.ki_nachschlagen.remove(&daten);
+        }
+    }
+
+    /// Übergibt das Projekt jede Änderung von selbst an die Hausgeschichte?
+    pub fn uebergibt_automatisch(&self, daten: &Path) -> bool {
+        self.uebergabe_automatisch
+            .contains(&*daten.to_string_lossy())
+    }
+
+    pub fn uebergabe_automatisch_merken(&mut self, daten: &Path, an: bool) {
+        let daten = daten.to_string_lossy().into_owned();
+        if an {
+            self.uebergabe_automatisch.insert(daten);
+        } else {
+            self.uebergabe_automatisch.remove(&daten);
+        }
+    }
+
+    /// Merkt die Projektdatei der Hausgeschichte; `None` vergisst sie.
+    pub fn hausgeschichte_merken(&mut self, daten: &Path, datei: Option<PathBuf>) {
+        let daten = daten.to_string_lossy().into_owned();
+        match datei {
+            Some(d) => self.hausgeschichte.insert(daten, d),
+            // Die Erlaubnis galt dieser Datei.
+            None => {
+                self.ki_nachschlagen.remove(&daten);
+                self.uebergabe_automatisch.remove(&daten);
+                self.hausgeschichte.remove(&daten)
+            }
+        };
     }
 
     /// Datenordner aller Projekte, die Lesepult auf diesem Rechner kennt.

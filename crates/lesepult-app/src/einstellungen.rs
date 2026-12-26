@@ -19,7 +19,9 @@ use iced::widget::{
 use iced::{Alignment, Element, Length, Task};
 
 use crate::aktualisierung::AktualisierungNachricht;
-use crate::app::{App, Dialog, Message, Tab};
+use crate::app::{App, Dialog, Message, Tab, Workspace};
+use crate::aufbereiten::AufbereitenNachricht as HausN;
+use crate::aufbereiten::uebergeben::UebergabeNachricht;
 use crate::kopplung::Quelle;
 use crate::zusaetze::kontext::Kontext;
 use gestalt::{halbfett, hinweis, info, stil, t};
@@ -447,8 +449,54 @@ fn projekt(app: &App) -> Element<'_, Message> {
         pfad_text(p.projekt.fotos.as_deref(), "nicht gewählt"),
     ]
     .spacing(8);
+    let hausgeschichte = Workspace::fuer(p)
+        .contains(&Workspace::Aufbereiten)
+        .then(|| {
+            let datei = app.einstellungen.hausgeschichte(&p.projekt.daten);
+            let m = |n| Message::Aufbereiten(n);
+            let knoepfe = Row::new()
+                .spacing(8)
+                .push(datei.map(|_| knopf("Entfernen", Some(m(HausN::HausEntfernen)))))
+                .push(knopf("Wählen …", Some(m(HausN::HausWaehlen))));
+            column![
+                zeile(
+                    "Hausgeschichte",
+                    "Projektdatei des Programms Hausgeschichte, falls du es benutzt. Lesepult liest daraus nur, welche Namen in einem Haus bekannt sind, und ändert sie nie. Gemerkt nur für diesen Rechner.",
+                    knoepfe.into(),
+                ),
+                pfad_text(datei.map(|d| d.as_path()), "nicht gewählt"),
+            ]
+            .push(datei.map(|_| space().height(4)))
+            .push(datei.map(|_| {
+                zeile(
+                    "KI darf Namen nachschlagen",
+                    "Nur wenn du eine KI mit Lesepult verbunden hast: Sie darf zu unsicher gelesenen Namen nachsehen, wer in diesem Haus bekannt ist, und dir einen Namen vorschlagen. Diese Namen gehen dabei an den Anbieter der KI. In die Abschrift kommt nur, was du in „Prüfen“ übernimmst.",
+                    toggler(app.einstellungen.ki_darf_nachschlagen(&p.projekt.daten))
+                        .size(18)
+                        .style(stil::schalter)
+                        .on_toggle(move |an| m(HausN::KiNachschlagen(an)))
+                        .into(),
+                )
+            }))
+            .push(datei.map(|_| space().height(4)))
+            .push(datei.map(|_| {
+                zeile(
+                    "Änderungen automatisch übergeben",
+                    "Nach jeder Änderung schreibt Lesepult die Übergabedatei neben die Projektdatei. Der Wortlaut der Abschrift, Fotos und ungelesene Kurzschrift sind nie dabei.",
+                    toggler(app.einstellungen.uebergibt_automatisch(&p.projekt.daten))
+                        .size(18)
+                        .style(stil::schalter)
+                        .on_toggle(move |an| {
+                            m(HausN::Uebergabe(UebergabeNachricht::Automatisch(an)))
+                        })
+                        .into(),
+                )
+            }))
+            .spacing(8)
+        });
     column![
         fotos,
+        hausgeschichte,
         space().height(4),
         titel(p.anzeigename(), tipp),
         liste

@@ -16,6 +16,7 @@ Lesepult ist noch eine Vorschau. Die Bilder hier zeigen erfundene Seiten.
 - **Suchen und Ersetzen** über alle Seiten, dazu ein **Nachschlagewerk** für Abkürzungen und alte Ausdrücke.
 - **Diktieren:** Das Gesprochene wird auf dem eigenen Rechner erkannt. Der Ton wird nicht gespeichert und verlässt den Rechner nicht.
 - **Weitergeben:** als Text, Word oder ODT, oder das ganze Projekt als eine Datei.
+- **Einträge aufbereiten** (Zusatz `eintraege`, einzuschalten in `projekt.json` unter `"zusaetze"`): Abkürzungen auflösen, dieselbe Person über mehrere Einträge erkennen und alles an das Programm Hausgeschichte übergeben. Die Abschrift bleibt dabei unverändert.
 - **KI-Hilfe, wenn man möchte:** Über eine Schnittstelle (MCP) kann eine KI Seiten entziffern und eintragen. Das ist optional und von Haus aus nicht verbunden.
 
 ![Eine unsichere Stelle prüfen](bilder/pruefen.png)

@@ -54,7 +54,8 @@ Lageangaben sind Bruchteile (0–1) der **Arbeitskopie** (aufrecht): `x` von lin
   - `falsch` (optional, `true`): vom Prüfer als falsch gelesen markiert; `bisher` = die alte Lesung.
   - `kasten` (optional): `[x0, y0, x1, y1]` – das Zeichen genau eingerahmt (vom Prüfer mit ⇧+Ziehen).
   - `pruefer` (optional, `true`): auch der Prüfer ist sich hier unsicher. `maschine: false`: die Stelle hat nur der Prüfer als unsicher markiert (die Abschrift war sich sicher). Ohne diese Felder ist nur die Maschine unsicher. Agenten setzen beide Felder nie und lassen sie stehen.
-- `aufgeloest` (optional): Belege aufgelöster Stellen `{stelle, lesung, x, zeichen, kasten?, von}` – bleiben stehen, damit bestätigte Beispiele eines Zeichens später gezeigt und zum Lernen gesammelt werden können.
+  - `ki_vorschlag` (optional): `{name, grund}`, ein in der Hausgeschichte nachgeschlagener Name. Schreibt nur das Werkzeug `name_vorschlagen`; die Stelle bleibt unsicher, bis ein Mensch in „Prüfen“ entscheidet.
+- `aufgeloest` (optional): Belege aufgelöster Stellen `{stelle, lesung, x, zeichen, kasten?, von, namenshilfe?}` – bleiben stehen, damit bestätigte Beispiele eines Zeichens später gezeigt und zum Lernen gesammelt werden können. `namenshilfe: true`: Der Name wurde mit Hilfe der Hausgeschichte gelesen; er ist dann nie Beleg für etwas anderes.
 - `kurzschrift_rahmen` (optional): Rahmen um die Kurzschrift-Wortbilder der Zeile für den Kurzschrift-Datensatz: `[{"nr": 0, "stelle": "⟨Kind⟩", "kasten": [x0, y0, x1, y1], "quelle": "auto"|"pruefer"}]`. `nr` zählt die Kurzschriftstellen der Zeile in Textreihenfolge (unsichere Kurzschriftstellen `[?…]` und jedes `⟨…⟩` außerhalb davon). `auto` ist ein Vorschlag, `pruefer` ist in der App geprüft oder neu gezogen. Optional `umriss`: freie Form als Punktliste `[[x, y], …]` (in der App „Umriss“ nachgefahren), wenn ein Rechteck Nachbarschrift mitnehmen oder Striche abschneiden würde; `kasten` ist dann das umschließende Rechteck. Auch unsichere Kurzschriftstellen können `umriss` neben `kasten` haben. Agenten lassen das Feld unverändert.
 - `fremdlesungen` (optional): maschinelle Lesungen der ganzen Zeile aus anderen Programmen, z. B. `[{"quelle": "Transkribus", "text": "…", "datum": "2026-11-28"}]`. Nur Hinweis für die Prüfer, nie Grundlage einer sicheren Lesung. Stammt die Lesung aus einem Sammelbild, steht `"sammelbild": "sammel-00x"` dabei; sie gilt dann nur für den ausgeschnittenen Teil der Zeile. Agenten lassen das Feld unverändert.
 - `spalten` (optional): Anfang jedes Tab-Teils der Zeile (Bruchteile der Breite, `null` wo unbekannt), aus dem Foto gemessen. Die App setzt die Teile dorthin – so stehen auch Zeilen ohne Berufsangabe in ihrer Tabellenspalte. Ohne `spalten` gelten die `tabstopps` der Seite.
@@ -182,6 +183,44 @@ Felder (in dieser Reihenfolge, danach unbekannte Felder unverändert in ihrer Re
 Ein Bereich umfasst die Seiten des Ordners von … bis … (Dateiname ohne `.json`, beide Enden eingeschlossen; fehlende Angabe = offen). Das optionale Seitenfeld `schreiber` (Liste von ids) geht vor und gilt statt der Bereiche.
 
 **Adapter (nur lesen, Dateien bleiben unverändert):** `glossar.json` erscheint als Einträge der Projekt-Ebene mit `art: "zeichen"`. Von einem Menschen gelesene Kurzschrift-Wortbilder (`⟨Lesung⟩` mit passendem Rahmen in `kurzschrift_rahmen`, und der Rahmen hat `quelle: "pruefer"` oder `aufgeloest` hat einen Beleg `von: "Prüfer"` mit dieser Lesung) erscheinen als Einträge der Schreiber-Ebene mit `art: "wortbild"`, ein Beleg je Vorkommen. Ein ungelesenes `⟨?⟩` wird nie ein Eintrag; Lesungen schlägt die Software nie vor.
+
+## Aufbereitung
+
+Antworten aus dem Bereich „Aufbereiten“ (Zusatz `eintraege`), unter `<daten>/_aufbereitung/`; die Abschrift bleibt davon unberührt. `_aufbereitung` beginnt mit `_`, ist also nie eine Seite.
+
+- `seiten/<Ordner>/<Seite>.json`: Antworten zu den Einträgen einer Seite.
+- `vorschlaege/<Ordner>/<Seite>.json`: Vorschläge der KI zu offenen Fragen dieser Seite.
+- `regeln.json`: Projektweites. Fehlt ein Feld, gilt die Vorgabe der App.
+- `kennungen.json`: dauerhafte Kennungen für die Übergabe an die Hausgeschichte.
+- `uebergabe.json`: `nummer` und `pruefsumme` der letzten Übergabe.
+- `_sicherung/…`: vorige Fassungen.
+
+```json
+{"antworten": [{"eintrag": "e-51b0c2d9", "person": [0, "Vater"], "feld": "vorname", "wert": "Johann",
+  "art": "bestaetigt", "geschrieben": "Joh."}]}
+```
+
+- `person`: Platz in `personen[]` und Rolle; fehlt sie, gilt die Antwort dem Eintrag.
+- `feld`: `vorname`, `name`, `beruf`, `hausnummer`, `zaehlung`, `datum`, `aufnahme`, `wohnt` (`ja`/`nein`, `geschrieben` ist die Rolle). `art`: `bestaetigt`, `ueberschrieben`, `abgelehnt`.
+- `geschrieben`: was beim Antworten dastand. Steht dort inzwischen anderes, gilt die Antwort nicht mehr.
+- `vorschlaege_abgelehnt` (optional, neben `antworten`): abgelehnte Vorschläge der KI als `{eintrag, person, feld, wert}`. Dieselben kommen nicht wieder.
+- `namenshilfe` (optional): `true`, wenn der Name mit Hilfe der Hausgeschichte gelesen wurde.
+
+Vorschläge der KI sind keine Antworten: `{"vorschlaege": [{"eintrag", "person", "feld", "wert", "grund", "geschrieben"}]}`, Felder wie oben, höchstens einer je Stelle. Steht dort inzwischen anderes als `geschrieben`, verfällt er.
+
+`regeln.json`: `abkuerzungen` (Abkürzung → Bedeutungen), `familiennamen` (geschrieben → gemeint), `berufe_gleich`, `zaehlungen` (`name`, `von`, `bis`), `gleich_bis`, `abstand_jahre`, `zaehlung_je_gruppe`, `gruppen`, `vorauswahl`.
+
+`vorauswahl` sagt, wer in „Personen“ vorab angehakt ist: `abschrift` für Einträge, `hausgeschichte` für Personen von dort. Beide haben `regeln` und `zutreffen` (so viele Regeln müssen zutreffen). Eine Regel hat `name`, `an`, je `haus`, `beruf`, `partner` und `kind` eine Bedingung (`passt`, `kein_widerspruch` oder `egal`), `mindestens` (so viele der vier Angaben müssen passen) und `jahre` (Abstand, der noch passt). Eine Vorauswahl ist keine Antwort: Sie wird nicht gespeichert und ändert sich mit den Regeln.
+
+`gruppen` hält fest, wer dieselbe Person ist. Eine Nennung ist `{"eintrag": {"rel", "id"}, "platz", "rolle", "geschrieben"}`; steht im Eintrag inzwischen ein anderer Name als in `geschrieben`, gilt die Antwort für sie nicht mehr.
+
+- `{"zusammen": {"wer": [Nennung …], "vorname", "name"}}`: eine Person, gesucht unter diesem Namen (beide freiwillig). Die geschriebenen Formen bleiben.
+- `{"getrennt": [[Nennung …], [Nennung …]]}`: je Liste eine andere Person.
+- `{"zugeordnet": {"wer": […], "person": {"id", "name", "kennung", "projekt"}}}` und `{"nicht_zugeordnet": …}`: ist die Person der Hausgeschichte oder ausdrücklich nicht. `kennung` (der Person) und `projekt` (der Projektdatei) gibt es ab Schema 6 der Hausgeschichte; dann gilt die Antwort, solange die Kennung dort zu genau einer Person mit ähnlichem Namen führt, auch nach dem Zusammenführen. Ohne Kennung müssen `id` und Name noch zusammenpassen. Sonst wird neu gefragt.
+
+`kennungen.json` entsteht mit der ersten Übergabe: `{"herkunft", "seiten": {Seite: {id des Eintrags: {"kennung", "nennungen": [{"kennung", "rolle", "geschrieben", "zustand"}]}}}}`. Kennungen sind 32 Hex-Zeichen und ändern sich nie; an Rolle und geschriebenem Namen wird eine Nennung wiedererkannt. `zustand` fehlt im Normalfall; sonst `ungeklaert` (nicht sicher wiedergefunden), `fraglich` (könnte die ungeklärte sein) oder `weg` (steht nicht mehr im Eintrag, die Kennung bleibt reserviert). Die Übergabedatei selbst ist für das Programm Hausgeschichte bestimmt und hier nicht beschrieben.
+
+Gespeichert wird mit `stand`-Prüfung wie bei Seiten; gibt es die Datei schon, ohne dass sie geladen wurde, ist das ein Konflikt. Unbekannte zusätzliche Felder bleiben erhalten. Versteht die App eine Antwort nicht, meldet sie die Datei als Fehler und überschreibt sie nicht.
 
 ## Projektdatei `<Titel>.lesepult`
 

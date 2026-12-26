@@ -1,6 +1,7 @@
 //! Kern von Lesepult ohne Oberfläche.
 
 pub mod anlegen;
+pub mod aufbereiten;
 pub mod auszeichnung;
 pub mod bilder;
 pub mod datei;

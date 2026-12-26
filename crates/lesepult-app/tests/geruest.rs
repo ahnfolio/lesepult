@@ -89,7 +89,7 @@ fn workspace_ohne_projekt_aendert_nichts() {
 #[test]
 fn workspaces_namen_und_reihenfolge() {
     let namen: Vec<_> = Workspace::ALLE.iter().map(|w| w.name()).collect();
-    assert_eq!(namen, ["Seiten", "Abschreiben", "Prüfen"]);
+    assert_eq!(namen, ["Seiten", "Abschreiben", "Prüfen", "Aufbereiten"]);
     assert_eq!(Workspace::Seiten.pfad(), gestalt::pfad::RASTER);
     assert_eq!(Workspace::Abschreiben.pfad(), gestalt::pfad::STIFT);
     assert_eq!(Workspace::Pruefen.pfad(), gestalt::pfad::HAKEN);

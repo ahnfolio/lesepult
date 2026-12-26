@@ -282,7 +282,7 @@ impl Zusatz for KiLesung {
                 return Task::done(Message::Inspektor(InspektorNachricht::NaechsteMaschine));
             }
             Nachricht::GrundGeaendert(t) => {
-                if k.workspace == Workspace::Seiten {
+                if !k.workspace.mit_seite() {
                     return Task::none();
                 }
                 let Some((zi, ki)) = k.seite().and_then(gezeigte_stelle) else {

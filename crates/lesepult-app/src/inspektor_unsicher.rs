@@ -15,18 +15,22 @@
 
 use iced::widget::{Column, Row, button, container, row, text, text_input};
 use iced::{Alignment, Element, Length, Task};
+use lesepult_kern::aufbereiten::besitzer::Hausname;
+use lesepult_kern::aufbereiten::namenshilfe::Haushilfe;
 use lesepult_kern::kurzschrift::ist_kurz_u;
 use lesepult_kern::seite::Seite;
 use lesepult_kern::unsicher::{
     falsch_umschalten, pruefer_umschalten, pruefer_unsicher, stelle_aufloesen,
+    stelle_mit_hausgeschichte,
 };
 use serde_json::{Map, Value};
 
 use crate::app::{App, Message};
+use crate::aufbereiten::haus;
 use crate::editor::zeilen_nummer;
 use crate::inspektor::{
-    InspektorNachricht as N, InspektorReiter, Puffer, abschnitte, gewaehlte_zeile, karte, klappe,
-    spalte,
+    Hausnamenwahl, InspektorNachricht as N, InspektorReiter, Puffer, abschnitte, gewaehlte_zeile,
+    karte, klappe, spalte,
 };
 use crate::projekt::ProjektTab;
 use crate::pruefen::OffeneSeite;
@@ -55,6 +59,9 @@ pub const KURZ_TIPP: &str =
     "Kurzschrift – liest nur ein Mensch; Lesung und Rahmen im Reiter des Zusatzes Bildausschnitte";
 /// Meldung, wenn weder eingetippt noch eine Lesart da ist.
 pub const ERST_LESUNG: &str = "Erst eine Lesung eintippen.";
+
+/// Unter den Namen aus der Hausgeschichte.
+pub const HAUSNAMEN_TEXT: &str = "Aus der Hausgeschichte. Entscheide nach dem Foto. Die Stelle behält den Vermerk „mit Hilfe der Hausgeschichte gelesen“.";
 
 /// Alle Tooltips des Reiters (keiner steht dauerhaft da).
 pub const TIPPS: &[&str] = &[
@@ -175,6 +182,9 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
             }
             if let Some(u) = eintrag(o, zi, k) {
                 c = c.push(stellenbox(o, zi, k, u));
+                if let Some(h) = haus::hilfe(tab, zi, k) {
+                    c = c.push(hausnamen(o, zi, k, u, h));
+                }
             }
         }
         None => {
@@ -341,6 +351,116 @@ fn stellenbox<'a>(
     container(c).width(Length::Fill).into()
 }
 
+/// „In Haus 114 bekannt“: Namen aus der Hausgeschichte, nichts vorausgewählt.
+fn hausnamen<'a>(
+    o: &'a OffeneSeite,
+    zi: usize,
+    k: usize,
+    u: &'a Map<String, Value>,
+    h: Haushilfe,
+) -> Element<'a, Message> {
+    let stelle = u.get("stelle").and_then(Value::as_str).unwrap_or("");
+    let gewaehlt = angekreuzt(o, zi, k, stelle);
+    let namen = nach_namen(&h.namen);
+    let ki = |feld: &str| u.get("ki_vorschlag")?.get(feld)?.as_str();
+    let mut c = Column::new()
+        .spacing(8)
+        .width(Length::Fill)
+        .push(gestalt::linie())
+        .push(gestalt::halbfett(format!("In Haus {} bekannt", h.haus), 14));
+    for (name, belege) in namen {
+        let an = gewaehlt == Some(name.as_str());
+        let mut text = belege.into_iter().fold(
+            Column::new()
+                .spacing(2)
+                .push(gestalt::halbfett(name.clone(), 14)),
+            |c, b| c.push(iced::widget::text(b).size(13).style(stil::text2)),
+        );
+        if ki("name") == Some(name.as_str()) {
+            text = text
+                .push(gestalt::halbfett("KI schlägt vor", 13).color(stil::VIOLETT))
+                .push(ki("grund").map(|g| iced::widget::text(g).size(13)));
+        }
+        c = c.push(
+            button(row![kreis(an), text].spacing(10).align_y(Alignment::Center))
+                .width(Length::Fill)
+                .padding([9, 12])
+                .style(stil::karten_knopf(an))
+                .on_press(nachricht(N::HausnameWaehlen(Hausnamenwahl {
+                    zeile: zi,
+                    k,
+                    stelle: stelle.to_owned(),
+                    name,
+                }))),
+        );
+    }
+    let knopf = button(text("Diesen Namen übernehmen").size(13))
+        .padding([6, 12])
+        .style(stil::knopf_primaer)
+        .on_press_maybe(gewaehlt.map(|_| nachricht(N::HausnameUebernehmen)));
+    c.push(knopf)
+        .push(text(HAUSNAMEN_TEXT).size(13).style(stil::text2))
+        .into()
+}
+
+/// Je Name seine Belege: Derselbe Name aus mehreren Quellen ist eine Wahl.
+pub(crate) fn nach_namen(alle: &[Hausname]) -> Vec<(String, Vec<String>)> {
+    let mut namen: Vec<(String, Vec<String>)> = Vec::new();
+    for n in alle {
+        let i = namen
+            .iter()
+            .position(|(name, _)| *name == n.name)
+            .unwrap_or_else(|| {
+                namen.push((n.name.clone(), Vec::new()));
+                namen.len() - 1
+            });
+        namen[i].1.extend(Some(beleg(n)).filter(|b| !b.is_empty()));
+    }
+    namen
+}
+
+/// „Brandkataster, 1801–1817“
+fn beleg(n: &Hausname) -> String {
+    let jahre = match (n.von, n.bis) {
+        (Some(a), Some(b)) if a != b => format!("{a}–{b}"),
+        (Some(a), _) | (None, Some(a)) => a.to_string(),
+        (None, None) => String::new(),
+    };
+    [n.quelle.trim(), &jahre]
+        .into_iter()
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Der Name, der für genau diese Stelle angekreuzt ist.
+fn angekreuzt<'a>(o: &'a OffeneSeite, zi: usize, k: usize, stelle: &str) -> Option<&'a str> {
+    o.inspektor_zustand
+        .hausname
+        .as_ref()
+        .filter(|w| w.zeile == zi && w.k == k && w.stelle == stelle)
+        .map(|w| w.name.as_str())
+}
+
+/// Der Kreis vor einer Auswahl, von der nur eine gilt.
+fn kreis<'a>(an: bool) -> Element<'a, Message> {
+    let punkt =
+        container(iced::widget::space().width(8).height(8)).style(move |_: &iced::Theme| {
+            container::Style {
+                background: an.then(|| stil::BLAU.into()),
+                border: stil::rand(iced::Color::TRANSPARENT, 0.0, 4.0),
+                ..Default::default()
+            }
+        });
+    container(punkt)
+        .padding(4)
+        .style(move |_: &iced::Theme| container::Style {
+            border: stil::rand(if an { stil::BLAU } else { stil::RAND }, 1.5, 8.0),
+            ..Default::default()
+        })
+        .into()
+}
+
 /// Stelle der Maschine (Bernstein, wie in der Abschrift).
 fn unsicher_maschine(_: &iced::Theme) -> container::Style {
     container::Style {
@@ -355,6 +475,8 @@ fn unsicher_maschine(_: &iced::Theme) -> container::Style {
 enum Lesung {
     Lesart(usize),
     Eigene,
+    /// Der angekreuzte Name aus der Hausgeschichte.
+    Hausname,
 }
 
 impl App {
@@ -387,6 +509,12 @@ impl App {
                 }
             }
             N::LesartUebernehmen(j) => self.lesung_setzen(Lesung::Lesart(j)),
+            N::HausnameWaehlen(w) => {
+                if let Some(o) = self.navigierbar() {
+                    o.inspektor_zustand.hausname = Some(w);
+                }
+            }
+            N::HausnameUebernehmen => self.lesung_setzen(Lesung::Hausname),
             N::EigeneUebernehmen => self.lesung_setzen(Lesung::Eigene),
             N::UnsicherLassen => {
                 let ging = self.stelle_aendern("Unsicher gelassen", |s, zi, k, stelle| {
@@ -476,7 +604,12 @@ impl App {
             return;
         }
         let l = lesarten(u);
+        let mit_haus = matches!(wahl, Lesung::Hausname);
         let lesung = match wahl {
+            Lesung::Hausname => match angekreuzt(o, zi, k, &gezeigt) {
+                Some(n) => Some(n.to_owned()),
+                None => return,
+            },
             Lesung::Lesart(j) => l.get(j).cloned(),
             Lesung::Eigene => {
                 let e = o.inspektor_zustand.eigene.trim();
@@ -496,7 +629,13 @@ impl App {
         let stelle = gezeigt;
         let zeichen = u.get("zeichen").and_then(Value::as_str).map(str::to_owned);
         let ging = self.stelle_aendern("Lesart übernommen", |s, zi, k, st| {
-            st == stelle && !kurz_bei(s, zi, k) && stelle_aufloesen(s, zi, k, &lesung, "Prüfer")
+            st == stelle
+                && !kurz_bei(s, zi, k)
+                && if mit_haus {
+                    stelle_mit_hausgeschichte(s, zi, k, &lesung)
+                } else {
+                    stelle_aufloesen(s, zi, k, &lesung, "Prüfer")
+                }
         });
         match ging {
             None => return,
@@ -509,9 +648,11 @@ impl App {
         if let Some(o) = self.navigierbar() {
             o.stelle = None;
             o.inspektor_zustand.eigene.clear();
+            o.inspektor_zustand.hausname = None;
         }
         self.melden(format!("„{lesung}“ in Zeile {n} übernommen"), false, None);
-        if let Some(tab) = self.projekt().map(|t| t.id) {
+        // Ein Name aus der Hausgeschichte gilt nur für diese eine Stelle.
+        if let Some(tab) = self.projekt().map(|t| t.id).filter(|_| !mit_haus) {
             self.gleiche_stelle_anbieten(tab, &stelle, zeichen.as_deref(), &lesung);
         }
     }

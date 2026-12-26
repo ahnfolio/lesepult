@@ -456,6 +456,24 @@ pub fn stelle_aufloesen(s: &mut Seite, zi: usize, k: usize, lesung: &str, von: &
     aufloesen_mit(s, zi, k, lesung, von, Fassung::Sammel)
 }
 
+/// Wie [`stelle_aufloesen`] durch den Prüfer; der Beleg vermerkt, dass die Hausgeschichte beim
+/// Lesen half (`namenshilfe: true`).
+pub fn stelle_mit_hausgeschichte(s: &mut Seite, zi: usize, k: usize, lesung: &str) -> bool {
+    if !stelle_aufloesen(s, zi, k, lesung, "Prüfer") {
+        return false;
+    }
+    let beleg = s
+        .zeile_mut(zi)
+        .and_then(|z| z.get_mut("aufgeloest"))
+        .and_then(Value::as_array_mut)
+        .and_then(|l| l.last_mut())
+        .and_then(Value::as_object_mut);
+    if let Some(b) = beleg {
+        b.insert("namenshilfe".into(), Value::Bool(true));
+    }
+    true
+}
+
 // ---------- Prüfer unsicher ----------
 
 /// Die Stelle `stelle` der Zeile `zi` als „Prüfer unsicher“ kennzeichnen, wie

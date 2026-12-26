@@ -1,0 +1,23 @@
+# Gleiche Person nach Schreibung? Gemeinsame Tabelle für Lesepult und Hausgeschichte.
+# Vorname, Name, Vorname, Name, erwartet (gleich, aehnlich, anders); Trennung durch Tabulator.
+Michael	Muster	Michael	Muster	gleich
+Michael	Muster	Michael	Mustter	gleich
+Michael	Günther	Michael	Günter	gleich
+Michael	Hofmann	Michael	Hoffmann	gleich
+Michel	Muster	Michael	Muster	gleich
+Jörg	Muster	Georg	Muster	gleich
+Caspar	Muster	Kaspar	Muster	gleich
+Josef	Schmidt	Joseph	Schmitt	gleich
+Eva	Müllerin	Eva	Müller	aehnlich
+Michael	Goldstein	Michael	Goldstain	aehnlich
+Micheö	Goldstein	Michael	Goldstein	anders
+Margaretha	Goldstein	Margareta	Goldstein	gleich
+Dorothea	Goldstein	Dorothen	Goldstein	aehnlich
+Dorothea	Goldstein	Dorothen	Goldstain	anders
+Johann	Muster	Johann Georg	Muster	aehnlich
+Johann Adam	Muster	Johann Georg	Muster	anders
+Johann	Beck	Johann	Bock	anders
+Michael	Muster	Georg	Muster	anders
+Michael	Muster	Michael	Schuster	anders
+	Muster	Michael	Muster	anders
+Michael		Michael	Muster	anders

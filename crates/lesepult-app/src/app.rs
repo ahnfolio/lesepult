@@ -40,6 +40,7 @@ use lesepult_kern::zeilenmodell::FormatArt;
 
 use crate::abschrift;
 use crate::aktualisierung::AktualisierungNachricht;
+use crate::aufbereiten::{AufbereitenNachricht, Taste};
 use crate::bildspeicher::{Bild, Bildspeicher, Schluessel, VORSCHAU_GROESSE};
 use crate::diktat::DiktatNachricht;
 use crate::editor::ERST_FERTIG;
@@ -63,19 +64,22 @@ use crate::zusaetze::ZusatzNachricht;
 use crate::{menueleiste, shell, start};
 use gestalt::{pfad, stil};
 
-/// Die drei Arbeitsbereiche eines Projekts.
+/// Die Arbeitsbereiche eines Projekts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Workspace {
     Seiten,
     Abschreiben,
     Pruefen,
+    /// Nur mit dem Zusatz „Einträge“ ([`Workspace::fuer`]).
+    Aufbereiten,
 }
 
 impl Workspace {
-    pub const ALLE: [Workspace; 3] = [
+    pub const ALLE: [Workspace; 4] = [
         Workspace::Seiten,
         Workspace::Abschreiben,
         Workspace::Pruefen,
+        Workspace::Aufbereiten,
     ];
 
     pub fn name(self) -> &'static str {
@@ -83,6 +87,7 @@ impl Workspace {
             Workspace::Seiten => "Seiten",
             Workspace::Abschreiben => "Abschreiben",
             Workspace::Pruefen => "Prüfen",
+            Workspace::Aufbereiten => "Aufbereiten",
         }
     }
 
@@ -92,6 +97,7 @@ impl Workspace {
             Workspace::Seiten => pfad::RASTER,
             Workspace::Abschreiben => pfad::STIFT,
             Workspace::Pruefen => pfad::HAKEN,
+            Workspace::Aufbereiten => gestalt::symbole::LISTE,
         }
     }
 
@@ -101,6 +107,7 @@ impl Workspace {
             Workspace::Seiten => "Alle Seiten mit Stand",
             Workspace::Abschreiben => "Foto und Abschrift, Tippen ist der Normalfall",
             Workspace::Pruefen => "Unsichere Stellen der Reihe nach",
+            Workspace::Aufbereiten => "Einträge für die Hausgeschichte vorbereiten",
         }
     }
 
@@ -110,6 +117,7 @@ impl Workspace {
             Workspace::Seiten => crate::hilfe::taste(crate::hilfe::SEITEN),
             Workspace::Abschreiben => crate::hilfe::taste(crate::hilfe::ABSCHREIBEN),
             Workspace::Pruefen => crate::hilfe::taste(crate::hilfe::PRUEFEN),
+            Workspace::Aufbereiten => crate::hilfe::taste(crate::hilfe::AUFBEREITEN),
         }
     }
 }
@@ -151,6 +159,10 @@ pub struct Meldung {
 /// Modale Dialoge über der Oberfläche.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dialog {
+    /// „Regeln für die Vorauswahl“ in „Aufbereiten“ › „Personen“ des offenen Projekts.
+    Vorauswahl,
+    /// „An die Hausgeschichte übergeben“ für das offene Projekt.
+    Uebergabe,
     /// Einstellungen-Fenster (siehe [`crate::einstellungen`]; Zustand in
     /// [`App::einstellungen_fenster`]).
     Einstellungen,
@@ -248,6 +260,10 @@ pub enum Message {
     Neu(crate::neu::NeuNachricht),
     /// Projekt als eine Datei (siehe [`crate::weitergabe`]).
     Weitergabe(crate::weitergabe::WeitergabeNachricht),
+    /// Bereich „Aufbereiten“.
+    Aufbereiten(AufbereitenNachricht),
+    /// Seitenleiste „Seiten“.
+    Leiste(crate::seitenleiste::LeisteNachricht),
     TabWaehlen(usize),
     TabSchliessen(usize),
     AktivenTabSchliessen,
@@ -853,6 +869,8 @@ pub struct App {
     pub teiler_zieht: bool,
     /// Uhr (in Tests fest gestellt).
     pub uhr: Uhr,
+    /// So lange werden Änderungen gesammelt, bevor sie an die Hausgeschichte gehen.
+    pub uebergabe_ruhe: Duration,
     /// Wie Seiten geschrieben werden (Tests setzen Sperre und Fehler ein).
     pub schreiber: Schreiber,
     /// Notablage `<Ordner der Einstellungen>/notablage/`; ohne Einstellungsdatei keine.
@@ -899,6 +917,8 @@ pub struct App {
     /// Task 29: das Feld „Fundstellen“ (nicht modal, R81; sichtbar im Tab, zu dem es
     /// gehört).
     pub fundstellen: Option<crate::fundstellen::FundstellenDialog>,
+    /// Projekt, dessen Bereich „Aufbereiten“ zuletzt zu sehen war.
+    pub(crate) aufbereiten_sichtbar: Option<u64>,
     /// Task 29: die letzte Nutzeraktion war im Feld „Fundstellen“ (dann schließt Esc es).
     pub(crate) fund_fokus: bool,
     /// Task 29: die eine laufende Änderung einer anderen Seite aus dem Dialog.
@@ -1026,6 +1046,7 @@ impl App {
             skalierung: 1.0,
             teiler_zieht: false,
             uhr: Uhr::default(),
+            uebergabe_ruhe: crate::aufbereiten::uebergeben::RUHE,
             schreiber: standard_schreiber(),
             notablage,
             notablage_angebot: Vec::new(),
@@ -1043,6 +1064,7 @@ impl App {
             fremde_schreiber: Vec::new(),
             meldung_nr: 0,
             fundstellen: None,
+            aufbereiten_sichtbar: None,
             fund_fokus: false,
             fund_laeuft: None,
             fund_warteschlange: std::collections::VecDeque::new(),
@@ -1163,6 +1185,7 @@ impl App {
         // D-I2: ein wartendes Schließen geht weiter, sobald nichts mehr aussteht.
         let schliessen = self.schliessen_weiter();
         let paket = self.paket_weiter();
+        let aufbereiten = self.aufbereiten_abgleichen();
         let task = verbinden([
             vorher,
             paket,
@@ -1174,6 +1197,7 @@ impl App {
             nachschlagen,
             fund_weiter,
             schliessen,
+            aufbereiten,
         ]);
         let p = self.projekt();
         menueleiste::zustand(
@@ -1182,6 +1206,59 @@ impl App {
             p.is_some(),
         );
         task
+    }
+
+    /// In „Aufbereiten“ ist keine Seite zu sehen: Ihre Tasten beantworten dort
+    /// Fragen oder tun nichts, damit sich keine Seite ungesehen ändert.
+    fn in_aufbereiten(&self, m: Message) -> Option<Message> {
+        let hier = self
+            .projekt()
+            .is_some_and(|p| p.workspace == Workspace::Aufbereiten);
+        let taste = |t| Some(Message::Aufbereiten(AufbereitenNachricht::Taste(t)));
+        match m {
+            // Bei offenem Dialog oder in der Datei-Ansicht antwortet keine Taste.
+            Message::Aufbereiten(AufbereitenNachricht::Taste(_))
+                if !hier || self.dialog.is_some() || self.datei_offen =>
+            {
+                None
+            }
+            m if !hier => Some(m),
+            Message::ZeileHoch
+            | Message::ZeileRunter
+            | Message::NaechsteStelle
+            | Message::Rueckgaengig
+            | Message::Wiederholen
+                if self.dialog.is_some() || self.datei_offen =>
+            {
+                None
+            }
+            Message::ZeileHoch => taste(Taste::Hoch),
+            Message::ZeileRunter => taste(Taste::Runter),
+            Message::NaechsteStelle => taste(Taste::Nein),
+            Message::VorigeStelle
+            | Message::StandUmschalten
+            | Message::Entf
+            | Message::ZeileBearbeiten
+            | Message::ZeileNachOben
+            | Message::ZeileNachUnten
+            | Message::ZeileDarueber
+            | Message::ZeileDarunter
+            | Message::ZeileTeilen
+            | Message::ZeilenZusammenfuehren
+            | Message::ZeileLoeschen
+            | Message::Blaettern(_)
+            | Message::Lupe(_)
+            | Message::FotoEinpassen
+            | Message::MarkenUmschalten
+            | Message::LageUmschalten
+            | Message::Formatieren(_)
+            | Message::NachschlagNeu
+            | Message::Abschreiben(_)
+            | Message::Diktat(DiktatNachricht::Umschalten)
+            | Message::Vorschau(VorschauNachricht::Erkennen)
+            | Message::Feld(FeldNachricht::Umschalten | FeldNachricht::RahmenModus) => None,
+            m => Some(m),
+        }
     }
 
     fn verarbeiten(&mut self, m: Message) -> Task<Message> {
@@ -1258,6 +1335,7 @@ impl App {
             Message::Neu(n) => n.hintergrund(),
             Message::Aktualisierung(n) => n.hintergrund(),
             Message::Weitergabe(n) => n.hintergrund(),
+            Message::Aufbereiten(n) => n.hintergrund(),
             _ => false,
         };
         if !hintergrund && !matches!(m, Message::MenueUmschalten(_)) {
@@ -1289,6 +1367,9 @@ impl App {
             o.nachzeichnen = false;
             o.loeschen_modus = false;
         }
+        let Some(m) = self.in_aufbereiten(m) else {
+            return Task::none();
+        };
         match m {
             Message::TabWaehlen(i) => {
                 if i < self.tabs.len() {
@@ -1349,16 +1430,25 @@ impl App {
             Message::WorkspaceWaehlen(ws) => {
                 // Nach „Seiten“ erst die Zeile im Feld übernehmen; geht das nicht, bleibt
                 // der Workspace (Meldung steht).
-                if ws == Workspace::Seiten && !self.editor_uebernehmen() {
+                if self
+                    .projekt()
+                    .is_some_and(|p| !Workspace::fuer(p).contains(&ws))
+                {
                     return Task::none();
                 }
-                if ws != Workspace::Seiten && !self.modus_wechsel(ws) {
+                if !ws.mit_seite() && !self.editor_uebernehmen() {
+                    return Task::none();
+                }
+                if ws.mit_seite() && !self.modus_wechsel(ws) {
                     return Task::none();
                 }
                 if let Some(p) = self.projekt_mut() {
                     p.workspace = ws;
                     let tab = p.id;
                     self.datei_offen = false;
+                    if ws == Workspace::Aufbereiten {
+                        return self.aufbereiten_oeffnen(tab);
+                    }
                     // Task 26: Abschreiben hat die Schreibmarke immer.
                     return self.abschreiben_start(tab);
                 }
@@ -1368,6 +1458,8 @@ impl App {
             Message::Aktualisierung(n) => return self.aktualisierung_nachricht(n),
             Message::Neu(n) => return self.neu_nachricht(n),
             Message::Weitergabe(n) => return self.weitergabe_nachricht(n),
+            Message::Aufbereiten(n) => return self.aufbereiten_nachricht(n),
+            Message::Leiste(n) => return self.leiste_nachricht(n),
             Message::PlattePruefen => return self.platte_pruefen(),
             Message::PlatteGelesen {
                 tab,
@@ -1479,6 +1571,13 @@ impl App {
             // unter dem Feld ändern könnte.
             Message::Rueckgaengig | Message::Wiederholen if self.editor().is_some() => {
                 self.melden(ERST_FERTIG, false, None);
+            }
+            m @ (Message::Rueckgaengig | Message::Wiederholen)
+                if self
+                    .projekt()
+                    .is_some_and(|p| p.workspace == Workspace::Aufbereiten) =>
+            {
+                self.aufbereiten_verlauf(matches!(m, Message::Rueckgaengig));
             }
             Message::Rueckgaengig => return self.verlauf_mit_foto(true),
             Message::Wiederholen => return self.verlauf_mit_foto(false),
@@ -2055,7 +2154,7 @@ impl App {
             return None;
         }
         let t = self.projekt_mut()?;
-        if t.workspace == Workspace::Seiten {
+        if !t.workspace.mit_seite() {
             return None;
         }
         t.offen.as_mut()
@@ -3354,7 +3453,10 @@ impl App {
         {
             // Task 25o: Das Band ist immer da (auch beim Tippen und mit aktivem Werkzeug), so
             // springt darunter nichts und die Spiegelseite behält ihren Zustand.
-            spalte = spalte.push(crate::band::ansicht(p));
+            spalte = spalte.push(crate::band::ansicht(
+                p,
+                crate::seitenleiste::offen(p, self.fenster_breite()),
+            ));
         }
         if let Some(fehler) = &self.einstellungen_fehler {
             spalte = spalte.push(shell::einstellungen_kaputt(
@@ -3371,7 +3473,7 @@ impl App {
         let ueber_inhalt = matches!(
             self.tabs.get(self.aktiv),
             Some(Tab::Projekt(p)) if !self.datei_offen
-                && p.workspace != Workspace::Seiten
+                && p.workspace.mit_seite()
                 && p.offen.is_some()
         );
         let meldung = || -> Element<'_, Message> {
@@ -3386,9 +3488,11 @@ impl App {
             meldung()
         });
         let inhalt: Element<'_, Message> = match self.tabs.get(self.aktiv) {
-            Some(Tab::Projekt(p)) if !self.datei_offen => {
-                shell::workspace(p, &self.bilder, self.skalierung)
-            }
+            Some(Tab::Projekt(p)) if !self.datei_offen => crate::seitenleiste::mit_leiste(
+                p,
+                self.fenster_breite(),
+                shell::workspace(p, &self.bilder, self.skalierung),
+            ),
             _ => start::datei_ansicht(self),
         };
         let oben: Element<'_, Message> = if ueber_inhalt {
@@ -3484,6 +3588,9 @@ pub fn taste(ereignis: Event, status: event::Status, _fenster: window::Id) -> Op
             Some(match benannt {
                 Named::ArrowUp => Message::ZeileHoch,
                 Named::ArrowDown => Message::ZeileRunter,
+                Named::ArrowRight => {
+                    Message::Aufbereiten(AufbereitenNachricht::Taste(Taste::Weiter))
+                }
                 Named::PageUp => Message::Blaettern(-1),
                 Named::PageDown => Message::Blaettern(1),
                 Named::Enter => Message::ZeileBearbeiten,
@@ -3513,6 +3620,7 @@ pub fn taste(ereignis: Event, status: event::Status, _fenster: window::Id) -> Op
                     "f" => Message::Feld(FeldNachricht::Umschalten),
                     // Task 25m: Werkzeug „Rahmen ziehen“.
                     "r" => Message::Feld(FeldNachricht::RahmenModus),
+                    "j" => Message::Aufbereiten(AufbereitenNachricht::Taste(Taste::Ja)),
                     _ => return None,
                 },
                 _ => return None,
@@ -3527,6 +3635,7 @@ pub fn taste(ereignis: Event, status: event::Status, _fenster: window::Id) -> Op
                 "1" => Message::WorkspaceWaehlen(Workspace::Seiten),
                 "2" => Message::WorkspaceWaehlen(Workspace::Abschreiben),
                 "3" => Message::WorkspaceWaehlen(Workspace::Pruefen),
+                "4" => Message::WorkspaceWaehlen(Workspace::Aufbereiten),
                 "o" => Message::Oeffnen,
                 "e" => Message::ExportZeigen,
                 "l" => Message::NachschlagNeu,

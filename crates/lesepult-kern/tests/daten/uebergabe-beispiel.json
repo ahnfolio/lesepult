@@ -1,0 +1,66 @@
+{
+  "format": "lesepult-aufbereitung/1",
+  "nummer": 12,
+  "erzeugt": "2027-01-10T14:05:00",
+  "pruefsumme": "b0615a3ee2eb44ab90905ec0c4aca021dc9bd576e45debce4b81a06aecfc0ce8",
+  "inhalt": {
+    "herkunft": "3f2a91c04d5e4b7f8a6c1d2e3f405162",
+    "ziel": "9b1c7d20e4f34a5b8c6d7e8f90a1b2c3",
+    "titel": "Musterdorf, Kirchenbücher",
+    "umfang": null,
+    "nicht_gelesen": [ { "band": "V", "seite": "SAM_9007" } ],
+    "zaehlungen": [
+      { "name": "Zählung 1796", "von": 1796, "bis": 1817 },
+      { "name": "Zählung 1817", "von": 1817, "bis": null }
+    ],
+    "baende": [ { "band": "V", "von": 1808, "bis": 1811 } ],
+    "eintraege": [
+      {
+        "kennung": "11aa22bb33cc44dd55ee66ff77008899",
+        "band": "V", "seite": "SAM_9001", "zeilen": [4, 5],
+        "art": "Taufe", "datum": "1808-03-01",
+        "haus": { "nummer": "114", "vermutet": false, "grund": null,
+                  "zaehlung": "Zählung 1796", "zaehlung_vermutet": false },
+        "pruefen": [],
+        "ungeklaert": [],
+        "personen": [
+          { "kennung": "a1000000000000000000000000000001", "rolle": "Täufling", "rolle_art": "hauptperson",
+            "vorname": "Eva", "name": "Beispiel", "geschrieben": "Eva",
+            "beruf": null, "stand": null, "herkunftsort": null, "wohnt": "ja",
+            "vater": "a1000000000000000000000000000002", "mutter": null,
+            "erschlossen": ["name"], "namenshilfe": false, "pruefen": [] },
+          { "kennung": "a1000000000000000000000000000002", "rolle": "Vater", "rolle_art": "vater",
+            "vorname": "Michael", "name": "Beispiel", "geschrieben": "Mich. Beispiel",
+            "beruf": "Müller", "stand": null, "herkunftsort": null, "wohnt": "ja",
+            "vater": null, "mutter": null,
+            "erschlossen": [], "namenshilfe": false, "pruefen": [] }
+        ]
+      },
+      {
+        "kennung": "22bb33cc44dd55ee66ff778899aabbcc",
+        "band": "V", "seite": "SAM_9003", "zeilen": [11],
+        "art": "Tod", "datum": "1811-06",
+        "haus": { "nummer": "114", "vermutet": true, "grund": "Michael Beispiel wohnt 1808 in Haus 114",
+                  "zaehlung": "Zählung 1796", "zaehlung_vermutet": true },
+        "pruefen": [ { "feld": "zaehlung", "grund": "Zählung noch nicht bestätigt" } ],
+        "ungeklaert": [],
+        "personen": [
+          { "kennung": "a1000000000000000000000000000003", "rolle": "Verstorbener", "rolle_art": "hauptperson",
+            "vorname": "M.", "name": "Beispiel", "geschrieben": "M. Beispiel",
+            "beruf": "Müller", "stand": null, "herkunftsort": null, "wohnt": "ja",
+            "vater": null, "mutter": null,
+            "erschlossen": [], "namenshilfe": false,
+            "pruefen": [ { "feld": "vorname", "grund": "Abkürzung unbekannt" } ] }
+        ]
+      }
+    ],
+    "ehepaare": [],
+    "menschen": [
+      { "nennungen": ["a1000000000000000000000000000002", "a1000000000000000000000000000003"],
+        "bestaetigt": true,
+        "person": { "kennung": "c4d5e6f708192a3b4c5d6e7f8091a2b3", "name": "Michael Beispiel" },
+        "nicht": [] }
+    ],
+    "verschieden": []
+  }
+}

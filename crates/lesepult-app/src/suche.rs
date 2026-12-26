@@ -314,7 +314,7 @@ impl App {
         };
         t.suche.liste = None;
         if t.offen.is_some() {
-            if t.workspace == Workspace::Seiten {
+            if !t.workspace.mit_seite() {
                 t.workspace = Workspace::Pruefen;
             }
             return self.nachschlag_zeigen(e);
@@ -340,7 +340,7 @@ impl App {
             t.zeile_nach_oeffnen = Some((rel.clone(), n));
             return self.nach_speichern(Schliessen::Wechseln { tab, rel });
         }
-        if t.workspace == Workspace::Seiten && !t.seite_oeffnen(&rel) {
+        if !t.workspace.mit_seite() && !t.seite_oeffnen(&rel) {
             t.workspace = Workspace::Pruefen;
         }
         let zeile = t.offen.as_ref().and_then(|o| zeile_mit_n(&o.seite, n));

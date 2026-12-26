@@ -38,6 +38,7 @@ macro_rules! zwei {
 pub const SEITEN: &str = "Seiten: alle Seiten mit Stand";
 pub const ABSCHREIBEN: &str = "Abschreiben: Foto und Abschrift";
 pub const PRUEFEN: &str = "Prüfen: unsichere Stellen der Reihe nach";
+pub const AUFBEREITEN: &str = "Aufbereiten: Einträge für die Hausgeschichte vorbereiten";
 pub const OEFFNEN: &str = "Öffnen …";
 pub const EXPORTIEREN: &str = "Exportieren …";
 pub const SCHLIESSEN: &str = "Projekt schließen";
@@ -74,6 +75,9 @@ pub const KLEINER: &str = "Foto verkleinern";
 pub const LAGE: &str = "Felder und Zeilen im Foto zeigen, Zeilen anfassen";
 pub const FELDER: &str = "Felder und Zeilen im Foto zeigen, Felder anfassen";
 pub const DIKTAT: &str = "Diktat: Mikrofon ein/aus (in „Abschreiben“)";
+pub const ANTWORT_JA: &str = "In „Aufbereiten“: ja";
+pub const ANTWORT_NEIN: &str = "In „Aufbereiten“: nein";
+pub const UEBERSPRINGEN: &str = "In „Aufbereiten“: Frage überspringen";
 pub const RAHMEN: &str = "Rahmen ziehen: ein Feld im Foto anlegen";
 
 /// Alle Tastenkürzel: (Taste, Bedeutung), in der Reihenfolge des Dialogs.
@@ -82,6 +86,7 @@ pub const KUERZEL: &[(&str, &str)] = &[
     (kuerzel!("1"), SEITEN),
     (kuerzel!("2"), ABSCHREIBEN),
     (kuerzel!("3"), PRUEFEN),
+    (kuerzel!("4"), AUFBEREITEN),
     (kuerzel!("O"), OEFFNEN),
     (kuerzel!("E"), EXPORTIEREN),
     (kuerzel!("W"), SCHLIESSEN),
@@ -98,6 +103,10 @@ pub const KUERZEL: &[(&str, &str)] = &[
         SUCHEN,
     ),
     (kuerzel!("L"), EINTRAG),
+    // Aufbereiten
+    ("j", ANTWORT_JA),
+    ("n", ANTWORT_NEIN),
+    ("→", UEBERSPRINGEN),
     // Seite und Zeilen
     ("↑ oder ↓", ZEILE_WAEHLEN),
     ("Alt+↑ oder Alt+↓", ZEILE_VERSCHIEBEN),

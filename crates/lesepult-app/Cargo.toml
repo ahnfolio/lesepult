@@ -19,6 +19,7 @@ lesepult-diktat = { path = "../lesepult-diktat" }
 rfd.workspace = true
 dirs.workspace = true
 dunce.workspace = true
+regex.workspace = true
 serde_json.workspace = true
 jiff.workspace = true
 # Arbeitskopie als Graustufenbild für die Felderkennung (Task 25d).
@@ -40,6 +41,8 @@ iced_runtime.workspace = true
 tempfile.workspace = true
 # ODT des Exports in Tests auspacken (Task 33).
 zip.workspace = true
+# Erfundene Projektdatei der Hausgeschichte.
+rusqlite.workspace = true
 # Prüfsumme einer Testdatei der Aktualisierung.
 sha2.workspace = true
 

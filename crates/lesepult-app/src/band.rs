@@ -2,7 +2,7 @@
 //! Symbolen in Gruppen, wie in Word. Es ist immer da und immer gleich hoch ([`HOEHE`]) – auch
 //! beim Tippen, im Feld der Liste und mit aktivem Werkzeug.
 //!
-//! * **Modus** (Auswahl Seiten, Abschreiben, Prüfen), dann [`gruppen`]: Lesung, Schrift, Lage
+//! * **Modus** (Auswahl der Bereiche), dann [`gruppen`]: Lesung, Schrift, Lage
 //!   im Text, Zusätze (nur, was die eingeschalteten Zusätze mitbringen), Felder und Zeilen.
 //! * Jeder Knopf ([`BandKnopf`]) hat Symbol und kurzes Wort; Erklärung und Taste (aus
 //!   [`crate::hilfe::KUERZEL`]) stehen im Tooltip. Nicht anwendbar ist er aus, und der Tooltip
@@ -725,11 +725,56 @@ fn modus<'a>(ws: Workspace) -> Element<'a, Message> {
     hinweis(container(knopf).id(MODUS), ws.beschreibung())
 }
 
+/// Rückgängig oder Wiederholen in „Aufbereiten“; der Tooltip nennt den Schritt.
+fn schritt<'a>(
+    zeichen: &'static str,
+    name: &'static str,
+    was: Option<&'a str>,
+    m: Message,
+) -> Element<'a, Message> {
+    let farbe = if was.is_some() {
+        stil::TINTE
+    } else {
+        stil::RAND
+    };
+    let knopf = button(symbol(zeichen, 18.0, farbe))
+        .padding([7, 9])
+        .style(stil::flach)
+        .on_press_maybe(was.map(|_| m));
+    hinweis_mit_titel(
+        knopf,
+        crate::hilfe::mit_taste(name, name),
+        was.unwrap_or("Noch keine Antwort"),
+    )
+}
+
 /// Das Band des Tabs; in „Seiten“ eine schmale Leiste nur mit dem Modus.
-pub fn ansicht(tab: &ProjektTab) -> Element<'_, Message> {
+pub fn ansicht(tab: &ProjektTab, leiste: bool) -> Element<'_, Message> {
     let ws = tab.workspace;
-    let innen: Element<'_, Message> = if ws == Workspace::Seiten {
-        container(modus(ws))
+    let innen: Element<'_, Message> = if !ws.mit_seite() {
+        let mut reihe = Row::new().spacing(8).align_y(Alignment::Center);
+        if ws != Workspace::Seiten {
+            reihe = reihe.push(crate::seitenleiste::knopf(leiste, false));
+        }
+        reihe = reihe.push(modus(ws));
+        if ws == Workspace::Aufbereiten {
+            reihe = reihe
+                .push(space().width(Length::Fill))
+                .push(schritt(
+                    pfad::RUECKGAENGIG,
+                    crate::hilfe::RUECKGAENGIG,
+                    tab.rueckgaengig_text(),
+                    Message::Rueckgaengig,
+                ))
+                .push(schritt(
+                    pfad::WIEDERHOLEN,
+                    crate::hilfe::WIEDERHOLEN,
+                    tab.wiederholen_text(),
+                    Message::Wiederholen,
+                ))
+                .push(crate::aufbereiten::uebergeben::knopf());
+        }
+        container(reihe)
             .padding([0.0, BAND_RAND + GRUPPE_RAND])
             .height(HOEHE_SEITEN)
             .width(Length::Fill)
@@ -743,7 +788,9 @@ pub fn ansicht(tab: &ProjektTab) -> Element<'_, Message> {
             let mut reihe = Row::new().height(Length::Fill).push(gruppe_rahmen(
                 "Modus",
                 MODUS_BREITE,
-                container(modus(ws)).center_y(ZEILE * REIHEN as f32).into(),
+                container(column![crate::seitenleiste::knopf(leiste, true), modus(ws)].spacing(4))
+                    .center_y(ZEILE * REIHEN as f32)
+                    .into(),
             ));
             for (g, s) in gruppen.into_iter().zip(stufen) {
                 reihe = reihe.push(gruppe_ansicht(g, s));

@@ -98,7 +98,20 @@ fn neben(ziel: &Path, was: &str) -> PathBuf {
 
 /// Solange es sie gibt, aktualisiert kein zweites Lesepult im selben Ordner.
 #[derive(Debug, Clone)]
-pub struct Sperre(#[expect(dead_code, reason = "hält die Datei gesperrt")] Arc<File>);
+pub struct Sperre(
+    #[cfg_attr(not(test), expect(dead_code, reason = "hält die Datei gesperrt"))] Arc<Gesperrt>,
+);
+
+#[derive(Debug)]
+struct Gesperrt(File);
+
+impl Drop for Gesperrt {
+    /// Schließen genügt nicht: Startet gerade ein anderer Befehl, hält er die Datei noch
+    /// kurz mit offen, und die Sperre bliebe so lange bestehen.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 
 impl PartialEq for Sperre {
     fn eq(&self, _: &Self) -> bool {
@@ -115,7 +128,7 @@ impl Sperre {
         std::fs::create_dir_all(ablage)?;
         let f = File::create(ablage.join(SPERRE))?;
         match f.try_lock() {
-            Ok(()) => Ok(Some(Self(Arc::new(f)))),
+            Ok(()) => Ok(Some(Self(Arc::new(Gesperrt(f))))),
             Err(std::fs::TryLockError::WouldBlock) => Ok(None),
             Err(std::fs::TryLockError::Error(e)) => Err(e),
         }
@@ -515,6 +528,20 @@ mod tests {
         // Verfälscht: gilt nicht.
         std::fs::write(&p, "abd").unwrap();
         assert!(laden().is_err());
+    }
+
+    /// Startet gerade ein anderer Befehl, hält er die Datei noch kurz mit offen.
+    #[test]
+    fn sperre_endet_beim_loslassen() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Sperre::nehmen(d.path()).unwrap().unwrap();
+        let geerbt = s.0.0.try_clone().unwrap();
+        let zweite = s.clone();
+        drop(s);
+        assert!(Sperre::nehmen(d.path()).unwrap().is_none());
+        drop(zweite);
+        assert!(Sperre::nehmen(d.path()).unwrap().is_some());
+        drop(geerbt);
     }
 
     /// Von der geladenen Datei bis zum Neustart, mit einem Skript als neuer Fassung.

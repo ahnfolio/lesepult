@@ -2,11 +2,19 @@
 //! das MCP spricht, die Projekte lesen (Seiten auflisten, Abschrift holen, suchen,
 //! Foto ansehen) und eine Seite **entziffern**: Zeilen eintragen.
 //!
-//! * Geschrieben wird nur mit `zeilen_schreiben` nach den Regeln in [`schreiben`]. Fehlt die Arbeitskopie eines Fotos, entsteht sie wie in
-//!   der App im Arbeitsordner auf diesem Rechner.
+//! * Text schreibt nur `zeilen_schreiben` nach den Regeln in [`schreiben`];
+//!   Einträge schreibt `eintraege_schreiben` nach denselben Regeln ([`eintraege`]);
+//!   `aufbereiten_vorschlagen` legt Vorschläge neben die Abschrift ([`aufbereiten`]).
+//! * In der Hausgeschichte sieht die KI nur nach, wenn es für das Projekt eingeschaltet ist
+//!   ([`nachschlagen`]).
+//! * Fehlt die Arbeitskopie eines Fotos, entsteht sie wie in der App im Arbeitsordner auf diesem
+//!   Rechner.
 //! * Kurzschrift liest nur ein Mensch: Lesungen der Maschine erscheinen als `⟨?⟩` oder `∿`.
 //! * Protokoll: JSON-RPC, eine Nachricht je Zeile, mit `initialize` (bis Fassung 2025-11-25).
 
+mod aufbereiten;
+mod eintraege;
+mod nachschlagen;
 mod schreiben;
 
 use std::io::{BufRead, Write};
@@ -35,6 +43,12 @@ zeilen_schreiben. Buchstabengetreu abschreiben, alte Schreibweisen und Umbrüche
 was nicht sicher zu lesen ist, als [?Wort] oder [?] schreiben. \
 Auszeichnung: [?Wort] ist eine unsichere Lesung, Tabulator trennt Spalten. ⟨?⟩ und ∿ stehen für \
 Kurzschrift, die ein Mensch noch lesen muss: keine Lesung dafür vorschlagen, auch nicht aus dem Foto. \
+Einträge (Taufen, Todesfälle …) stehen in eintraege_lesen; eintraege_schreiben legt sie aus den Zeilen an, \
+Namen und Hausnummern so, wie sie geschrieben sind. \
+Aufbereiten: aufbereiten_fragen nennt, was in den Einträgen offen ist; mit aufbereiten_vorschlagen etwas vorschlagen, \
+aber nur mit einem Grund aus den Abschriften, sonst die Frage offen lassen. Entscheiden wird ein Mensch. \
+Namen: erst ohne Hilfe lesen und Unsicheres als [?Wort] eintragen. Danach nennt namen_nachschlagen, wer in dem Haus bekannt ist; \
+einen passenden Namen nur mit name_vorschlagen melden, nie selbst in Zeilen oder Einträge schreiben. \
 Aussagen über den Text immer mit Projekt, Seite und Zeile belegen.";
 
 /// Höchstens so viele Treffer nennt eine Suche.
@@ -105,6 +119,12 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
                 "suchen" => suchen(q, a),
                 "foto_ansehen" => foto_ansehen(q, a),
                 "zeilen_schreiben" => zeilen_schreiben(q, a),
+                "eintraege_lesen" => eintraege::lesen(q, a),
+                "eintraege_schreiben" => eintraege::schreiben(q, a),
+                "namen_nachschlagen" => nachschlagen::nachschlagen(q, a),
+                "name_vorschlagen" => nachschlagen::vorschlagen(q, a),
+                "aufbereiten_fragen" => aufbereiten::fragen(q, a),
+                "aufbereiten_vorschlagen" => aufbereiten::vorschlagen(q, a),
                 _ => return fehler(id, -32602, "Unbekanntes Werkzeug"),
             };
             match r {
@@ -122,13 +142,14 @@ fn werkzeuge() -> Value {
         json!({"type": "string", "description": "Name des Projekts aus projekte_auflisten"});
     let seite = json!({"type": "string", "description": "Seite, wie seiten_auflisten sie nennt, z. B. „Heft/S01.json“"});
     let w = |name: &str, titel: &str, text: &str, felder: Value, noetig: Value| {
-        let schreibt = name == "zeilen_schreiben";
+        let ersetzt = ["zeilen_schreiben", "eintraege_schreiben"].contains(&name);
+        let schreibt = ersetzt || name.ends_with("_vorschlagen");
         json!({
             "name": name,
             "title": titel,
             "description": text,
             "inputSchema": {"type": "object", "properties": felder, "required": noetig, "additionalProperties": false},
-            "annotations": {"readOnlyHint": !schreibt, "destructiveHint": schreibt, "openWorldHint": false},
+            "annotations": {"readOnlyHint": !schreibt, "destructiveHint": ersetzt, "openWorldHint": false},
         })
     };
     json!([
@@ -201,7 +222,115 @@ fn werkzeuge() -> Value {
             }),
             json!(["projekt", "seite", "fassung", "zeilen"])
         ),
+        w(
+            "eintraege_lesen",
+            "Einträge lesen",
+            "Nennt die Einträge einer Seite (Taufen, Todesfälle, Trauungen …) mit Zeilen, Datum, Hausnummer und Personen; dazu die Fassung für eintraege_schreiben. ⟨?⟩ ist ungelesene Kurzschrift.",
+            json!({"projekt": projekt, "seite": seite}),
+            json!(["projekt", "seite"])
+        ),
+        w(
+            "eintraege_schreiben",
+            "Einträge eintragen",
+            "Legt Einträge an oder ergänzt leere Felder vorhandener. Ausgefülltes bleibt, außer der Mensch verlangt im Gespräch ausdrücklich, es zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "eintraege": {
+                    "type": "array", "minItems": 1,
+                    "items": {"type": "object", "properties": eintrag_felder(), "additionalProperties": false},
+                },
+                "ueberschreiben": {"type": "boolean", "description": "Ausgefüllte Felder ersetzen; nur auf ausdrücklichen Wunsch des Menschen"},
+                "fassung": {"type": "string", "description": "Fassung aus eintraege_lesen, seite_lesen oder der letzten Antwort beim Schreiben"},
+            }),
+            json!(["projekt", "seite", "fassung", "eintraege"])
+        ),
+        w(
+            "namen_nachschlagen",
+            "Namen nachschlagen",
+            "Nennt zu einem unsicher gelesenen und schon gespeicherten Familiennamen, wer in diesem Haus bekannt ist. Geht nur, wenn ein Mensch es für das Projekt eingeschaltet hat.",
+            json!({"projekt": projekt, "seite": seite, "zeile": {"type": "integer", "description": "Nummer der Zeile"}}),
+            json!(["projekt", "seite", "zeile"])
+        ),
+        w(
+            "name_vorschlagen",
+            "Namen vorschlagen",
+            "Schlägt an einer unsicheren Stelle einen Namen aus namen_nachschlagen vor. Die Stelle bleibt unsicher, bis ein Mensch in „Prüfen“ entscheidet.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "zeile": {"type": "integer", "description": "Nummer der Zeile"},
+                "stelle": {"type": "integer", "minimum": 1, "description": "Nummer der Stelle aus namen_nachschlagen"},
+                "name": {"type": "string", "description": "Einer der genannten Namen"},
+                "grund": {"type": "string", "description": "Ein kurzer Satz: was auf dem Foto für diesen Namen spricht"},
+                "fassung": {"type": "string", "description": "Fassung aus namen_nachschlagen"},
+            }),
+            json!([
+                "projekt", "seite", "zeile", "stelle", "name", "grund", "fassung"
+            ])
+        ),
+        w(
+            "aufbereiten_fragen",
+            "Offene Fragen zu Einträgen",
+            "Nennt offene Fragen im Bereich „Aufbereiten“: abgekürzte Vornamen, fehlende Häuser und Daten. Je Frage die Stelle, was geschrieben steht und was nach den Regeln möglich ist.",
+            json!({
+                "projekt": projekt,
+                "band": {"type": "string", "description": "Nur dieser Ordner, z. B. „V“"},
+                "seite": seite,
+                "hoechstens": {"type": "integer", "minimum": 1, "maximum": aufbereiten::FRAGEN_HOECHSTENS, "description": "Höchstens so viele Fragen (sonst 50)"},
+            }),
+            json!(["projekt"])
+        ),
+        w(
+            "aufbereiten_vorschlagen",
+            "Antwort vorschlagen",
+            "Schlägt zu offenen Fragen eine Antwort vor. Entschieden wird in der App: Dort steht „KI schlägt vor“ mit ja und nein. Ein neuer Vorschlag ersetzt den alten zur selben Stelle. Ist eine Angabe falsch, wird nichts geschrieben.",
+            json!({
+                "projekt": projekt,
+                "vorschlaege": {
+                    "type": "array", "minItems": 1,
+                    "items": {
+                        "type": "object", "required": ["stelle", "geschrieben", "wert", "grund"], "additionalProperties": false,
+                        "properties": {
+                            "stelle": {"type": "string", "description": "Stelle, wie aufbereiten_fragen sie nennt"},
+                            "geschrieben": {"type": "string", "description": "Was dort geschrieben steht, wie aufbereiten_fragen es nennt; leer, wenn nichts dasteht"},
+                            "wert": {"type": "string", "description": "Was gemeint ist: der ganze Vorname, die Hausnummer, das Datum (1809-05-30, 1809-05 oder 1809) oder ja/nein"},
+                            "grund": {"type": "string", "description": "Ein kurzer Satz für den Menschen, mit Seite und Zeile als Beleg"},
+                        },
+                    },
+                },
+            }),
+            json!(["projekt", "vorschlaege"])
+        ),
     ])
+}
+
+/// Ein Eintrag für `eintraege_schreiben`.
+fn eintrag_felder() -> Value {
+    let text = |t: &str| json!({"type": "string", "description": t});
+    let mut person = json!({"person": {"type": "integer", "minimum": 1, "description": "Nummer der vorhandenen Person; ohne sie kommt eine neue dazu"}});
+    for f in eintraege::PERSON_FELDER {
+        person[f] = text(match f {
+            "rolle" => "z. B. verstorben, Täufling, Vater, Mutter, Bräutigam, Braut, Zeuge, Pate",
+            "bezeichnung" => "z. B. Kind, Witwe",
+            "vorname" | "name" => "So wie geschrieben, auch abgekürzt; [?Wort] unsicher",
+            _ => "So wie geschrieben; [?Wort] unsicher",
+        });
+    }
+    let mut e = json!({
+        "eintrag": {"type": "integer", "minimum": 1, "description": "Nummer des vorhandenen Eintrags aus eintraege_lesen; ohne sie wird ein neuer angelegt"},
+        "art": {"type": "string", "enum": crate::zusaetze::eintraege::ARTEN},
+        "zeilen": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "description": "Nummern der Zeilen, in denen der Eintrag steht"},
+        "personen": {"type": "array", "items": {"type": "object", "properties": person, "additionalProperties": false}},
+    });
+    for f in eintraege::FELDER {
+        e[f] = text(match f {
+            "datum" => "So weit bekannt: 1809-05-30, 1809-05 oder 1809",
+            "hausnummer" => "So wie geschrieben, ohne Klammern; Unsicheres weglassen",
+            _ => "Ohne Klammern",
+        });
+    }
+    e
 }
 
 type Inhalt = Result<Value, String>;

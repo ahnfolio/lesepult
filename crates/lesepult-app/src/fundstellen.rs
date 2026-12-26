@@ -525,7 +525,7 @@ fn titel(wort: &str, zahl: usize) -> String {
 }
 
 /// Text der Zeile für die Anzeige: Kurzschrift-Stellen als `∿`, Spalten als Abstand.
-fn verdeckt(z: &Map<String, Value>) -> String {
+pub(crate) fn verdeckt(z: &Map<String, Value>) -> String {
     let text = z.get("text").and_then(Value::as_str).unwrap_or("");
     let mut aus = String::with_capacity(text.len());
     let mut bis = 0;
@@ -726,15 +726,20 @@ fn ausschnitt_von(bild: &::image::RgbaImage, lage: Lage, abstand: f64) -> Result
 /// Seite (`rel`, Inhalt) mit den Reihen (Index, Lage), deren Ausschnitte daraus kommen.
 type SeitenAusschnitte = (String, Seite, Vec<(usize, Lage)>);
 
-/// Die Ausschnitte der Reihen einer Seite (blockiert, nur im Hintergrund): die
-/// Arbeitskopie einmal laden (mit Frist), dann je Reihe.
-fn ausschnitte_der_seite(
+/// Die Ausschnitte einer Seite (blockiert, nur im Hintergrund): die Arbeitskopie einmal
+/// laden (mit Frist), dann je Reihe `schneiden` (Bild, Lage, Zeilenabstand).
+pub(crate) fn ausschnitte_der_seite<K, L>(
     projekt: Projekt,
     seite: Seite,
-    reihen: Vec<(usize, Lage)>,
+    reihen: Vec<(K, L)>,
     frist: Duration,
-) -> Vec<(usize, Result<Handle, String>)> {
-    let nummern: Vec<usize> = reihen.iter().map(|(i, _)| *i).collect();
+    schneiden: fn(&::image::RgbaImage, L, f64) -> Result<Handle, String>,
+) -> Vec<(K, Result<Handle, String>)>
+where
+    K: Clone + Send + 'static,
+    L: Send + 'static,
+{
+    let nummern: Vec<K> = reihen.iter().map(|(i, _)| i.clone()).collect();
     let ergebnis = mit_frist_ergebnis(frist, move || -> Result<_, String> {
         let bild = bilder::arbeitskopie_zeigen(&projekt, &seite, frist / 2, |pfad, _| {
             bilder::bild_laden_hoechstens(pfad, ARBEITSKOPIE_SEITE)
@@ -742,7 +747,7 @@ fn ausschnitte_der_seite(
         let abstand = bilder::zeilenabstand(&seite);
         Ok(reihen
             .into_iter()
-            .map(|(i, lage)| (i, ausschnitt_von(&bild, lage, abstand)))
+            .map(|(i, lage)| (i, schneiden(&bild, lage, abstand)))
             .collect::<Vec<_>>())
     });
     let fehler = match ergebnis {
@@ -1020,8 +1025,10 @@ impl App {
                 // Erst beim Lauf (nicht beim Bauen) in den Hintergrund: eine Seite nach der
                 // anderen.
                 Task::future(async move {
-                    match blockierend(move || ausschnitte_der_seite(projekt, seite, reihen, frist))
-                        .await
+                    match blockierend(move || {
+                        ausschnitte_der_seite(projekt, seite, reihen, frist, ausschnitt_von)
+                    })
+                    .await
                     {
                         Ok(v) => v,
                         Err(e) => nummern.into_iter().map(|i| (i, Err(e.clone()))).collect(),

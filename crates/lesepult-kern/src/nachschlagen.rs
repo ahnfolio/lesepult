@@ -787,7 +787,7 @@ pub fn glossar_als_nachschlag(glossar: &Value) -> Vec<Nachschlag> {
 
 /// Hat ein Mensch diese Lesung bestätigt? `aufgeloest`-Beleg mit `von: "Prüfer"` und
 /// genau dieser Lesung (auch mit `⟨⟩` geschrieben).
-fn aufgeloest_von_pruefer(z: &Map<String, Value>, lesung: &str) -> bool {
+pub(crate) fn aufgeloest_von_pruefer(z: &Map<String, Value>, lesung: &str) -> bool {
     z.get("aufgeloest")
         .and_then(Value::as_array)
         .into_iter()

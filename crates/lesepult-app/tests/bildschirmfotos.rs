@@ -7,6 +7,8 @@
 //! `FORMAT.md`), die Fotos werden hier gezeichnet; alles liegt unter `tempfile`.
 
 mod gemeinsam;
+#[path = "../../lesepult-kern/tests/aufbereiten_hilfe/mod.rs"]
+mod hilfe;
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -562,4 +564,536 @@ fn neues_projekt() {
     senden(&mut app, Message::Neu(N::BerichtSchliessen));
     senden(&mut app, Message::Weitergabe(W::DateiGewaehlt(Some(datei))));
     foto(&mut app, "neu-7-einlesen");
+}
+
+/// Projekt für „Aufbereiten“, Namen wie im Entwurf (erfunden).
+fn musterdorf(wurzel: &Path) -> (PathBuf, PathBuf) {
+    let daten = wurzel.join("Musterdorf");
+    let arbeit = wurzel.join("arbeit-musterdorf");
+    std::fs::create_dir_all(&daten).unwrap();
+    std::fs::write(
+        daten.join("projekt.json"),
+        json!({"titel": "Musterdorf, Kirchenbücher", "muster": "frei", "zusaetze": ["eintraege"]})
+            .to_string(),
+    )
+    .unwrap();
+    type E = (
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static [(&'static str, &'static str, &'static str, &'static str)],
+    );
+    let seite = |rel: &str, stand: &str, eintraege: &[E]| {
+        let mut zeilen = Vec::new();
+        let mut liste = Vec::new();
+        for (art, datum, haus, personen) in eintraege {
+            let n = zeilen.len() + 1;
+            for (i, (_, vor, name, beruf)) in personen.iter().enumerate() {
+                let haus = if i == 0 { *haus } else { "" };
+                let y = 0.08 + 0.045 * zeilen.len() as f64;
+                let text = format!("{vor} {name} {beruf} {haus}").trim().to_owned();
+                zeilen.push(json!({"n": zeilen.len() + 1, "y": y, "x0": 0.1, "text": text}));
+            }
+            let nummern: Vec<usize> = (n..=zeilen.len()).collect();
+            let p: Vec<Value> = personen
+                .iter()
+                .map(|(rolle, vor, name, beruf)| {
+                    json!({"rolle": rolle, "vorname": vor, "name": name, "beruf": beruf})
+                })
+                .collect();
+            liste.push(json!({"art": art, "datum": datum, "hausnummer": haus,
+                "zeilen": nummern, "personen": p}));
+        }
+        let v = json!({"arbeitskopie": format!("_bilder/{rel}.jpg"), "status": stand,
+            "geprueft": stand == "geprueft",
+            "zeilen": zeilen, "eintraege": liste});
+        let pfad = daten.join(format!("{rel}.json"));
+        std::fs::create_dir_all(pfad.parent().unwrap()).unwrap();
+        std::fs::write(pfad, v.to_string()).unwrap();
+        blatt(&arbeit.join(format!("_bilder/{rel}.jpg")), &v, 1000, 1400);
+    };
+    seite(
+        "V/SAM_9001",
+        "geprueft",
+        &[
+            (
+                "Taufe",
+                "1808-03-03",
+                "114",
+                &[
+                    ("Vater", "Mich.", "Günther", "Müller"),
+                    ("Mutter", "Eva", "Ahorner", ""),
+                ],
+            ),
+            (
+                "Taufe",
+                "1808-03-19",
+                "90",
+                &[("Vater", "Mich.", "Beispiel", "Häcker")],
+            ),
+            (
+                "Taufe",
+                "1808-05-12",
+                "12",
+                &[("Vater", "Joh.", "Muster", "Bauer")],
+            ),
+            (
+                "Taufe",
+                "1808-07-02",
+                "114",
+                &[
+                    ("Vater", "Jos.", "Muster", "Bauer"),
+                    ("Mutter", "Barb.", "Ahorner", ""),
+                ],
+            ),
+        ],
+    );
+    seite(
+        "V/SAM_9002",
+        "geprueft",
+        &[
+            (
+                "Taufe",
+                "1809-05-12",
+                "114",
+                &[("Vater", "Gg.", "[?Anderer]", "Bauer")],
+            ),
+            (
+                "Taufe",
+                "1809-05-30",
+                "",
+                &[
+                    ("Vater", "Jos.", "Muster", "Bauer"),
+                    ("Mutter", "Barb.", "Ahorner", ""),
+                ],
+            ),
+            (
+                "Taufe",
+                "1809-06-08",
+                "31",
+                &[("Vater", "Joh.", "Beispiel", "Weber")],
+            ),
+        ],
+    );
+    seite(
+        "V/SAM_9003",
+        "geprueft",
+        &[
+            (
+                "Tod",
+                "1809-08-01",
+                "7",
+                &[("Verstorbener", "Joh.", "Ahorner", "Wagner")],
+            ),
+            (
+                "Taufe",
+                "1810-02-09",
+                "12",
+                &[("Vater", "Mart.", "Ahorner", "Wagner")],
+            ),
+        ],
+    );
+    seite(
+        "V/SAM_9004",
+        "bearbeitung",
+        &[
+            (
+                "Tod",
+                "1810-02-02",
+                "87",
+                &[("Verstorbener", "Hsgg.", "Muster", "Häcker")],
+            ),
+            (
+                "Taufe",
+                "1810-04-09",
+                "23",
+                &[("Vater", "Joh.", "Muster", "Schmied")],
+            ),
+        ],
+    );
+    seite(
+        "VI/SAM_9010",
+        "offen",
+        &[(
+            "Taufe",
+            "1812-01-01",
+            "5",
+            &[("Vater", "Gg.", "Ahorner", "")],
+        )],
+    );
+    (daten, arbeit)
+}
+
+/// Bereich „Aufbereiten“ neben den Bildern in `docs/superpowers/bilder/aufbereiten`.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn aufbereiten() {
+    use lesepult_app::aufbereiten::{AufbereitenNachricht as N, Taste};
+    use lesepult_app::seitenleiste::LeisteNachricht as L;
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let (_a, mut app) = leere_app();
+    app.projekt_laden_sofort(&daten, &arbeit);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+    let gross = (1626.0, 1068.0);
+    senden(&mut app, Message::Leiste(L::Gruppe("V".into())));
+    foto_bei(&mut app, "40-aufbereiten-eintraege", gross);
+    senden(&mut app, Message::Aufbereiten(N::Taste(Taste::Weiter)));
+    foto_bei(&mut app, "41-aufbereiten-eine-stelle", gross);
+    senden(&mut app, Message::Aufbereiten(N::NurOffene(false)));
+    foto_bei(&mut app, "42-aufbereiten-alle", gross);
+    let klein = (1100.0, 720.0);
+    foto_bei(&mut app, "43-aufbereiten-klein", klein);
+    senden(&mut app, Message::Leiste(L::Umschalten));
+    foto_bei(&mut app, "44-aufbereiten-klein-leiste", klein);
+    senden(&mut app, Message::SeiteOeffnen("V/SAM_9002.json".into()));
+    senden(&mut app, Message::Leiste(L::Umschalten));
+    foto_bei(&mut app, "45-pruefen-leiste", gross);
+    senden(&mut app, Message::MenueUmschalten(Menue::Workspace));
+    foto_bei(&mut app, "46-pruefen-bereichswahl", gross);
+}
+
+/// Vorschläge der KI, neben `3-eintraege-ki.png`.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn ki() {
+    use lesepult_app::aufbereiten::{AufbereitenNachricht as N, Taste};
+    use lesepult_app::inspektor::InspektorReiter;
+    use lesepult_app::seitenleiste::LeisteNachricht as L;
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let aendern = |rel: &str, f: &dyn Fn(&mut Value)| {
+        let datei = daten.join(rel);
+        let mut v: Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
+        f(&mut v);
+        std::fs::write(&datei, v.to_string()).unwrap();
+    };
+    aendern("projekt.json", &|p| p["muster"] = json!("dickert"));
+    aendern("V/SAM_9004.json", &|s| {
+        s["eintraege"][0]["id"] = json!("e-0a1b2c3d");
+    });
+    aendern("V/SAM_9002.json", &|s| {
+        s["zeilen"][0]["unsicher"] = json!([{"stelle": "[?Anderer]", "lesarten": [],
+            "ki_vorschlag": {"name": "Günter", "grund": "Der erste Buchstabe ist eher ein G als ein A."}}]);
+        s["eintraege"][1]["id"] = json!("e-1b2c3d4e");
+    });
+    let vorschlagen = |rel: &str, v: Value| {
+        let datei = daten.join("_aufbereitung/vorschlaege").join(rel);
+        std::fs::create_dir_all(datei.parent().unwrap()).unwrap();
+        std::fs::write(datei, json!({"vorschlaege": [v]}).to_string()).unwrap();
+    };
+    vorschlagen(
+        "V/SAM_9004.json",
+        json!({"eintrag": "e-0a1b2c3d", "person": [0, "Verstorbener"], "feld": "vorname", "wert": "Hans Georg",
+            "grund": "„Hs.“ steht im selben Band oft für Hans, „gg.“ für Georg.", "geschrieben": "Hsgg."}),
+    );
+    vorschlagen(
+        "V/SAM_9002.json",
+        json!({"eintrag": "e-1b2c3d4e", "feld": "hausnummer", "wert": "114",
+            "grund": "Dieselben Eltern stehen auf SAM_9001 in Haus 114.", "geschrieben": ""}),
+    );
+    let z = "Zählung 1796";
+    let (_h, haus) = hilfe::projektdatei(&[
+        (z, "114".into(), "Günter", "Brandkataster", Some(1801)),
+        (z, "114".into(), "Günter", "Brandkataster", Some(1817)),
+        (z, "114".into(), "Anders", "Häuserliste", Some(1808)),
+    ]);
+    let (_a, mut app) = leere_app();
+    app.projekt_laden_sofort(&daten, &arbeit);
+    let gross = (1626.0, 1068.0);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+    senden(&mut app, Message::Leiste(L::Gruppe("V".into())));
+    let ki_waehlen = |app: &mut lesepult_app::app::App, teil: &str| {
+        for _ in 0..30 {
+            let a = &app.projekt().unwrap().aufbereiten;
+            let punkt = a.gewaehlt.as_ref().and_then(|g| g.punkt.clone());
+            if punkt.is_some_and(|p| p.starts_with("ki:") && p.contains(teil)) {
+                return;
+            }
+            senden(app, Message::Aufbereiten(N::Taste(Taste::Weiter)));
+        }
+        panic!("kein Vorschlag „{teil}“");
+    };
+    ki_waehlen(&mut app, "SAM_9004");
+    foto_bei(&mut app, "56-aufbereiten-ki", gross);
+    ki_waehlen(&mut app, "SAM_9002");
+    foto_bei(&mut app, "57-aufbereiten-ki-haus", gross);
+    let tab = app.projekt().unwrap().id;
+    senden(&mut app, Message::SeiteOeffnen("V/SAM_9002.json".into()));
+    let n = N::HausGewaehlt(tab, Some(haus));
+    senden(&mut app, Message::Aufbereiten(n));
+    senden(&mut app, Message::MeldungSchliessen);
+    let o = app.projekt_mut().unwrap().offen.as_mut().unwrap();
+    (o.auswahl, o.inspektor) = (Some(0), InspektorReiter::Unsicher);
+    foto_bei(&mut app, "58-pruefen-ki-name", gross);
+    senden(&mut app, Message::EinstellungenZeigen);
+    senden(&mut app, Message::EinstellungenBereich(2));
+    foto_bei(&mut app, "59-einstellungen-ki", gross);
+}
+
+/// Namenshilfe in „Prüfen“, neben `2-pruefen-namenshilfe.png`.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn namenshilfe() {
+    use lesepult_app::aufbereiten::AufbereitenNachricht as N;
+    use lesepult_app::inspektor::InspektorReiter;
+    use lesepult_app::seitenleiste::LeisteNachricht as L;
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let beschreibung = daten.join("projekt.json");
+    let mut p: Value = serde_json::from_slice(&std::fs::read(&beschreibung).unwrap()).unwrap();
+    p["muster"] = json!("dickert");
+    std::fs::write(&beschreibung, p.to_string()).unwrap();
+    let datei = daten.join("V/SAM_9002.json");
+    let mut s: Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
+    s["zeilen"][0]["unsicher"] = json!([{"stelle": "[?Anderer]", "lesarten": []}]);
+    std::fs::write(&datei, s.to_string()).unwrap();
+    let z = "Zählung 1796";
+    let (_h, haus) = hilfe::projektdatei(&[
+        (z, "114".into(), "Günter", "Brandkataster", Some(1801)),
+        (z, "114".into(), "Günter", "Brandkataster", Some(1817)),
+        (z, "114".into(), "Anders", "Häuserliste", Some(1808)),
+    ]);
+    let (_a, mut app) = leere_app();
+    app.projekt_laden_sofort(&daten, &arbeit);
+    let tab = app.projekt().unwrap().id;
+    senden(&mut app, Message::SeiteOeffnen("V/SAM_9002.json".into()));
+    senden(
+        &mut app,
+        Message::Aufbereiten(N::HausGewaehlt(tab, Some(haus))),
+    );
+    senden(&mut app, Message::MeldungSchliessen);
+    senden(&mut app, Message::Leiste(L::Umschalten));
+    senden(&mut app, Message::Leiste(L::Gruppe("V".into())));
+    let o = app.projekt_mut().unwrap().offen.as_mut().unwrap();
+    o.auswahl = Some(0);
+    o.inspektor = InspektorReiter::Unsicher;
+    foto_bei(&mut app, "47-pruefen-namenshilfe", (1626.0, 1068.0));
+    senden(&mut app, Message::EinstellungenZeigen);
+    senden(&mut app, Message::EinstellungenBereich(2));
+    foto_bei(
+        &mut app,
+        "48-einstellungen-hausgeschichte",
+        (1626.0, 1068.0),
+    );
+}
+
+/// Ansicht „Personen“, neben `10-personen.png` und `11-gleicher-name.png`.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn personen() {
+    use hilfe::Hp;
+    use lesepult_app::aufbereiten::personen::PersonenNachricht as P;
+    use lesepult_app::aufbereiten::{Ansicht, AufbereitenNachricht as N};
+    use lesepult_kern::aufbereiten::vergleich::FallArt;
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let taufe = |n: i64, datum: &str, haus: &str, v: [&str; 3], mutter: &str, kind: &str| {
+        json!({"art": "Taufe", "datum": datum, "hausnummer": haus, "zeilen": [n], "personen": [
+            {"rolle": "Vater", "vorname": v[0], "name": v[1], "beruf": v[2]},
+            {"rolle": "Mutter", "vorname": mutter},
+            {"rolle": "Täufling", "vorname": kind}]})
+    };
+    let mueller = ["Johann", "Muster", "Müller"];
+    let schmied = ["Johann", "Muster", "Schmied"];
+    let ahorner = ["Georg", "Ahorner", "Bauer"];
+    for (seite, eintraege) in [
+        (
+            "9001",
+            vec![
+                taufe(1, "1806-02-01", "87", mueller, "Barbara", "Anna"),
+                taufe(2, "1807-02-01", "23", schmied, "Margaretha", "Georg"),
+                taufe(
+                    4,
+                    "1808-03-03",
+                    "114",
+                    ["Mich.", "Güntter", "Müller"],
+                    "Eva",
+                    "Kaspar",
+                ),
+            ],
+        ),
+        (
+            "9002",
+            vec![
+                taufe(1, "1808-06-01", "87", mueller, "Barbara", "Peter"),
+                taufe(2, "1809-02-01", "23", schmied, "Margaretha", "Maria"),
+                taufe(3, "1809-05-01", "5", ahorner, "Anna", "Franz"),
+                taufe(
+                    4,
+                    "1810-05-01",
+                    "31",
+                    ["Michael", "Beispiel", "Weber"],
+                    "Eva",
+                    "Paul",
+                ),
+            ],
+        ),
+        (
+            "9004",
+            vec![
+                taufe(1, "1811-05-01", "5", ahorner, "Anna", "Paul"),
+                taufe(
+                    2,
+                    "1811-07-09",
+                    "114",
+                    ["Michael", "Günter", "Müller"],
+                    "Eva",
+                    "Joseph",
+                ),
+                taufe(
+                    3,
+                    "1812-05-01",
+                    "31",
+                    ["Michael", "Beispiel", "Weber"],
+                    "Ursula",
+                    "Eva",
+                ),
+            ],
+        ),
+    ] {
+        let datei = daten.join(format!("V/SAM_{seite}.json"));
+        let mut s: Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
+        s["eintraege"] = json!(eintraege);
+        std::fs::write(&datei, s.to_string()).unwrap();
+    }
+    let z = "Zählung 1796";
+    let hp = |vorname, name, beruf, genannt| Hp {
+        vorname,
+        name,
+        beruf,
+        genannt,
+        ..Hp::default()
+    };
+    let (h, haus) = hilfe::hausgeschichte(
+        &[
+            hp(
+                "Michael",
+                "Günter",
+                Some("Müller"),
+                &[
+                    (z, "114", "Brandkataster", (1801, 1817)),
+                    (z, "114", "Steuerliste", (1810, 1810)),
+                ],
+            ),
+            Hp {
+                vater: Some(1),
+                ..hp("Kaspar", "Günter", None, &[])
+            },
+            hp("Peter", "Muster", None, &[]),
+            Hp {
+                vater: Some(3),
+                ..hp(
+                    "Johann",
+                    "Muster",
+                    Some("Müller"),
+                    &[(z, "87", "Brandkataster", (1801, 1817))],
+                )
+            },
+            hp(
+                "Johann",
+                "Muster",
+                Some("Schmied"),
+                &[
+                    (z, "23", "Brandkataster", (1805, 1817)),
+                    (z, "23", "Steuerliste", (1810, 1810)),
+                ],
+            ),
+        ],
+        &[],
+    );
+    let datei = h.path().join("Musterdorf.hausgeschichte");
+    std::fs::rename(haus, &datei).unwrap();
+    let (_a, mut app) = leere_app();
+    app.projekt_laden_sofort(&daten, &arbeit);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+    let tab = app.projekt().unwrap().id;
+    let n = |app: &mut App, n: N| senden(app, Message::Aufbereiten(n));
+    n(&mut app, N::HausGewaehlt(tab, Some(datei)));
+    n(&mut app, N::Ansicht(Ansicht::Personen));
+    senden(&mut app, Message::MeldungSchliessen);
+    let waehlen = |app: &mut App, art: FallArt, titel: &str| {
+        let k = app.projekt().unwrap().aufbereiten.karten(art);
+        let k = k.iter().find(|k| k.titel.starts_with(titel)).unwrap();
+        let s = k.schluessel.clone();
+        n(app, N::Person(P::Waehlen(s)));
+    };
+    let (gross, klein) = ((1626.0, 1068.0), (1024.0, 700.0));
+    waehlen(&mut app, FallArt::Vergleichen, "Michael Gün");
+    foto_bei(&mut app, "49-personen-vergleich", gross);
+    foto_bei(&mut app, "50-personen-klein", klein);
+    waehlen(&mut app, FallArt::Verschieden, "Johann Muster");
+    foto_bei(&mut app, "51-personen-gleicher-name", gross);
+    waehlen(&mut app, FallArt::Erledigt, "Johann Muster");
+    foto_bei(&mut app, "52-personen-erledigt", gross);
+    n(&mut app, N::Person(P::SelbstBeginnen));
+    n(&mut app, N::Person(P::Suchen("mus".into())));
+    foto_bei(&mut app, "53-personen-selbst", gross);
+    use lesepult_app::aufbereiten::regeln::{RegelNachricht as R, Seite};
+    n(&mut app, N::Person(P::WeissNicht));
+    waehlen(&mut app, FallArt::Vergleichen, "Michael Gün");
+    n(&mut app, N::Person(P::Regeln(R::Oeffnen)));
+    n(
+        &mut app,
+        N::Person(P::Regeln(R::Waehlen(Seite::Hausgeschichte, 1))),
+    );
+    foto_bei(&mut app, "54-personen-regeln", gross);
+    foto_bei(&mut app, "55-personen-regeln-klein", klein);
+}
+
+/// Übergabe an die Hausgeschichte, neben `5-uebergabe.png`.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn uebergabe() {
+    use hilfe::Hp;
+    use lesepult_app::aufbereiten::AufbereitenNachricht as N;
+    use lesepult_app::aufbereiten::uebergeben::UebergabeNachricht as U;
+    use lesepult_app::seitenleiste::LeisteNachricht as L;
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let (h, haus) = hilfe::hausgeschichte(&[Hp::default()], &[]);
+    drop(hilfe::auf_schema_6(&haus));
+    let datei = h.path().join("Musterdorf.hausgeschichte");
+    std::fs::rename(haus, &datei).unwrap();
+    let (_a, mut app) = leere_app();
+    app.uebergabe_ruhe = std::time::Duration::ZERO;
+    app.projekt_laden_sofort(&daten, &arbeit);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+    senden(&mut app, Message::Leiste(L::Gruppe("V".into())));
+    let u = |app: &mut App, u: U| senden(app, Message::Aufbereiten(N::Uebergabe(u)));
+    let (gross, klein) = ((1626.0, 1068.0), (1024.0, 700.0));
+    u(&mut app, U::Oeffnen);
+    foto_bei(&mut app, "60-uebergabe-einrichten", gross);
+    let tab = app.projekt().unwrap().id;
+    u(&mut app, U::HausGewaehlt(tab, Some(datei)));
+    senden(&mut app, Message::MeldungSchliessen);
+    foto_bei(&mut app, "61-uebergabe-automatisch", gross);
+    foto_bei(&mut app, "62-uebergabe-klein", klein);
+    u(&mut app, U::Abbrechen);
+
+    // Ein Vater heißt nach der Übergabe anders.
+    let rel = "V/SAM_9002.json";
+    let mut v: Value = serde_json::from_slice(&std::fs::read(daten.join(rel)).unwrap()).unwrap();
+    let p = &mut v["eintraege"][0]["personen"][0];
+    (p["vorname"], p["name"]) = (json!("Paul"), json!("Probst"));
+    std::fs::write(daten.join(rel), v.to_string()).unwrap();
+    let seite = lesepult_kern::seite::Seite::aus_bytes(v.to_string().as_bytes()).unwrap();
+    app.projekt_mut()
+        .unwrap()
+        .uebersicht_auffrischen(rel, &seite);
+    senden(&mut app, Message::MeldungSchliessen);
+    let a = &app.projekt().unwrap().aufbereiten;
+    let (ort, punkt) = (a.zeilen().iter())
+        .find_map(|z| {
+            let p = z.punkte.iter();
+            let p = p
+                .map(|p| &p.schluessel)
+                .find(|s| s.starts_with("nennung:"))?;
+            Some((z.ort.clone(), p.clone()))
+        })
+        .unwrap();
+    let punkt = Some(punkt);
+    senden(&mut app, Message::Aufbereiten(N::Waehlen { ort, punkt }));
+    foto_bei(&mut app, "63-uebergabe-frage", gross);
+    foto_bei(&mut app, "64-uebergabe-leiste-klein", klein);
 }

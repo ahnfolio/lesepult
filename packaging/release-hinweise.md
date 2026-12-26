@@ -1,9 +1,15 @@
 Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen, Desktop-App (Vorschau).
 
-## Neu in 0.3.0
+## Neu in 0.4.0
 
-- **Automatische Aktualisierung:** Gibt es eine neue Fassung, erscheint oben rechts **Neue Fassung**, und ein Klick baut sie ein. Diese hier muss noch einmal von Hand installiert werden. Mehr dazu unter „Neue Fassung“.
-- **Windows:** Ein verbundenes KI-Programm muss für eine neue Fassung nicht mehr beendet werden.
+**Der Bereich „Aufbereiten“** macht aus den Einträgen einer Abschrift (Taufen, Trauungen, Todesfälle) Angaben für das Programm Hausgeschichte. Er erscheint in Projekten mit dem Zusatz `eintraege`; alle anderen Projekte bleiben, wie sie sind. Einschalten geht noch nicht in der App: in `projekt.json` im Projektordner `"eintraege"` unter `"zusaetze"` ergänzen.
+
+- **Einträge:** Links steht, was geschrieben ist, daneben, was gemeint ist. Abkürzungen löst Lesepult auf, wo es eindeutig ist; sonst fragt es. Die Abschrift bleibt, wie sie ist.
+- **Personen:** Lesepult schlägt vor, welche Einträge dieselbe Person nennen. Die Regeln dafür kannst du ändern und ergänzen.
+- **Übergabe:** Einmal die Projektdatei der Hausgeschichte wählen, dann schreibt Lesepult nach jeder Änderung eine Übergabedatei daneben. Einlesen muss sie die Hausgeschichte.
+- **KI, wenn du möchtest:** Ein verbundenes KI-Programm kann Einträge anlegen und Antworten vorschlagen. Entscheiden musst du.
+
+Wer 0.3.0 hat, bekommt diese Fassung oben rechts angeboten.
 
 ## Welche Datei brauche ich?
 
@@ -52,7 +58,7 @@ Zwei Personen können über einen gemeinsamen Ordner (etwa in der Nextcloud) am 
 
 ## Stand
 
-Neues Projekt aus einem Fotoordner, Seitenübersicht, Zeilen und Felder aus dem Foto erkennen, Abschreiben neben dem Foto, unsichere Stellen prüfen, Suchen und Ersetzen, Nachschlagewerk, Export (Text, Word, ODT mit Textfeldern), Projekt als eine Datei weitergeben, Diktat (braucht einmalig ein Sprachmodell von 490 MB, der Ton bleibt auf dem Rechner), auf Wunsch Verbindung zu einem KI-Programm (MCP, optional).
+Neues Projekt aus einem Fotoordner, Seitenübersicht, Zeilen und Felder aus dem Foto erkennen, Abschreiben neben dem Foto, unsichere Stellen prüfen, Suchen und Ersetzen, Nachschlagewerk, Export (Text, Word, ODT mit Textfeldern), Projekt als eine Datei weitergeben, Einträge für die Hausgeschichte aufbereiten, Diktat (braucht einmalig ein Sprachmodell von 490 MB, der Ton bleibt auf dem Rechner), auf Wunsch Verbindung zu einem KI-Programm (MCP, optional).
 
 ## Lizenz
 

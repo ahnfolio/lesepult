@@ -89,6 +89,11 @@ pub struct ProjektTab {
     pub seiten: Vec<SeiteKurz>,
     /// Gelesene Seiten (Suchbestand); nie Quelle einer zu bearbeitenden Seite.
     pub bestand: BTreeMap<String, Seite>,
+    /// Zählt Änderungen am Bestand ([`ProjektTab::bestand_nr`]).
+    bestand_nr: u64,
+    pub leiste: crate::seitenleiste::Leiste,
+    /// Bereich „Aufbereiten“.
+    pub aufbereiten: crate::aufbereiten::Aufbereiten,
     /// Nicht lesbare Seiten: (`rel`, Fehler), in der Reihenfolge der Seitendateien.
     pub ladefehler: Vec<(String, String)>,
     /// Konfliktkopien der Nextcloud (`rel`); nie geladen, nur gemeldet.
@@ -216,6 +221,9 @@ impl ProjektTab {
             diktat: Default::default(),
             seiten: Vec::new(),
             bestand: BTreeMap::new(),
+            bestand_nr: 0,
+            leiste: Default::default(),
+            aufbereiten: Default::default(),
             ladefehler: Vec::new(),
             konfliktkopien,
             laedt: (gesamt > 0).then_some((0, gesamt)),
@@ -379,6 +387,16 @@ impl ProjektTab {
         self.dateien.get(rel).map(|(_, p)| p.clone())
     }
 
+    /// Jede Änderung am Bestand gibt eine neue Nummer.
+    pub fn bestand_nr(&self) -> u64 {
+        self.bestand_nr
+    }
+
+    pub(crate) fn bestand_setzen(&mut self, rel: String, seite: Seite) {
+        self.bestand.insert(rel, seite);
+        self.bestand_nr += 1;
+    }
+
     /// Zahl der Vorschauen, die gerade geladen werden.
     pub fn vorschauen_unterwegs(&self) -> usize {
         self.vorschau_unterwegs.len()
@@ -401,7 +419,7 @@ impl ProjektTab {
                 self.haengt.remove(&rel);
                 let kurz = seite_kurz(&rel, &seite);
                 self.ladefehler.retain(|(r, _)| *r != rel);
-                self.bestand.insert(rel.clone(), seite);
+                self.bestand_setzen(rel.clone(), seite);
                 self.einsetzen(kurz);
                 if self.auto_gewaehlt {
                     self.gewaehlt = self
@@ -429,6 +447,7 @@ impl ProjektTab {
 
     fn fehler_eintragen(&mut self, rel: &str, text: String) {
         self.bestand.remove(rel);
+        self.bestand_nr += 1;
         self.einsetzen(seite_fehler(rel, &text));
         match self.ladefehler.iter_mut().find(|(r, _)| r == rel) {
             Some(e) => e.1 = text,
@@ -672,11 +691,17 @@ impl ProjektTab {
 
     /// Text für „Rückgängig: …“ der offenen Seite; `None` = nichts rückgängig zu machen.
     pub fn rueckgaengig_text(&self) -> Option<&str> {
+        if self.workspace == Workspace::Aufbereiten {
+            return self.aufbereiten.rueckgaengig_text();
+        }
         self.offen.as_ref()?.verlauf.rueckgaengig_text()
     }
 
     /// Text für „Wiederholen: …“; `None` = nichts zu wiederholen.
     pub fn wiederholen_text(&self) -> Option<&str> {
+        if self.workspace == Workspace::Aufbereiten {
+            return self.aufbereiten.wiederholen_text();
+        }
         self.offen.as_ref()?.verlauf.wiederholen_text()
     }
 
@@ -687,7 +712,7 @@ impl ProjektTab {
             return;
         }
         self.ladefehler.retain(|(r, _)| r != rel);
-        self.bestand.insert(rel.to_string(), seite.clone());
+        self.bestand_setzen(rel.to_string(), seite.clone());
         self.einsetzen(seite_kurz(rel, seite));
     }
 

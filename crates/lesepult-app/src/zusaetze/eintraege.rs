@@ -805,7 +805,7 @@ impl Zusatz for Eintraege {
         let ZusatzNachricht::Eintraege(n) = n else {
             return Task::none();
         };
-        if k.workspace == Workspace::Seiten {
+        if !k.workspace.mit_seite() {
             return Task::none();
         }
         let Some(rel) = k.seite().map(|o| o.rel.clone()) else {

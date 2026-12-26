@@ -3,6 +3,7 @@
 
 use crate::auszeichnung::{lage_in_zeile, schlicht};
 use crate::datei::{SeitenFehler, seite_lesen};
+use crate::ids::{eintrag_ids_vergeben, neue_id};
 use crate::kurzschrift::{ist_kurz_u, kurz_eintraege, verdeckte_bereiche};
 use crate::ort::Projekt;
 use crate::seite::Seite;
@@ -366,4 +367,19 @@ pub fn seite_aendern(
     let neu =
         speichern(p, rel, &seite, Some(&stand), zeit).map_err(SeiteAendernFehler::Speichern)?;
     Ok((zahl, neu))
+}
+
+/// Gibt den Einträgen der Seite `rel` fehlende ids und speichert sie, sonst nichts: Text, Stand
+/// und Bearbeitungsdatum bleiben. Wahr, wenn geschrieben wurde. Liest und schreibt Dateien wie
+/// [`seite_aendern`].
+pub fn eintrag_ids_sichern(
+    p: &Projekt,
+    rel: &str,
+    frist: Duration,
+    zeit: &str,
+) -> Result<bool, SeiteAendernFehler> {
+    let (zahl, _) = seite_aendern(p, rel, frist, zeit, &mut |s| {
+        eintrag_ids_vergeben(s, &mut |praefix| neue_id(praefix)) as u32
+    })?;
+    Ok(zahl > 0)
 }

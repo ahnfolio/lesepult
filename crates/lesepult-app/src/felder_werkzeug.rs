@@ -403,7 +403,7 @@ impl App {
     /// Zeilen) anfassen; dieselbe Taste noch einmal blendet sie aus.
     pub(crate) fn felder_anzeige(&mut self, zeilen: bool) {
         if let Some(t) = self.projekt_mut()
-            && t.workspace != crate::app::Workspace::Seiten
+            && t.workspace.mit_seite()
         {
             t.felder_zeigen = !(t.felder_zeigen && t.zeilen_anfassen == zeilen);
             t.zeilen_anfassen = zeilen;
@@ -835,7 +835,7 @@ impl App {
             match e {
                 Ok(Some(seite)) => {
                     n += 1;
-                    t.bestand.insert(rel, *seite);
+                    t.bestand_setzen(rel, *seite);
                 }
                 Ok(None) => {}
                 Err(e) => {
@@ -1120,7 +1120,7 @@ impl App {
             match e {
                 Ok(Some(seite)) => {
                     n += 1;
-                    t.bestand.insert(rel, *seite);
+                    t.bestand_setzen(rel, *seite);
                 }
                 Ok(None) => {}
                 Err(e) => {

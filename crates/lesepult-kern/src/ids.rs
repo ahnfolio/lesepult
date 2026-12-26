@@ -61,7 +61,20 @@ fn objekte_mit_praefix(s: &mut Seite) -> Vec<(&'static str, &mut Map<String, Val
 ///   [`neue_id`]); ein schon vergebener Vorschlag wird verworfen.
 /// - Eine Seite, die schon alle ids hat, bleibt unverändert (Rückgabe 0).
 pub fn ids_vergeben(s: &mut Seite, erzeuger: &mut dyn FnMut(&str) -> String) -> usize {
+    vergeben(objekte_mit_praefix(s), erzeuger)
+}
+
+/// Wie [`ids_vergeben`], aber nur für die Einträge.
+pub fn eintrag_ids_vergeben(s: &mut Seite, erzeuger: &mut dyn FnMut(&str) -> String) -> usize {
     let mut objekte = objekte_mit_praefix(s);
+    objekte.retain(|(praefix, _)| *praefix == "e-");
+    vergeben(objekte, erzeuger)
+}
+
+fn vergeben(
+    mut objekte: Vec<(&'static str, &mut Map<String, Value>)>,
+    erzeuger: &mut dyn FnMut(&str) -> String,
+) -> usize {
     // Alle vorhandenen ids sind belegt, auch die später zu ersetzenden.
     let mut belegt: HashSet<String> = objekte
         .iter()

@@ -36,7 +36,7 @@ use lesepult_kern::uebersicht::seite_kurz;
 use lesepult_kern::unsicher::naechste_stelle;
 use std::ops::Range;
 
-use crate::app::{Message, Workspace};
+use crate::app::Message;
 use crate::editor::Editor;
 use crate::foto::FotoAnsicht;
 use crate::hilfe;
@@ -1036,10 +1036,7 @@ pub fn ansicht<'a>(
         .collect();
     tabstopps.sort_by(f64::total_cmp);
     let zusaetze = &tab.zusaetze;
-    let editor = o
-        .editor
-        .as_ref()
-        .filter(|_| tab.workspace != Workspace::Seiten);
+    let editor = o.editor.as_ref().filter(|_| tab.workspace.mit_seite());
     // Task 25o: Das Band bleibt beim Bearbeiten; „Abbrechen“ und „Fertig“ stehen hier.
     let mut kopf = row![
         text(kopf_titel(o))

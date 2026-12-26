@@ -14,6 +14,7 @@ sha2.workspace = true
 uuid.workspace = true
 image.workspace = true
 unicode-normalization.workspace = true
+rusqlite.workspace = true
 zip.workspace = true
 dunce.workspace = true
 

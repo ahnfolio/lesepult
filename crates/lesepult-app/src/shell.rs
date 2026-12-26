@@ -80,6 +80,7 @@ pub fn workspace<'a>(
         Workspace::Seiten => seiten::ansicht(p, bilder),
         Workspace::Pruefen => pruefen::ansicht(p, skalierung),
         Workspace::Abschreiben => crate::abschreiben::ansicht(p, skalierung),
+        Workspace::Aufbereiten => crate::aufbereiten::liste::ansicht(p, skalierung),
     }
 }
 
@@ -192,7 +193,7 @@ fn zeile_menue<'a>(offen: bool) -> Element<'a, Message> {
 /// Bearbeiten › „Felder und Zeilen aus dem Foto …“ (Task 25d): mit offener Seite; gesperrt
 /// aus, der Tooltip nennt den Grund.
 fn felder_eintrag(projekt: Option<&ProjektTab>) -> Element<'_, Message> {
-    let offen = projekt.is_some_and(|p| p.offen.is_some() && p.workspace != Workspace::Seiten);
+    let offen = projekt.is_some_and(|p| p.offen.is_some() && p.workspace.mit_seite());
     let grund = projekt.and_then(crate::felder_werkzeug::sperrgrund);
     eintrag(
         crate::layout_vorschau::ERKENNEN_TEXT,
@@ -213,8 +214,11 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
     let breite = app.fenster.map_or(1440.0, |f| f.width);
     let menue_x = |m| crate::titel::menue_x(app, m, breite);
     let ws_eintraege = |als_auswahl: bool| {
-        Workspace::ALLE
+        projekt
+            .map_or(Workspace::ALLE.to_vec(), Workspace::fuer)
             .into_iter()
+            // „Seiten“ öffnet dort die Leiste daneben, die Übersicht steht in ihr.
+            .filter(|ws| !als_auswahl || *ws != Workspace::Seiten)
             .fold(Column::new().spacing(2), |spalte, ws| {
                 spalte.push(eintrag(
                     ws.name(),
@@ -228,12 +232,16 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
     };
     let (links, oben, inhalt): (f32, f32, Element<'_, Message>) = match menue {
         Menue::Workspace => (
-            11.0,
+            if projekt.is_some_and(|p| p.workspace == Workspace::Aufbereiten) {
+                108.0
+            } else {
+                11.0
+            },
             LEISTE_HOEHE
-                + if projekt.is_some_and(|p| p.workspace == Workspace::Seiten) {
+                + if projekt.is_some_and(|p| !p.workspace.mit_seite()) {
                     50.0
                 } else {
-                    64.0
+                    80.0
                 },
             ws_eintraege(true).into(),
         ),
@@ -423,6 +431,13 @@ pub fn dialog<'a>(app: &'a App, d: &'a Dialog) -> Element<'a, Message> {
     match d {
         Dialog::Einstellungen => crate::einstellungen::dialog(app),
         Dialog::Tastenkuerzel => crate::hilfe::dialog(),
+        Dialog::Uebergabe => app
+            .projekt()
+            .map_or_else(|| space().into(), crate::aufbereiten::uebergeben::dialog),
+        Dialog::Vorauswahl => app.projekt().map_or_else(
+            || space().into(),
+            |t| crate::aufbereiten::regeln::dialog(&t.aufbereiten),
+        ),
         Dialog::Konflikt { tab, bestaetigen } => konflikt::dialog(app, *tab, *bestaetigen),
         Dialog::NichtGespeichert { was, fehler } => {
             speicherdienst::nicht_gespeichert_dialog(app, was, fehler)

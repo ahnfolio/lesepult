@@ -16,7 +16,7 @@ use iced::widget::{
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::aktualisierung::AktualisierungNachricht;
-use crate::app::{App, Menue, Message, Tab, Workspace};
+use crate::app::{App, Menue, Message, Tab};
 use crate::band::wortbreite;
 use crate::projekt::ProjektTab;
 use crate::speicherdienst::SpeicherStatus;
@@ -560,7 +560,7 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
             // Task 27: die offene Seite zählt, wie sie gerade ist.
             let offen = crate::inspektor::zu_pruefen(p);
             if offen > 0 {
-                let seite_offen = p.workspace != Workspace::Seiten && p.offen.is_some();
+                let seite_offen = p.workspace.mit_seite() && p.offen.is_some();
                 r = r.push(zu_pruefen_marke(offen, seite_offen, plan.marke_kurz));
             }
             leiste = leiste

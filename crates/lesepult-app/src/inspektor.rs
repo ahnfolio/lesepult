@@ -84,6 +84,10 @@ pub enum InspektorNachricht {
     EigeneLesung(String),
     /// „Übernehmen“: die eigene Lesung, ohne Eingabe die erste Lesart.
     EigeneUebernehmen,
+    /// Einen Namen aus der Hausgeschichte ankreuzen.
+    HausnameWaehlen(Hausnamenwahl),
+    /// „Diesen Namen übernehmen“.
+    HausnameUebernehmen,
     /// „Unsicher lassen“: Prüfer unsicher.
     UnsicherLassen,
     /// „⋯“ › „falsch gelesen“ / „nicht falsch“.
@@ -160,11 +164,23 @@ pub struct QuelltextPuffer {
     pub veraltet: bool,
 }
 
+/// Ein angekreuzter Name und die Stelle, für die er gilt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hausnamenwahl {
+    pub zeile: usize,
+    pub k: usize,
+    /// `stelle` des Eintrags, wie sie beim Ankreuzen dastand.
+    pub stelle: String,
+    pub name: String,
+}
+
 /// Zustand des Inspektors einer offenen Seite (nichts davon steht in der Seite).
 #[derive(Debug, Clone, Default)]
 pub struct InspektorZustand {
     /// Eingabe „Andere Lesung“.
     pub eigene: String,
+    /// Angekreuzter Name aus der Hausgeschichte.
+    pub hausname: Option<Hausnamenwahl>,
     /// Menü „⋯“ offen.
     pub menue: bool,
     /// „Details“ offen.
@@ -195,7 +211,7 @@ pub fn sichtbar(tab: &ProjektTab) -> bool {
         && match tab.workspace {
             Workspace::Pruefen => true,
             Workspace::Abschreiben => tab.inspektor_an,
-            Workspace::Seiten => false,
+            Workspace::Seiten | Workspace::Aufbereiten => false,
         }
 }
 
@@ -469,6 +485,8 @@ impl App {
             | N::LesartUebernehmen(_)
             | N::EigeneLesung(_)
             | N::EigeneUebernehmen
+            | N::HausnameWaehlen(_)
+            | N::HausnameUebernehmen
             | N::UnsicherLassen
             | N::FalschUmschalten
             | N::PrueferUmschalten

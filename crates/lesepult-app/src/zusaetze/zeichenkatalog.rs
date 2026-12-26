@@ -32,7 +32,7 @@ use serde_json::Value;
 
 use super::kontext::{Kontext, KontextMut};
 use super::{Feld, FeldEbene, NachschlagQuelle, Zusatz, ZusatzNachricht};
-use crate::app::{Message, Workspace};
+use crate::app::Message;
 use crate::inspektor::InspektorReiter;
 use crate::inspektor_unsicher::{eintrag, gezeigte_stelle};
 use crate::task::blockierend;
@@ -391,7 +391,7 @@ impl Zeichenkatalog {
     /// Setzt `zeichen` der gezeigten Stelle (leer: `null`), ein Rückgängig-Schritt. Auch
     /// für Kurzschrift-Stellen (R80): ein Mensch wählt das Zeichen, es ist keine Lesung.
     fn zeichen_setzen(&mut self, k: &mut KontextMut<'_>, id: String) -> Task<Message> {
-        if k.workspace == Workspace::Seiten {
+        if !k.workspace.mit_seite() {
             return Task::none();
         }
         let Some((zi, ki)) = k.seite().and_then(gezeigte_stelle) else {

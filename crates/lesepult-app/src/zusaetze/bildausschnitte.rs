@@ -42,7 +42,7 @@ use super::{
     Feld, FeldEbene, Formatknopf, InspektorTab, NachschlagQuelle, SeitenZahl, ZeilenStil, Zusatz,
     ZusatzNachricht,
 };
-use crate::app::{Message, Workspace};
+use crate::app::Message;
 use crate::foto::Abbildung;
 use crate::inspektor::{InspektorReiter, gewaehlte_zeile};
 use crate::inspektor_unsicher::{eintrag, gezeigte_stelle};
@@ -1120,7 +1120,7 @@ impl Zusatz for Bildausschnitte {
         let ZusatzNachricht::Bildausschnitte(n) = n else {
             return Task::none();
         };
-        if k.workspace == Workspace::Seiten {
+        if !k.workspace.mit_seite() {
             return Task::none();
         }
         if n == Nachricht::IstKurzschrift {

@@ -191,7 +191,7 @@ fn programm_antwortet_und_endet() {
     let aus = p.wait_with_output().unwrap();
     assert!(aus.status.success());
     let a: Value = serde_json::from_slice(&aus.stdout).unwrap();
-    assert_eq!(a["result"]["tools"].as_array().unwrap().len(), 6);
+    assert_eq!(a["result"]["tools"].as_array().unwrap().len(), 12);
 }
 
 const S01: &str = "Heft/S01.json";

@@ -296,6 +296,7 @@ fn bezeichnung(key: &Key, m: Modifiers) -> String {
             s.push_str(match n {
                 Named::ArrowUp => "↑",
                 Named::ArrowDown => "↓",
+                Named::ArrowRight => "→",
                 Named::PageUp => "Bild↑",
                 Named::PageDown => "Bild↓",
                 Named::Enter => "Enter",

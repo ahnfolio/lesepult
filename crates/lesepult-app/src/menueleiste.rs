@@ -21,7 +21,7 @@ use crate::weitergabe::WeitergabeNachricht;
 /// Kennungen aller eigenen Einträge (Standardeinträge wie „Dienste“ kommen von macOS).
 /// „Beenden“ ist ein eigener Eintrag, damit es wie das Schließen des Fensters erst
 /// speichert und auf das Ergebnis wartet (R38, R41).
-pub const IDS: [&str; 32] = [
+pub const IDS: [&str; 33] = [
     "beenden",
     "einstellungen",
     "oeffnen",
@@ -37,6 +37,7 @@ pub const IDS: [&str; 32] = [
     "ansicht-seiten",
     "ansicht-abschreiben",
     "ansicht-pruefen",
+    "ansicht-aufbereiten",
     "markierungen",
     "gekoppelt",
     "einpassen",
@@ -63,11 +64,12 @@ pub const ID_NEUE_FASSUNG: &str = "neue-fassung";
 
 /// Kürzel (Zeichen klein, mit Umschalt?), die die Systemleiste selbst auslöst. Regel R34:
 /// „Suchen“ ist Cmd+Umschalt+F; Cmd+F gehört im Zeileneditor zu „falsch gelesen“.
-const KUERZEL_DER_LEISTE: [(&str, bool); 11] = [
+const KUERZEL_DER_LEISTE: [(&str, bool); 12] = [
     ("q", false),
     ("1", false),
     ("2", false),
     ("3", false),
+    ("4", false),
     ("o", false),
     ("e", false),
     ("w", false),
@@ -95,6 +97,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "ansicht-seiten" => Message::WorkspaceWaehlen(Workspace::Seiten),
         "ansicht-abschreiben" => Message::WorkspaceWaehlen(Workspace::Abschreiben),
         "ansicht-pruefen" => Message::WorkspaceWaehlen(Workspace::Pruefen),
+        "ansicht-aufbereiten" => Message::WorkspaceWaehlen(Workspace::Aufbereiten),
         "markierungen" => Message::MarkenUmschalten,
         "gekoppelt" => Message::KopplungUmschalten,
         "einpassen" => Message::FotoEinpassen,
@@ -306,6 +309,7 @@ mod macos {
             eintrag("ansicht-seiten", "Seiten", Some("CmdOrCtrl+1")),
             eintrag("ansicht-abschreiben", "Abschreiben", Some("CmdOrCtrl+2")),
             eintrag("ansicht-pruefen", "Prüfen", Some("CmdOrCtrl+3")),
+            eintrag("ansicht-aufbereiten", "Aufbereiten", Some("CmdOrCtrl+4")),
         ];
         let schalter = [
             eintrag("markierungen", "Markierungen", None),
@@ -328,6 +332,7 @@ mod macos {
                 &ansichten[0],
                 &ansichten[1],
                 &ansichten[2],
+                &ansichten[3],
                 &trenner(),
                 &schalter[0],
                 &schalter[1],
