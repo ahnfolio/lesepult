@@ -2,7 +2,7 @@
 
 use super::EintragOrt;
 use super::antworten::{Antwort, AntwortArt};
-use super::geschrieben::{Angabe, Herkunft};
+use super::geschrieben::{Angabe, Herkunft, ist_wiederholung};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sicherheit {
@@ -96,7 +96,12 @@ pub fn wie_geschrieben(a: &Angabe) -> Gemeint {
         Herkunft::Ungelesen => Gemeint::fragen("", Grund::Ungelesen),
         Herkunft::Abweichend => Gemeint::fragen(
             &a.text,
-            Grund::Offen("„〃“ passt nicht zum Eintrag darüber".into()),
+            Grund::Offen(match &a.vorschlag {
+                Some(v) if a.text.is_empty() => format!("„〃“, im Eintrag davor steht „{v}“"),
+                Some(v) => format!("„〃“ passt nicht, im Eintrag davor steht „{v}“"),
+                None if a.text.is_empty() => "„〃“, im Eintrag davor steht nichts".into(),
+                None => "„〃“ passt nicht zum Eintrag davor".into(),
+            }),
         ),
         _ if a.text.is_empty() && a.unsicher => {
             Gemeint::fragen("", Grund::Offen("nicht lesbar".into()))
@@ -111,11 +116,20 @@ pub fn wie_geschrieben(a: &Angabe) -> Gemeint {
     }
 }
 
+/// Gilt die Antwort für das, was heute dasteht? Ein Wiederholungszeichen bleibt dasselbe, auch
+/// wenn erst später feststand, was darüber gemeint ist.
+fn gilt_noch(a: &Antwort, heute: &Angabe) -> bool {
+    a.geschrieben == heute.text
+        || heute.herkunft == Herkunft::AusZeileDarueber
+            && (a.geschrieben.is_empty()
+                || a.art != AntwortArt::Abgelehnt && ist_wiederholung(&a.geschrieben))
+}
+
 /// Wendet die Antwort `a` auf das Ergebnis der Regeln an. Steht heute anderes da als beim
 /// Antworten, gilt sie nicht mehr und wird nur noch als `alte_antwort` genannt.
 pub fn antwort_anwenden(g: Gemeint, geschrieben: &Angabe, a: Option<&Antwort>) -> Gemeint {
     let Some(a) = a else { return g };
-    if a.geschrieben != geschrieben.text {
+    if !gilt_noch(a, geschrieben) {
         return Gemeint {
             sicherheit: Sicherheit::Fragen,
             alte_antwort: Some(a.wert.clone()),
@@ -124,7 +138,7 @@ pub fn antwort_anwenden(g: Gemeint, geschrieben: &Angabe, a: Option<&Antwort>) -
     }
     let (wert, vermutet) = match a.art {
         AntwortArt::Bestaetigt | AntwortArt::Ueberschrieben => (&a.wert, g.vermutet),
-        AntwortArt::Abgelehnt => (&geschrieben.text, false),
+        AntwortArt::Abgelehnt => (&a.geschrieben, false),
     };
     Gemeint {
         unsicher: g.unsicher,

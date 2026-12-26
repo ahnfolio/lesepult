@@ -4,16 +4,18 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
-use lesepult_kern::aufbereiten::abkuerzungen::{ausgeschrieben, mehrdeutig, vorname};
+use lesepult_kern::aufbereiten::abkuerzungen::{ausgeschrieben, mehrdeutig};
 use lesepult_kern::aufbereiten::antworten::{Ablage, GemeintFeld};
 use lesepult_kern::aufbereiten::erschliessen::Hausfund;
 use lesepult_kern::aufbereiten::fassung::{
     Aufbereitet, AufbereitetePerson, Fassung, Frage, OHNE_PLATZ,
 };
 use lesepult_kern::aufbereiten::gemeint::{Gemeint, Grund, Sicherheit};
-use lesepult_kern::aufbereiten::geschrieben::{Angabe, GeschriebenerEintrag, Herkunft};
+use lesepult_kern::aufbereiten::geschrieben::{
+    Angabe, GeschriebenerEintrag, Herkunft, mit_wiederholung,
+};
 use lesepult_kern::aufbereiten::kennungen::Ungeklaert;
-use lesepult_kern::aufbereiten::regelwerk::KurzArt;
+use lesepult_kern::aufbereiten::regelwerk::{KurzArt, Regelwerk};
 use lesepult_kern::aufbereiten::vorschlaege::Abgelehnt;
 use lesepult_kern::aufbereiten::zaehlung::gruppe;
 use lesepult_kern::aufbereiten::{EintragOrt, PersonOrt};
@@ -263,7 +265,7 @@ fn seitenname(rel: &str) -> &str {
 fn roh(a: &Angabe) -> String {
     match a.herkunft {
         Herkunft::Ungelesen => KURZSCHRIFT.into(),
-        Herkunft::AusZeileDarueber => "〃".into(),
+        Herkunft::AusZeileDarueber => a.zeichen.clone().unwrap_or_else(|| "〃".into()),
         Herkunft::Abweichend if a.text.is_empty() => "〃".into(),
         _ if a.unsicher && a.text.is_empty() => "[?]".into(),
         _ if a.unsicher => format!("[?{}]", a.text),
@@ -386,7 +388,7 @@ fn lassen(geschrieben: &str) -> Knopf {
 }
 
 pub(super) fn titel(e: &GeschriebenerEintrag) -> String {
-    let jahr = e.datum.as_deref().and_then(|d| d.get(..4)).unwrap_or("");
+    let jahr = e.datum.text.get(..4).unwrap_or("");
     format!("{} {jahr}", art(e)).trim_end().to_owned()
 }
 
@@ -450,6 +452,22 @@ fn angabe(p: &AufbereitetePerson, feld: GemeintFeld) -> (&Gemeint, &Angabe) {
         GemeintFeld::Vorname => (&p.vorname, &p.geschrieben.vorname),
         GemeintFeld::Name => (&p.name, &p.geschrieben.name),
         _ => (&p.beruf, &p.geschrieben.beruf),
+    }
+}
+
+/// Was `text` ausgeschrieben heißen kann.
+fn bedeutungen(text: &str, feld: GemeintFeld, regeln: &Regelwerk) -> Vec<String> {
+    let art = match feld {
+        GemeintFeld::Vorname => KurzArt::Vorname,
+        GemeintFeld::Beruf => KurzArt::Beruf,
+        _ => return vec![text.to_owned()],
+    };
+    match mehrdeutig(text, art, regeln).into_iter().next() {
+        Some((_, moeglich)) if moeglich.is_empty() => vec![text.to_owned()],
+        Some((kurz, moeglich)) => (moeglich.iter())
+            .map(|w| ausgeschrieben(text, art, &kurz, w, regeln))
+            .collect(),
+        None => vec![ausgeschrieben(text, art, "", "", regeln)],
     }
 }
 
@@ -604,22 +622,16 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                         continue;
                     }
                     let mut knoepfe = Vec::new();
+                    if let Some(v) = &a.vorschlag {
+                        let voll = bedeutungen(v, *feld, regeln);
+                        knoepfe.extend(voll.iter().map(|v| wert_knopf(v)));
+                    }
                     let text = match &g.alte_antwort {
                         Some(alt) => {
-                            knoepfe.push(wert_knopf(alt));
+                            knoepfe.retain(|k| k.text != *alt);
+                            knoepfe.insert(0, wert_knopf(alt));
                             if *feld == GemeintFeld::Vorname {
-                                let voll = match mehrdeutig(&a.text, KurzArt::Vorname, regeln)
-                                    .into_iter()
-                                    .next()
-                                {
-                                    Some((k, m)) => m
-                                        .iter()
-                                        .map(|w| {
-                                            ausgeschrieben(&a.text, KurzArt::Vorname, &k, w, regeln)
-                                        })
-                                        .collect(),
-                                    None => vorname(a, regeln).wert.into_iter().collect::<Vec<_>>(),
-                                };
+                                let voll = bedeutungen(&a.text, *feld, regeln);
                                 knoepfe.extend(
                                     voll.iter().filter(|v| *v != alt).map(|v| wert_knopf(v)),
                                 );
@@ -630,7 +642,8 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                         }
                         None => g.grund.als_text(),
                     };
-                    if g.alte_antwort.is_none() && !a.text.is_empty() {
+                    if g.alte_antwort.is_none() && !a.text.is_empty() && !mit_wiederholung(&a.text)
+                    {
                         knoepfe.push(knopf("so lassen", Wahl::Nein));
                     }
                     knoepfe.push(knopf("anderes …", Wahl::Eigenes));
@@ -710,11 +723,17 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                             }
                             None => format!("Haus: {}", h.grund.als_text()),
                         };
+                        let vorschlag = e.geschrieben.hausnummer.vorschlag.as_ref();
+                        let vorschlag = vorschlag.filter(|v| h.alte_antwort.as_ref() != Some(v));
+                        knoepfe.extend(vorschlag.map(|v| wert_knopf(v)));
                         knoepfe.push(knopf("eintragen …", Wahl::Eigenes));
                         knoepfe.push(lassen(&hausnummer(ort)));
                         (
                             PunktArt::Haus {
-                                moeglich: h.alte_antwort.iter().chain(&h.wert).cloned().collect(),
+                                moeglich: (h.alte_antwort.iter().chain(&h.wert))
+                                    .chain(vorschlag)
+                                    .cloned()
+                                    .collect(),
                             },
                             text,
                             knoepfe,
@@ -784,21 +803,23 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                     )
                 }
                 Frage::Datum(ort) => {
-                    let roh = nach_ort
-                        .get(ort)
-                        .and_then(|e| e.geschrieben.datum.clone())
-                        .unwrap_or_default();
-                    let text = if roh.is_empty() {
-                        "Das Datum fehlt".into()
-                    } else {
-                        format!("„{roh}“ ist kein Datum")
+                    let Some(e) = nach_ort.get(ort) else { continue };
+                    let d = &e.geschrieben.datum;
+                    let roh = d.text.clone();
+                    let text = match &d.vorschlag {
+                        Some(v) => format!("„〃“, im Eintrag davor steht {}", datum_lang(v)),
+                        None if d.herkunft == Herkunft::Abweichend => {
+                            "„〃“, im Eintrag davor steht nichts".into()
+                        }
+                        None if roh.is_empty() => "Das Datum fehlt".into(),
+                        None => format!("„{roh}“ ist kein Datum"),
                     };
-                    (
-                        PunktArt::Datum,
-                        text,
-                        vec![knopf("eintragen …", Wahl::Eigenes), lassen(&roh)],
-                        vec![stelle(ort, None, roh)],
-                    )
+                    let mut knoepfe: Vec<Knopf> = (d.vorschlag.iter())
+                        .map(|v| knopf(datum_lang(v), Wahl::Wert(v.clone())))
+                        .collect();
+                    knoepfe.push(knopf("eintragen …", Wahl::Eigenes));
+                    knoepfe.push(lassen(&roh));
+                    (PunktArt::Datum, text, knoepfe, vec![stelle(ort, None, roh)])
                 }
                 Frage::Rolle(o) => {
                     let Some(p) = person(o) else { continue };
@@ -915,9 +936,9 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
             Zeile {
                 ort: g.ort.clone(),
                 zeilen: g.zeilen.clone(),
-                titel: match (&e.datum.wert, &g.datum) {
-                    (Some(d), _) | (None, Some(d)) => datum_lang(d),
-                    _ => "ohne Datum".into(),
+                titel: match (e.datum.wert.as_deref(), g.datum.text.as_str()) {
+                    (None, "") => "ohne Datum".into(),
+                    (d, roh) => datum_lang(d.unwrap_or(roh)),
                 },
                 unter: format!("{} · {}", art(g), seitenname(&g.ort.rel)),
                 geschrieben: geschrieben(e),

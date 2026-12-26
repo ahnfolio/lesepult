@@ -105,7 +105,7 @@ Seiten anderer Projekte haben dasselbe Format; die Dickert-Felder (`band`, `eint
 
 ## Stand der Seite
 
-- `status` (optional): `offen` | `bearbeitung` | `geprueft` – setzt die Prüf-App; `geprueft: true` bleibt wie bisher gesetzt, wenn geprüft. `bearbeitet`: Datum der letzten Änderung in der App (JJJJ-MM-TT). Agenten lassen beides unverändert.
+- `status` (optional): `offen` | `bearbeitung` | `geprueft` – setzt die Prüf-App; `geprueft: true` bleibt wie bisher gesetzt, wenn geprüft. `bearbeitet`: Datum der letzten Änderung in der App (JJJJ-MM-TT). Agenten und Skripte lassen beides unverändert; Seiten, die eine KI über Lesepult (MCP) ändert, stehen danach auf `bearbeitung`.
 
 ## Einträge
 
@@ -140,6 +140,7 @@ Seiten anderer Projekte haben dasselbe Format; die Dickert-Felder (`band`, `eint
 | `[v…v]` | unter der Zeile eingefügt (Zusatz, der zu dieser Zeile gehört) |
 | `[□8. ⟨Kd⟩]` | umrahmt |
 | `{rot:…}`, `{blei:…}` | rote Farbe, Bleistift |
+| `}` allein in einer Spalte | gezeichnete Sammelklammer |
 
 Sonst: Rechtschreibung, Abkürzungen und Zeichensetzung wie im Original; `×`, `+`, `oo` bleiben Zeichen.
 

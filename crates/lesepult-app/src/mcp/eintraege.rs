@@ -6,15 +6,13 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use lesepult_kern::aufbereiten::geschrieben::ist_kurzschrift;
-use lesepult_kern::sammeln::seite_aendern;
-use lesepult_kern::seite::{Seite, SeitenStand};
+use lesepult_kern::seite::Seite;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use super::aufbereiten::satz;
-use super::{GEAENDERT, Inhalt, Quellen, als_text, angabe, oeffnen};
+use super::{Inhalt, Quellen, als_text, oeffnen, seite_schreiben, ueberschreiben};
 use crate::aufbereiten::fragen::datum_lesen;
-use crate::speicherdienst::Uhr;
 use crate::zusaetze::eintraege::{ARTEN, eintrag_neu};
 
 pub const FELDER: [&str; 5] = ["datum", "hausnummer", "alter", "ursache", "bemerkung"];
@@ -293,9 +291,6 @@ fn setzen(
 
 /// Trägt ein. Bei `Err` ist `s` womöglich halb geändert und nicht zu speichern.
 fn eintragen(s: &mut Seite, neu: &[Neu], ueberschreiben: bool) -> Result<Bericht, String> {
-    if s.stand_der_seite() == SeitenStand::Geprueft {
-        return Err("Die Seite ist geprüft; die KI ändert sie nicht. Den Stand kann nur ein Mensch in Lesepult zurücksetzen. Nichts geschrieben.".into());
-    }
     let nicht = |i: usize, e: String| format!("{}. Angabe: {e} Nichts geschrieben.", i + 1);
     let mut b = Bericht::default();
     for (i, x) in neu.iter().enumerate() {
@@ -431,35 +426,9 @@ pub fn schreiben(q: &Quellen, a: &Value) -> Inhalt {
         }
         neu.push(e);
     }
-    let ueberschreiben = a["ueberschreiben"].as_bool().unwrap_or(false);
-    let fassung = angabe(a, "fassung")?;
-    let o = oeffnen(q, a)?;
-    let (gelesen, stand) = o.seite(a)?;
-    if fassung != stand {
-        return Err(GEAENDERT.into());
-    }
-    let uhr = Uhr::default();
-    let mut ergebnis = Err(GEAENDERT.to_owned());
-    let (_, neue) = seite_aendern(
-        &o.projekt,
-        angabe(a, "seite")?,
-        o.frist,
-        &uhr.stempel(),
-        &mut |s| {
-            // Zwischen Prüfen und Schreiben geändert: Die Nummern könnten anderes meinen.
-            if *s != gelesen {
-                return 0;
-            }
-            ergebnis = eintragen(s, &neu, ueberschreiben);
-            let zahl = ergebnis
-                .as_ref()
-                .map_or(0, |b| b.neu.len() + b.geaendert.len());
-            if zahl > 0 {
-                s.als_bearbeitet(&uhr.heute());
-            }
-            zahl as u32
-        },
-    )
-    .map_err(|e| format!("Nicht geschrieben: {e}"))?;
-    Ok(als_text(format!("{}Fassung {neue}\n", ergebnis?.text())))
+    let ueberschreiben = ueberschreiben(a);
+    seite_schreiben(&oeffnen(q, a)?, a, &mut |s| {
+        let b = eintragen(s, &neu, ueberschreiben)?;
+        Ok((!b.neu.is_empty() || !b.geaendert.is_empty(), b.text()))
+    })
 }

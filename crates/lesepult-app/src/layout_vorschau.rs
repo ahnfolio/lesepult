@@ -27,7 +27,7 @@ use lesepult_kern::bilder;
 use lesepult_kern::datei::{FristFehler, mit_frist_ergebnis};
 use lesepult_kern::felder::zuschnitt;
 use lesepult_kern::layout::{
-    Layout, Paar, Zuordnung, anwenden, layout, layout_im_zuschnitt, zuordnen,
+    Layout, Paar, Zuordnung, anwenden, layout, layout_im_zuschnitt, zuordnen_seite,
 };
 use lesepult_kern::ort::Projekt;
 use lesepult_kern::seite::Seite;
@@ -116,7 +116,7 @@ pub struct Vorschau {
 impl Vorschau {
     /// Vorschau für die Seite, wie sie jetzt ist.
     pub fn neu(o: &OffeneSeite, layout: Layout) -> Vorschau {
-        let (zuordnung, paare) = zuordnen(&o.seite, &layout);
+        let (zuordnung, paare) = zuordnen_seite(&o.seite, &layout);
         Vorschau {
             layout,
             zuordnung,
@@ -317,7 +317,7 @@ impl App {
         let paare = if v.revision == o.revision && v.stand == o.stand {
             v.paare.clone()
         } else {
-            zuordnen(&o.seite, &v.layout).1
+            zuordnen_seite(&o.seite, &v.layout).1
         };
         o.aendern_als("Felder aus dem Foto", |s| anwenden(s, &v.layout, &paare));
         o.feld_auswahl = None;

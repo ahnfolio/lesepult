@@ -5,9 +5,9 @@ use super::abkuerzungen::{Abkuerzung, Festgelegt, beruf, sammeln, vorname};
 use super::antworten::{Ablage, Antwort, AntwortArt, GemeintFeld};
 use super::besitzer::Besitzerbestand;
 use super::erschliessen::{Hausfund, hauptperson, haus_erschliessen, voller_name};
-use super::gemeint::{Gemeint, Grund, Sicherheit, antwort_anwenden};
+use super::gemeint::{Gemeint, Grund, Sicherheit, antwort_anwenden, wie_geschrieben};
 use super::geschrieben::{
-    Angabe, GeschriebenePerson, GeschriebenerEintrag, Herkunft, eintraege_lesen,
+    Angabe, GeschriebenePerson, GeschriebenerEintrag, Herkunft, eintraege_lesen_mit,
 };
 use super::haushalt::{Wohnt, ist_taeufling, wohnt};
 use super::hausnummer::hausnummer;
@@ -167,16 +167,13 @@ impl<'a> Antworten<'a> {
 fn datum(e: &GeschriebenerEintrag, a: Option<&Antwort>) -> Gemeint {
     static ISO: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^\d{4}(-(0\d|1[0-2])(-([0-2]\d|3[01]))?)?$").unwrap());
-    let g = Angabe {
-        text: e.datum.clone().unwrap_or_default(),
-        ..Angabe::default()
-    };
-    let roh = if ISO.is_match(&g.text) {
-        Gemeint::klar(&g.text, Grund::WieGeschrieben)
+    let g = &e.datum;
+    let roh = if ISO.is_match(&g.text) || g.herkunft == Herkunft::Abweichend {
+        wie_geschrieben(g)
     } else {
         Gemeint::fragen("", Grund::Offen("kein Datum".into()))
     };
-    antwort_anwenden(roh, &g, a)
+    antwort_anwenden(roh, g, a)
 }
 
 /// Steht am Eintrag gar keine Hausnummer?
@@ -270,10 +267,16 @@ pub fn berechnen(
 ) -> Fassung {
     let regeln = &ablage.regeln;
     let antworten = Antworten::neu(ablage);
-    let geschrieben = eintraege_lesen(bestand, &|o| {
+    let aufnahme = |o: &EintragOrt| {
         antworten
             .eintrag(o, GemeintFeld::Aufnahme)
             .map(|a| a.art != AntwortArt::Abgelehnt)
+    };
+    let geschrieben = eintraege_lesen_mit(bestand, &aufnahme, &|o, person, feld| {
+        antworten
+            .finden(o, person, feld)
+            .filter(|a| a.art != AntwortArt::Abgelehnt && a.geschrieben.is_empty())
+            .map(|a| a.wert.clone())
     });
     let gruppen = familiennamen(&geschrieben, regeln);
 

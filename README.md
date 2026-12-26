@@ -63,6 +63,7 @@ Lesepult lässt sich ganz ohne KI-Programm nutzen, dann bleiben Fotos und Texte 
 Unter Windows steht dort der Pfad zu `Lesepult.exe`, mit doppelten `\\`.
 
 - Fotos und Texte, die sich die KI ansieht, gehen an deren Anbieter.
+- Die KI kann zu neuen Fotos Seiten anlegen, Zeilen erkennen lassen, abschreiben und suchen. Prüfen muss ein Mensch.
 - Vorhandenen Text soll die KI nur auf ausdrücklichen Wunsch ersetzen. Geprüfte Seiten sind gesperrt.
 - Eine KI verliest sich: jede Seite gegenlesen.
 

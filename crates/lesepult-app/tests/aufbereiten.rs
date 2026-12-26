@@ -1065,3 +1065,64 @@ fn filter_und_tasten_der_abkuerzungen() {
     p.k(K::Filter(Filter::VonDir));
     assert!(sichtbar(&p.app, "Keine"));
 }
+
+// ---------- Gänsefüßchen ----------
+
+/// Seite 9002 beginnt mit Gänsefüßchen; darüber, auf 9001, steht „Joh. Beispiel Weber 31“.
+#[test]
+fn gaensefuesschen_am_seitenanfang() {
+    let mut p = oeffnen_nach(&["eintraege"], |daten| {
+        let e = vec![
+            vater(1, "\"", "\"", "Franz", "\"", ""),
+            vater(2, "\"", "13", "Adam", "\"", ""),
+        ];
+        let zeilen = ["\" Franz \" \"", "\" Adam \" 13"];
+        schreiben(daten, "V/SAM_9002.json", &seite(&zeilen, e));
+    });
+    p.fehlt();
+    p.n(N::Umfang(Umfang::Seite("V/SAM_9002.json".into())));
+    let z = p.zeilen()[0].clone();
+    assert_eq!(z.geschrieben, ["Franz 〃, 〃"]);
+    let fragen: Vec<(&str, &str)> = (z.punkte.iter())
+        .map(|p| (p.text.as_str(), p.knoepfe[0].text.as_str()))
+        .collect();
+    assert_eq!(
+        fragen,
+        [
+            ("„〃“, im Eintrag davor steht „Beispiel“", "Beispiel"),
+            ("Haus: „〃“, im Eintrag davor steht „31“", "31"),
+            ("„〃“, im Eintrag davor steht 12. Mai 1808", "12. Mai 1808"),
+        ]
+    );
+    assert_eq!(p.zeilen()[1].punkte.len(), 2);
+    // Erst unten antworten, dann oben: Beides gilt, nichts wird neu gefragt.
+    let beantworten = |p: &mut Probe, zeile: usize| {
+        let z = p.zeilen()[zeile].clone();
+        for x in &z.punkte {
+            p.n(N::Antworten {
+                ort: z.ort.clone(),
+                punkt: x.schluessel.clone(),
+                wahl: x.knoepfe[0].wahl.clone(),
+            });
+        }
+    };
+    let (ort, punkt) = (
+        p.zeilen()[1].ort.clone(),
+        p.zeilen()[1].punkte[0].schluessel.clone(),
+    );
+    p.n(N::Antworten {
+        ort,
+        punkt,
+        wahl: Wahl::Wert("Beispiel".into()),
+    });
+    assert_eq!(p.zeilen()[1].punkte.len(), 1);
+    beantworten(&mut p, 0);
+    // Das Datum darunter folgt der Antwort darüber von selbst.
+    assert!(p.liste().is_empty(), "{:?}", p.zeilen());
+    let a = &p.app.projekt().unwrap().aufbereiten;
+    let adam = (a.fassung().unwrap().eintraege.iter())
+        .find(|e| e.personen[0].vorname.wert.as_deref() == Some("Adam"))
+        .unwrap();
+    assert_eq!(adam.datum.wert.as_deref(), Some("1808-05-12"));
+    assert_eq!(adam.personen[0].name.wert.as_deref(), Some("Beispiel"));
+}

@@ -8,7 +8,6 @@ use iced::widget::{
     Column, Row, button, column, container, opaque, row, scrollable, space, text, text_input,
 };
 use iced::{Alignment, Color, Element, Length, Task, Theme};
-use lesepult_kern::ort::Muster;
 use lesepult_kern::seite::SeitenStand;
 use lesepult_kern::uebersicht::SeiteKurz;
 
@@ -296,8 +295,7 @@ fn ansicht(tab: &ProjektTab) -> Element<'_, Message> {
             .align_y(Alignment::Center),
         );
     }
-    // Wie in der Übersicht: Nur freie Projekte wachsen mit ihrem Fotoordner.
-    if tab.projekt.fotos.is_some() && tab.projekt.muster == Muster::Frei {
+    if tab.projekt.fotos.is_some() {
         unten = unten.push(
             button(
                 row![
@@ -316,7 +314,7 @@ fn ansicht(tab: &ProjektTab) -> Element<'_, Message> {
         container(column![kopf, suche, chips].spacing(10)).padding(12),
         container(baum(tab)).height(Length::Fill),
     ];
-    if n > 0 || (tab.projekt.fotos.is_some() && tab.projekt.muster == Muster::Frei) {
+    if n > 0 || tab.projekt.fotos.is_some() {
         spalte = spalte
             .push(linie())
             .push(container(unten).padding(12).width(Length::Fill));

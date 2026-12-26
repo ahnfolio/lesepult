@@ -183,6 +183,45 @@ pub fn zuordnen(s: &Seite, l: &Layout) -> (Zuordnung, Vec<Paar>) {
     (art, paare)
 }
 
+/// Trägt noch keine Zeile etwas Eigenes (Text, Notiz, Rahmen …), nur eine Lage?
+fn nur_lagen(s: &Seite) -> bool {
+    const LAGE: [&str; 9] = [
+        "n",
+        "y",
+        "x0",
+        "x1",
+        "grundlinie",
+        "spalten",
+        "feld",
+        "seite_teil",
+        "text",
+    ];
+    (0..s.zeilen_anzahl()).all(|i| {
+        s.zeile(i).is_some_and(|z| {
+            z.keys().all(|k| LAGE.contains(&k.as_str()))
+                && z.get("text")
+                    .and_then(Value::as_str)
+                    .is_none_or(|t| t.trim().is_empty())
+        })
+    })
+}
+
+/// Wie [`zuordnen`], für die ganze Seite. Sind alle Zeilen noch leer, zählt nur die neue
+/// Erkennung: Alte Lagen stehen nach dem Drehen in falscher Reihenfolge und kämen sonst
+/// doppelt vor.
+pub fn zuordnen_seite(s: &Seite, l: &Layout) -> (Zuordnung, Vec<Paar>) {
+    if s.zeilen_anzahl() == 0 || !nur_lagen(s) {
+        return zuordnen(s, l);
+    }
+    let paare: Vec<Paar> = l
+        .bloecke
+        .iter()
+        .enumerate()
+        .flat_map(|(b, bl)| bl.zeilen.iter().map(move |v| (None, Some((b, v.clone())))))
+        .collect();
+    (Zuordnung::MitNeuenZeilen { neu: paare.len() }, paare)
+}
+
 // ---------- Anwenden ----------
 
 /// Ersetzt `felder` (an seiner Stelle, sonst vor `zeilen`).
@@ -344,10 +383,14 @@ fn alte_felder_uebertragen(s: &Seite, l: &Layout, neu: &mut [Value]) -> AlteFeld
 /// Die Zeilen stehen danach in der Reihenfolge der Paare; Nummern und Verweise ziehen mit,
 /// zum Schluss `ordnen`. Fehlt eine Zeile in `paare`, kommt sie ans Ende (ohne Vorschlag);
 /// doppelte Nennungen zählen einmal. **Nie wird Text verworfen oder eine Zeile gelöscht.**
-/// Ohne Blöcke bleibt die Seite, wie sie ist.
+/// Einzige Ausnahme: Sind alle Zeilen leer und nennt `paare` keine davon
+/// ([`zuordnen_seite`]), fallen die leeren weg. Ohne Blöcke bleibt die Seite, wie sie ist.
 pub fn anwenden(s: &mut Seite, l: &Layout, paare: &[Paar]) {
     if l.bloecke.is_empty() {
         return;
+    }
+    if paare.iter().any(|p| p.1.is_some()) && paare.iter().all(|p| p.0.is_none()) && nur_lagen(s) {
+        zeilen_mut(s).clear();
     }
     let anzahl = s.zeilen_anzahl();
     let mut gesehen = vec![false; anzahl];

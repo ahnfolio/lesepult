@@ -129,7 +129,10 @@ fn wiederholung_eingesetzt_erkannt() {
     // Eingesetzt wurde etwas anderes als darüber: nachfragen.
     assert_eq!(
         e[2].personen[0].name,
-        angabe("Beispiel", Herkunft::Abweichend)
+        Angabe {
+            vorschlag: Some("Muster".into()),
+            ..angabe("Beispiel", Herkunft::Abweichend)
+        }
     );
 }
 
@@ -151,18 +154,140 @@ fn wiederholung_ueber_zwei_zeilen() {
     }
 }
 
+/// So werden Gänsefüßchen beim Abschreiben getippt.
 #[test]
-fn wiederholung_nicht_ueber_die_seite() {
-    let seite = |z: &str, name: &str| {
-        let v = json!({"zeilen": [{"n": 1, "text": z}], "eintraege": [taufe(1, "12", "Gg.", name, "")]});
+fn getippte_gaensefuesschen() {
+    for zeichen in [
+        "〃",
+        "\"",
+        "„",
+        "“",
+        "”",
+        "„“",
+        ",,",
+        "''",
+        "-\"-",
+        "–„–",
+        "\".",
+        "dto.",
+        "[?\"]",
+        "\" \"",
+    ] {
+        // Als Feldwert, und in der Zeile bei schon eingesetztem Namen.
+        for feld in [zeichen, "Muster"] {
+            let e = lesen(
+                json!([{"n": 1, "text": "Gg. Muster 12"}, {"n": 2, "text": format!("Mich. {zeichen} 13")}]),
+                json!([
+                    taufe(1, "12", "Gg.", "Muster", ""),
+                    taufe(2, "13", "Mich.", feld, "")
+                ]),
+            );
+            let n = &e[1].personen[0].name;
+            assert_eq!(
+                (n.text.as_str(), n.herkunft),
+                ("Muster", Herkunft::AusZeileDarueber),
+                "{zeichen} / {feld}"
+            );
+        }
+    }
+    // Ein Wort in Gänsefüßchen wiederholt nichts.
+    let e = lesen(
+        json!([{"n": 1, "text": "Gg. Muster 12"}, {"n": 2, "text": "Mich. \"Lang\", Muster 13"}]),
+        json!([
+            taufe(1, "12", "Gg.", "Muster", ""),
+            taufe(2, "14", "Mich.", "\"Lang\"", "")
+        ]),
+    );
+    assert_eq!(
+        e[1].personen[0].name,
+        angabe("\"Lang\"", Herkunft::Geschrieben)
+    );
+    assert_eq!(e[1].hausnummer, angabe("14", Herkunft::Geschrieben));
+}
+
+#[test]
+fn nur_ein_teil_wiederholt() {
+    let e = lesen(
+        json!([{"n": 1, "text": "Joh. Gg. Muster"}, {"n": 2, "text": "\" Mich. \""}, {"n": 3, "text": "\" Jos. Ad. \""}]),
+        json!([
+            taufe(1, "", "Joh. Gg.", "Muster", ""),
+            taufe(2, "", "\" Mich.", "\"", ""),
+            taufe(3, "", "\" Jos. Ad.", "\"", "")
+        ]),
+    );
+    let v = &e[1].personen[0].vorname;
+    assert_eq!(
+        (v.text.as_str(), v.herkunft, v.zeichen.as_deref()),
+        ("Joh. Mich.", Herkunft::AusZeileDarueber, Some("\" Mich."))
+    );
+    // Welches Wort gemeint ist, steht hier nicht fest.
+    let v = &e[2].personen[0].vorname;
+    assert_eq!(*v, angabe("\" Jos. Ad.", Herkunft::Abweichend));
+    assert_eq!(e[2].personen[0].name.text, "Muster");
+}
+
+#[test]
+fn datum_wiederholt() {
+    let mit = |n: i64, datum: &str| {
+        let mut e = taufe(n, "", "Gg.", "Muster", "");
+        e["datum"] = json!(datum);
+        e
+    };
+    let e = lesen(
+        json!([{"n": 1, "text": "3. März Gg. Muster"}, {"n": 2, "text": "\" Gg. Muster"}, {"n": 3, "text": "\" Gg. Muster"}]),
+        json!([mit(1, "1809-03-03"), mit(2, "\""), mit(3, "1810-01-01")]),
+    );
+    assert_eq!(e[1].datum, angabe("1809-03-03", Herkunft::AusZeileDarueber));
+    // Ein festes Datum steht so nie in der Zeile und wird nicht verglichen.
+    assert_eq!(e[2].datum, angabe("1810-01-01", Herkunft::Geschrieben));
+}
+
+/// Steht auf der Seite davor oder bei jemandem mit anderer Rolle etwas, wird es nur vorgeschlagen.
+#[test]
+fn ueber_die_seite_nur_vorgeschlagen() {
+    let seite = |z: &str, namen: &[&str]| {
+        let e: Vec<Value> = namen
+            .iter()
+            .map(|n| {
+                let mut e = taufe(1, "12", "Gg.", n, "");
+                e["id"] = Value::Null;
+                e
+            })
+            .collect();
+        let v = json!({"zeilen": [{"n": 1, "text": z}], "eintraege": e});
         Seite::aus_bytes(v.to_string().as_bytes()).unwrap()
     };
-    let b = BTreeMap::from([
-        ("V/SAM_9001.json".into(), seite("Gg. Muster 12", "Muster")),
-        ("V/SAM_9002.json".into(), seite("Gg. 〃 12", "〃")),
-    ]);
+    let zwei = |rel: &str| {
+        BTreeMap::from([
+            (
+                "V/SAM_9001.json".into(),
+                seite("Gg. Muster 12", &["Muster"]),
+            ),
+            (rel.into(), seite("Gg. 〃 12", &["〃", "〃", "Muster"])),
+        ])
+    };
+    let vorgeschlagen = Angabe {
+        vorschlag: Some("Muster".into()),
+        ..angabe("", Herkunft::Abweichend)
+    };
+    let e = eintraege_lesen(&zwei("V/SAM_9002.json"), &|_| None);
+    assert_eq!(e[1].personen[0].name, vorgeschlagen);
+    assert_eq!(e[2].personen[0].name, vorgeschlagen);
+    // Ein anderer Band ist keine nächste Seite, eine leere Seite unterbricht.
+    let e = eintraege_lesen(&zwei("VI/SAM_9002.json"), &|_| None);
+    assert_eq!(e[1].personen[0].name, angabe("", Herkunft::Abweichend));
+    let mut b = zwei("V/SAM_9003.json");
+    b.insert("V/SAM_9002.json".into(), seite("", &[]));
     let e = eintraege_lesen(&b, &|_| None);
     assert_eq!(e[1].personen[0].name, angabe("", Herkunft::Abweichend));
+
+    let mut tod = taufe(2, "13", "Mich.", "\"", "");
+    tod["personen"][0]["rolle"] = json!("Verstorbener");
+    let e = lesen(
+        json!([{"n": 1, "text": "Gg. Muster 12"}, {"n": 2, "text": "Mich. \" 13"}]),
+        json!([taufe(1, "12", "Gg.", "Muster", ""), tod]),
+    );
+    assert_eq!(e[1].personen[0].name, vorgeschlagen);
 }
 
 #[test]

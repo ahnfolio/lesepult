@@ -1,5 +1,13 @@
 Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen, Desktop-App (Vorschau).
 
+## Neu in 0.6.0
+
+- **Ein verbundenes KI-Programm kann mehr:** Zu neuen Fotos Seiten anlegen, das Foto drehen, Felder und Zeilen erkennen, abschreiben, Zeilen ordnen, Wörter im ganzen Projekt ersetzen (erst mit Vorschau) und im Nachschlagewerk nachsehen und ergänzen. Vorhandenen Text ändert es nur, wenn du es verlangst; geprüfte Seiten nie. Gegenlesen musst du weiterhin. Ohne KI-Programm ändert sich nichts.
+- **Gänsefüßchen in „Aufbereiten“:** Steht in einer Zeile `"` oder „dito“, übernimmt „Aufbereiten“ die Angabe aus der Zeile darüber. Wo es nicht eindeutig ist, fragt es. Die Abschrift bleibt 1 zu 1.
+- **Foto drehen:** Wer danach Felder und Zeilen neu erkennen lässt, bekommt auf einer noch leeren Seite keine doppelten Zeilen mehr.
+
+Ein KI-Programm, das schon verbunden ist, vor dem Aktualisieren beenden und danach neu starten.
+
 ## Neu in 0.5.0
 
 Alles Neue betrifft den Bereich „Aufbereiten“ (Projekte mit dem Zusatz `eintraege`). Statt „Einträge“ stehen dort jetzt zwei Ansichten:

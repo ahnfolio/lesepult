@@ -593,9 +593,6 @@ impl App {
             return Task::none();
         };
         let (tab, p) = (t.id, t.projekt.clone());
-        if p.muster != Muster::Frei {
-            return Task::none();
-        }
         let Some(fotos) = p.fotos.clone() else {
             return self.neu_nachricht(NeuNachricht::OrdnerWaehlen);
         };

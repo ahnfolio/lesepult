@@ -3,13 +3,13 @@
 //!
 //! * [`vorpruefen`] prüft alle Angaben, bevor etwas geschrieben wird.
 //! * [`anlegen`] schreibt `projekt.json` und liest die Fotos ein; [`einlesen`] ergänzt in einem
-//!   vorhandenen freien Projekt nur die fehlenden Seiten.
+//!   vorhandenen Projekt nur die fehlenden Seiten.
 //! * **Nie** wird eine vorhandene Seite ersetzt oder ein Foto verändert. Ein Foto, das nicht
 //!   geht, steht im [`Bericht`] und hält die anderen nicht auf.
 //!
 //! Alles hier liest und schreibt Dateien: nie im Oberflächen-Thread aufrufen.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -23,7 +23,7 @@ use crate::bilder;
 use crate::datei::{FristFehler, lesen, mit_frist_ergebnis};
 use crate::format::formatieren;
 use crate::layout::{Doppelseiten, Layout, anwenden, layout, zuordnen};
-use crate::ort::{self, Projekt};
+use crate::ort::{self, Muster, Projekt};
 use crate::seite::Seite;
 
 /// Endungen der Fotos, die Lesepult lesen kann (klein geschrieben).
@@ -55,6 +55,8 @@ pub struct Auftrag {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bericht {
     pub angelegt: usize,
+    /// Die angelegten Seiten (`rel`).
+    pub seiten: Vec<String>,
     /// Seiten, die es schon gab (unverändert).
     pub vorhanden: usize,
     /// Fotos, in denen keine Schriftzeile gefunden wurde (`rel`); ihre Seiten sind angelegt.
@@ -380,11 +382,168 @@ fn seite_zu(foto: &str) -> String {
     format!("{}.json", foto.rsplit_once('.').map_or(&*foto, |(s, _)| s))
 }
 
-/// Legt im freien Projekt `p` für jedes Foto aus `liste` ohne Seite eine an. Mehrere Fotos
-/// laufen zugleich; `fortschritt` bekommt (fertig, gesamt).
+/// Wo die Seite zu einem Foto hingehört.
+struct Ziel {
+    rel: String,
+    /// Angaben des Bandes (`ordner`, `unterordner`), nur beim Muster Dickert.
+    band: Option<(Value, Value)>,
+}
+
+/// Ordnet Fotos ihre Seiten zu. Beim Muster Dickert liegen die Seiten nach Bänden; welcher
+/// Fotoordner zu welchem Band gehört, sagen die vorhandenen Seiten. Geraten wird nicht.
+enum Ziele {
+    Frei,
+    Dickert {
+        /// Vorhandene Seiten: Name des Fotos (ohne Endung) → `rel`.
+        seiten: HashMap<String, String>,
+        /// Fotos, deren Name mehrmals vorkommt.
+        doppelt: HashSet<String>,
+        /// Fotoordner → je Band eine seiner Seiten.
+        baende: HashMap<String, BTreeMap<String, String>>,
+        daten: PathBuf,
+        frist: Duration,
+    },
+}
+
+/// Name eines Fotos ohne Ordner und Endung.
+fn stamm(foto: &str) -> &str {
+    let name = foto.rsplit('/').next().unwrap_or(foto);
+    name.rsplit_once('.').map_or(name, |(s, _)| s)
+}
+
+fn fotoordner(foto: &str) -> &str {
+    foto.rsplit_once('/').map_or("", |(o, _)| o)
+}
+
+impl Ziele {
+    fn neu(p: &Projekt, alle: &Fotoliste, frist: Duration) -> Result<Ziele, String> {
+        if p.muster == Muster::Frei {
+            return Ok(Ziele::Frei);
+        }
+        let seiten: HashMap<String, String> = ort::seitendateien(p)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|(rel, _)| (stamm(&rel).to_owned(), rel))
+            .collect();
+        let (mut gesehen, mut doppelt) = (HashSet::new(), HashSet::new());
+        let mut baende: HashMap<String, BTreeMap<String, String>> = HashMap::new();
+        for foto in &alle.fotos {
+            let name = stamm(foto);
+            if !gesehen.insert(name.to_owned()) {
+                doppelt.insert(name.to_owned());
+            }
+            if let Some(rel) = seiten.get(name) {
+                baende
+                    .entry(fotoordner(foto).to_owned())
+                    .or_default()
+                    .entry(fotoordner(rel).to_owned())
+                    .or_insert_with(|| rel.clone());
+            }
+        }
+        Ok(Ziele::Dickert {
+            seiten,
+            doppelt,
+            baende,
+            daten: p.daten.clone(),
+            frist,
+        })
+    }
+
+    fn ziel(&self, foto: &str) -> Result<Ziel, String> {
+        let Ziele::Dickert {
+            seiten,
+            doppelt,
+            baende,
+            daten,
+            frist,
+        } = self
+        else {
+            return Ok(Ziel {
+                rel: seite_zu(foto),
+                band: None,
+            });
+        };
+        let name = stamm(foto);
+        if doppelt.contains(name) {
+            return Err("Ein anderes Foto heißt genauso.".into());
+        }
+        if let Some(rel) = seiten.get(name) {
+            return Ok(Ziel {
+                rel: rel.clone(),
+                band: None,
+            });
+        }
+        let nummer = name.strip_prefix("SAM_").unwrap_or_default();
+        if nummer.is_empty() || !nummer.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("In diesem Projekt heißen die Fotos SAM_ und eine Zahl.".into());
+        }
+        // `foto_finden` sucht genau diese beiden Endungen.
+        if !(foto.ends_with(".JPG") || foto.ends_with(".jpg")) {
+            return Err("In diesem Projekt enden die Fotos auf .JPG oder .jpg.".into());
+        }
+        let baende = baende.get(fotoordner(foto));
+        let (band, nachbar) = match baende.map(|b| (b.len(), b.iter().next())) {
+            Some((1, Some(b))) => b,
+            Some(_) => return Err("Aus diesem Fotoordner kommen mehrere Bände.".into()),
+            None => {
+                return Err(
+                    "Der Band ist nicht bekannt: Zu diesem Fotoordner gibt es noch keine Seite."
+                        .into(),
+                );
+            }
+        };
+        let doc: Value = lesen(&daten.join(nachbar), *frist)
+            .map_err(|e| e.to_string())
+            .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
+            .map_err(|e| format!("{nachbar} ist nicht lesbar: {e}"))?;
+        Ok(Ziel {
+            rel: format!("{band}/{name}.json"),
+            band: Some((doc["ordner"].clone(), doc["unterordner"].clone())),
+        })
+    }
+}
+
+/// Die Fotos ohne Seite, in der Reihenfolge der Liste, und Fotos, aus denen keine Seite werden
+/// kann („Foto: Grund“). Liest nur.
+pub fn ohne_seite(
+    p: &Projekt,
+    alle: &Fotoliste,
+    frist: Duration,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let ziele = Ziele::neu(p, alle, frist)?;
+    let vorhanden: HashSet<String> = ort::seitendateien(p)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(rel, _)| rel.to_lowercase())
+        .collect();
+    let (mut offen, mut gruende) = (Vec::new(), Vec::new());
+    for foto in &alle.fotos {
+        match ziele.ziel(foto) {
+            Ok(z) if vorhanden.contains(&z.rel.to_lowercase()) => {}
+            Ok(_) => offen.push(foto.clone()),
+            Err(e) => gruende.push(format!("{foto}: {e}")),
+        }
+    }
+    Ok((offen, gruende))
+}
+
+/// Legt in `p` für jedes Foto aus `liste` ohne Seite eine an. Mehrere Fotos laufen zugleich;
+/// `fortschritt` bekommt (fertig, gesamt).
 pub fn einlesen(
     p: &Projekt,
     liste: &Fotoliste,
+    frist: Duration,
+    abbrechen: &AtomicBool,
+    fortschritt: &mut dyn FnMut(usize, usize),
+) -> Bericht {
+    einlesen_auswahl(p, liste, None, frist, abbrechen, fortschritt)
+}
+
+/// Wie [`einlesen`], nur für die Fotos in `nur`; `liste` nennt trotzdem alle.
+pub fn einlesen_auswahl(
+    p: &Projekt,
+    liste: &Fotoliste,
+    nur: Option<&BTreeSet<String>>,
     frist: Duration,
     abbrechen: &AtomicBool,
     fortschritt: &mut dyn FnMut(usize, usize),
@@ -394,15 +553,32 @@ pub fn einlesen(
         fehler: liste.fehler.clone(),
         ..Default::default()
     };
-    let mut offen: Vec<&String> = Vec::new();
+    let ziele = match Ziele::neu(p, liste, frist) {
+        Ok(z) => z,
+        Err(e) => {
+            bericht.fehler.push(e);
+            return bericht;
+        }
+    };
+    let mut offen: Vec<(&String, Ziel)> = Vec::new();
     let mut belegt: HashSet<String> = HashSet::new();
     let mut ohne_antwort = false;
     for foto in &liste.fotos {
+        if nur.is_some_and(|n| !n.contains(foto)) {
+            continue;
+        }
         if abbrechen.load(Ordering::Relaxed) {
             bericht.abgebrochen = true;
             break;
         }
-        let rel = seite_zu(foto);
+        let ziel = match ziele.ziel(foto) {
+            Ok(z) => z,
+            Err(e) => {
+                bericht.fehler.push(format!("{foto}: {e}"));
+                continue;
+            }
+        };
+        let rel = ziel.rel.clone();
         // `Projekt.json` wäre auf Mac und Windows dieselbe Datei wie `projekt.json`.
         if !ort::ist_seite(p, &rel) || ort::NICHT_SEITE.contains(&rel.to_lowercase().as_str()) {
             bericht.fehler.push(format!(
@@ -437,7 +613,7 @@ pub fn einlesen(
             ));
             continue;
         } else if belegt.insert(rel.to_lowercase()) {
-            offen.push(foto);
+            offen.push((foto, ziel));
             continue;
         }
         bericht.fehler.push(format!(
@@ -463,8 +639,10 @@ pub fn einlesen(
                     && haengt.load(Ordering::Relaxed) < HAENGT_GRENZE
                 {
                     let i = naechstes.fetch_add(1, Ordering::Relaxed);
-                    let Some(foto) = offen.get(i) else { break };
-                    let r = seite_anlegen(p, foto, frist.max(FOTO_FRIST), haengt);
+                    let Some((foto, ziel)) = offen.get(i) else {
+                        break;
+                    };
+                    let r = seite_anlegen(p, foto, ziel, frist.max(FOTO_FRIST), haengt);
                     ergebnisse
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
@@ -486,11 +664,12 @@ pub fn einlesen(
             Ok(Stand::Vorhanden) => bericht.vorhanden += 1,
             Ok(Stand::Angelegt { zeilen }) => {
                 bericht.angelegt += 1;
+                bericht.seiten.push(offen[i].1.rel.clone());
                 if zeilen == 0 {
-                    bericht.ohne_zeilen.push(offen[i].clone());
+                    bericht.ohne_zeilen.push(offen[i].0.clone());
                 }
             }
-            Err(e) => bericht.fehler.push(format!("{}: {e}", offen[i])),
+            Err(e) => bericht.fehler.push(format!("{}: {e}", offen[i].0)),
         }
     }
     if rest > 0 {
@@ -517,18 +696,30 @@ enum Stand {
 fn seite_anlegen(
     p: &Projekt,
     foto: &str,
+    ziel: &Ziel,
     frist: Duration,
     haengt: &AtomicUsize,
 ) -> Result<Stand, String> {
-    let rel = seite_zu(foto);
+    let rel = &ziel.rel;
     let foto = nfc(foto);
     let bild = foto.rsplit('/').next().unwrap_or(&foto);
-    let doc = json!({
-        "bild": bild,
-        "foto": foto,
-        "arbeitskopie": format!("_bilder/{}.jpg", rel.trim_end_matches(".json")),
-        "zeilen": [],
-    });
+    let arbeitskopie = format!("_bilder/{}.jpg", rel.trim_end_matches(".json"));
+    let doc = match &ziel.band {
+        None => json!({"bild": bild, "foto": foto, "arbeitskopie": arbeitskopie, "zeilen": []}),
+        Some((ordner, unterordner)) => json!({
+            "schema": 1,
+            "bild": bild,
+            "ordner": ordner,
+            "unterordner": unterordner,
+            "band": fotoordner(rel),
+            "arbeitskopie": arbeitskopie,
+            "drehung": 0,
+            "zeilen": [],
+            "eintraege": [],
+            "summen": [],
+            "fragen": [],
+        }),
+    };
     let mut seite = Seite::aus_bytes(doc.to_string().as_bytes()).map_err(|e| e.to_string())?;
     let (projekt, s) = (p.clone(), seite.clone());
     let l = mit_frist_ergebnis(frist, move || -> Result<Layout, String> {
@@ -555,7 +746,7 @@ fn seite_anlegen(
     }
     doc.insert("status".into(), json!("offen"));
     let zeilen = seite.zeilen_anzahl();
-    Ok(if neu_schreiben(&p.daten.join(&rel), &seite.zu_bytes())? {
+    Ok(if neu_schreiben(&p.daten.join(rel), &seite.zu_bytes())? {
         Stand::Angelegt { zeilen }
     } else {
         Stand::Vorhanden

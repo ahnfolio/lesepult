@@ -1022,7 +1022,7 @@ pub fn feld_uebernehmen(
 /// Ein Stück Auszeichnung, das in `neu` lose steht (von `zerlegen` nicht als
 /// Auszeichnung gelesen, also Text geblieben) und in `vorher` nicht so oft: halb
 /// Getipptes wie `[?` ohne Schluss, ein loses `⟨` oder eine Klammer.
-fn neue_lose_auszeichnung(vorher: &str, neu: &str) -> Option<String> {
+pub fn neue_lose_auszeichnung(vorher: &str, neu: &str) -> Option<String> {
     let alt = lose_auszeichnung(vorher);
     let mut neu = lose_auszeichnung(neu);
     for a in alt {
@@ -1039,11 +1039,19 @@ fn lose_auszeichnung(text: &str) -> Vec<String> {
         "{rot:", "{blei:", "[?", "[-", "-]", "[^", "^]", "[v", "[□", "(○", "[", "]",
     ];
     const ZEICHEN: [char; 6] = ['{', '}', '⟨', '⟩', '○', '□'];
+    use crate::auszeichnung::Teil;
     let mut aus = Vec::new();
-    for t in crate::auszeichnung::zerlegen(text) {
-        let crate::auszeichnung::Teil::Text { text: t, .. } = t else {
+    let teile = crate::auszeichnung::zerlegen(text);
+    let tab = |t: Option<&Teil>| t.is_none_or(|t| matches!(t, Teil::Tab));
+    for (i, t) in teile.iter().enumerate() {
+        let Teil::Text { text: t, .. } = t else {
             continue;
         };
+        // Eine `}` allein in ihrer Spalte ist die gezeichnete Sammelklammer.
+        let allein = tab(i.checked_sub(1).and_then(|i| teile.get(i))) && tab(teile.get(i + 1));
+        if allein && t.trim() == "}" {
+            continue;
+        }
         let mut rest = t.as_str();
         while let Some(c) = rest.chars().next() {
             if let Some(s) = STUECKE.iter().find(|s| rest.starts_with(**s)) {
@@ -1083,6 +1091,9 @@ pub fn quelltext_uebernehmen(
         return Err(anders_geaendert(Some(z)));
     }
     if let Some(los) = neue_lose_auszeichnung(vorher, neu) {
+        if los == "□" && neu.contains("□]") {
+            return Err("Umrahmtes steht als [□…], ohne □ vor der schließenden Klammer.".into());
+        }
         return Err(format!(
             "Die Auszeichnung ist unvollständig („{los}“ ohne Gegenstück) – nicht übernommen, der Text bleibt im Feld."
         ));

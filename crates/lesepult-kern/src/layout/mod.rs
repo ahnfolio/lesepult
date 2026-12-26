@@ -48,7 +48,7 @@ pub use linien::linien;
 pub use maske::{KLEINST_PX, erkennungsmaske, flecken_entfernen, seitenmaske, tintenmaske};
 pub use seitenflaeche::seitenflaeche;
 pub use zeilen::zeilen_im_block;
-pub use zuordnen::{anwenden, zuordnen};
+pub use zuordnen::{anwenden, zuordnen, zuordnen_seite};
 
 /// Ein Bund braucht bei [`Doppelseiten::Auto`] einen Schatten: mittlere Helligkeit des
 /// Bands unter diesem Anteil des Papiers (`zeilenlage.BUND_SCHATTEN`).

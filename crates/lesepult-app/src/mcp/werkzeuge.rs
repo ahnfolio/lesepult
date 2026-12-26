@@ -1,0 +1,365 @@
+//! Was `tools/list` nennt: Name, Beschreibung und Angaben jedes Werkzeugs. Die Beschreibungen
+//! sind die einzige Hilfe, die eine KI bekommt.
+
+use serde_json::{Value, json};
+
+use super::{TREFFER_HOECHSTENS, aufbereiten, eintraege, seiten};
+
+/// Die ganze Auszeichnung (`FORMAT.md`), soweit eine KI sie schreiben darf.
+const TEXT_HILFE: &str = "Eine Zeile, buchstabengetreu. Tabulator zwischen Spalten. \
+[?Wort] unsicher, [?] unlesbar, ⟨?⟩ für jedes Wort in Kurzschrift. \
+_Wort_ unterstrichen, __Wort__ doppelt unterstrichen, [-Wort-] durchgestrichen, [alt→neu] überschrieben, \
+[^Wort^] über der Zeile eingefügt, [vWortv] darunter eingefügt, (○Wort) eingekreist, [□Wort] umrahmt, \
+{rot:Wort} rote Tinte, {blei:Wort} Bleistift. Eine gezeichnete Sammelklammer steht als } allein in ihrer Spalte.";
+
+pub fn liste() -> Value {
+    let projekt =
+        json!({"type": "string", "description": "Name des Projekts aus projekte_auflisten"});
+    let seite = json!({"type": "string", "description": "Seite, wie seiten_auflisten sie nennt, z. B. „Heft/S01.json“"});
+    let fassung = json!({"type": "string", "description": "Fassung aus seite_lesen oder aus der letzten Antwort beim Schreiben"});
+    let wunsch = json!({"type": "boolean", "description": "Vorhandenes ersetzen; nur auf ausdrücklichen Wunsch des Menschen"});
+    let w = |name: &str, titel: &str, text: &str, felder: Value, noetig: Value| {
+        let ersetzt = [
+            "zeilen_schreiben",
+            "eintraege_schreiben",
+            "seite_einrichten",
+            "felder_erkennen",
+            "felder_schreiben",
+            "zeilen_ordnen",
+            "ersetzen",
+        ]
+        .contains(&name);
+        let schreibt = ersetzt
+            || name.ends_with("_vorschlagen")
+            || ["seite_anlegen", "nachschlagewerk_schreiben"].contains(&name);
+        json!({
+            "name": name,
+            "title": titel,
+            "description": text,
+            "inputSchema": {"type": "object", "properties": felder, "required": noetig, "additionalProperties": false},
+            "annotations": {"readOnlyHint": !schreibt, "destructiveHint": ersetzt, "openWorldHint": false},
+        })
+    };
+    json!([
+        w(
+            "projekte_auflisten",
+            "Projekte auflisten",
+            "Nennt die Projekte, die Lesepult auf diesem Rechner kennt.",
+            json!({}),
+            json!([])
+        ),
+        w(
+            "seiten_auflisten",
+            "Seiten auflisten",
+            "Nennt alle Seiten eines Projekts mit Kopf, Stand (offen, bearbeitung, geprueft), Zeilenzahl und Zahl der unsicheren Stellen.",
+            json!({"projekt": projekt}),
+            json!(["projekt"])
+        ),
+        w(
+            "seite_lesen",
+            "Seite lesen",
+            "Gibt die Abschrift einer Seite: je Zeile Nummer, Lage im Foto (Bruchteile: y von oben, x von links), Text und Notiz; dazu Seitentyp, Drehung, Spaltenanfänge, Felder, Fragen und die Fassung, die jedes Schreiben braucht.",
+            json!({"projekt": projekt, "seite": seite}),
+            json!(["projekt", "seite"])
+        ),
+        w(
+            "suchen",
+            "Suchen",
+            "Sucht einen Text in allen Abschriften eines Projekts, ohne Groß- und Kleinschreibung und ohne Auszeichnung. Alte Schreibweisen einzeln probieren.",
+            json!({
+                "projekt": projekt,
+                "text": {"type": "string", "description": "Gesuchter Text"},
+                "hoechstens": {"type": "integer", "minimum": 1, "maximum": TREFFER_HOECHSTENS, "description": "Höchstens so viele Treffer (sonst 50)"},
+            }),
+            json!(["projekt", "text"])
+        ),
+        w(
+            "foto_ansehen",
+            "Foto ansehen",
+            "Zeigt das Foto einer Seite oder einen vergrößerten Ausschnitt und nennt die Fassung der Seite.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "ausschnitt": {
+                    "type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 4, "maxItems": 4,
+                    "description": "[links, oben, rechts, unten] als Bruchteile von Breite und Höhe; ohne Angabe die ganze Seite",
+                },
+            }),
+            json!(["projekt", "seite"])
+        ),
+        w(
+            "zeilen_schreiben",
+            "Zeilen eintragen",
+            "Trägt entzifferten Text in leere Zeilen einer Seite ein. Zeilen mit Text bleiben, außer der Mensch verlangt im Gespräch ausdrücklich, sie zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben. Hat die Seite noch keine Zeilen, werden sie angelegt.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "zeilen": {
+                    "type": "array", "minItems": 1,
+                    "items": {
+                        "type": "object", "required": ["n"], "additionalProperties": false,
+                        "properties": {
+                            "n": {"type": "integer", "description": "Nummer der Zeile; auf einer Seite ohne Zeilen 1, 2, 3 …"},
+                            "text": {"type": "string", "description": TEXT_HILFE},
+                            "y": {"type": "number", "minimum": 0, "maximum": 1, "description": "Nur auf einer Seite ohne Zeilen: Mitte der Zeile, Bruchteil der Höhe"},
+                            "x0": {"type": "number", "minimum": 0, "maximum": 1, "description": "Nur auf einer Seite ohne Zeilen: linker Rand der Schrift"},
+                            "x1": {"type": "number", "minimum": 0, "maximum": 1, "description": "Nur auf einer Seite ohne Zeilen: rechter Rand der Schrift"},
+                            "feld": {"type": "integer", "minimum": 1, "description": "Nur auf einer Seite ohne Zeilen: Nummer des Feldes; die Zeilen stehen Feld für Feld nacheinander"},
+                            "notiz": {"type": "string", "description": "Bemerkung zur Zeile, nicht Teil der Abschrift"},
+                            "unsicher": {
+                                "type": "array",
+                                "description": "Zu jeder Stelle [?…] der Zeile eine Angabe, in der Reihenfolge im Text",
+                                "items": {"type": "object", "additionalProperties": false, "properties": {
+                                    "lesarten": {"type": "array", "items": {"type": "string"}, "description": "Mögliche Lesungen, die wahrscheinlichste zuerst"},
+                                    "grund": {"type": "string", "description": "Warum unsicher, höchstens 12 Wörter"},
+                                }},
+                            },
+                        },
+                    },
+                },
+                "ueberschreiben": {"type": "boolean", "description": "Vorhandenen Text ersetzen; nur auf ausdrücklichen Wunsch des Menschen"},
+                "fassung": {"type": "string", "description": "Fassung aus seite_lesen oder aus der letzten Antwort von zeilen_schreiben"},
+            }),
+            json!(["projekt", "seite", "fassung", "zeilen"])
+        ),
+        w(
+            "eintraege_lesen",
+            "Einträge lesen",
+            "Nennt die Einträge einer Seite (Taufen, Todesfälle, Trauungen …) mit Zeilen, Datum, Hausnummer und Personen; dazu die Fassung für eintraege_schreiben. ⟨?⟩ ist ungelesene Kurzschrift.",
+            json!({"projekt": projekt, "seite": seite}),
+            json!(["projekt", "seite"])
+        ),
+        w(
+            "eintraege_schreiben",
+            "Einträge eintragen",
+            "Legt Einträge an oder ergänzt leere Felder vorhandener. Ausgefülltes bleibt, außer der Mensch verlangt im Gespräch ausdrücklich, es zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "eintraege": {
+                    "type": "array", "minItems": 1,
+                    "items": {"type": "object", "properties": eintrag_felder(), "additionalProperties": false},
+                },
+                "ueberschreiben": {"type": "boolean", "description": "Ausgefüllte Felder ersetzen; nur auf ausdrücklichen Wunsch des Menschen"},
+                "fassung": {"type": "string", "description": "Fassung aus eintraege_lesen, seite_lesen oder der letzten Antwort beim Schreiben"},
+            }),
+            json!(["projekt", "seite", "fassung", "eintraege"])
+        ),
+        w(
+            "namen_nachschlagen",
+            "Namen nachschlagen",
+            "Nennt zu einem unsicher gelesenen und schon gespeicherten Familiennamen, wer in diesem Haus bekannt ist. Geht nur, wenn ein Mensch es für das Projekt eingeschaltet hat.",
+            json!({"projekt": projekt, "seite": seite, "zeile": {"type": "integer", "description": "Nummer der Zeile"}}),
+            json!(["projekt", "seite", "zeile"])
+        ),
+        w(
+            "name_vorschlagen",
+            "Namen vorschlagen",
+            "Schlägt an einer unsicheren Stelle einen Namen aus namen_nachschlagen vor. Die Stelle bleibt unsicher, bis ein Mensch in „Prüfen“ entscheidet.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "zeile": {"type": "integer", "description": "Nummer der Zeile"},
+                "stelle": {"type": "integer", "minimum": 1, "description": "Nummer der Stelle aus namen_nachschlagen"},
+                "name": {"type": "string", "description": "Einer der genannten Namen"},
+                "grund": {"type": "string", "description": "Ein kurzer Satz: was auf dem Foto für diesen Namen spricht"},
+                "fassung": {"type": "string", "description": "Fassung aus namen_nachschlagen"},
+            }),
+            json!([
+                "projekt", "seite", "zeile", "stelle", "name", "grund", "fassung"
+            ])
+        ),
+        w(
+            "aufbereiten_fragen",
+            "Offene Fragen zu Einträgen",
+            "Nennt offene Fragen im Bereich „Aufbereiten“: abgekürzte Vornamen, fehlende Häuser und Daten. Je Frage die Stelle, was geschrieben steht und was nach den Regeln möglich ist.",
+            json!({
+                "projekt": projekt,
+                "band": {"type": "string", "description": "Nur dieser Ordner, z. B. „V“"},
+                "seite": seite,
+                "hoechstens": {"type": "integer", "minimum": 1, "maximum": aufbereiten::FRAGEN_HOECHSTENS, "description": "Höchstens so viele Fragen (sonst 50)"},
+            }),
+            json!(["projekt"])
+        ),
+        w(
+            "aufbereiten_vorschlagen",
+            "Antwort vorschlagen",
+            "Schlägt zu offenen Fragen eine Antwort vor. Entschieden wird in der App: Dort steht „KI schlägt vor“ mit ja und nein. Ein neuer Vorschlag ersetzt den alten zur selben Stelle. Ist eine Angabe falsch, wird nichts geschrieben.",
+            json!({
+                "projekt": projekt,
+                "vorschlaege": {
+                    "type": "array", "minItems": 1,
+                    "items": {
+                        "type": "object", "required": ["stelle", "geschrieben", "wert", "grund"], "additionalProperties": false,
+                        "properties": {
+                            "stelle": {"type": "string", "description": "Stelle, wie aufbereiten_fragen sie nennt"},
+                            "geschrieben": {"type": "string", "description": "Was dort geschrieben steht, wie aufbereiten_fragen es nennt; leer, wenn nichts dasteht"},
+                            "wert": {"type": "string", "description": "Was gemeint ist: der ganze Vorname, die Hausnummer, das Datum (1809-05-30, 1809-05 oder 1809) oder ja/nein"},
+                            "grund": {"type": "string", "description": "Ein kurzer Satz für den Menschen, mit Seite und Zeile als Beleg"},
+                        },
+                    },
+                },
+            }),
+            json!(["projekt", "vorschlaege"])
+        ),
+        w(
+            "fotos_ohne_seite",
+            "Fotos ohne Seite",
+            "Nennt die Fotos im Fotoordner, zu denen es noch keine Seite gibt.",
+            json!({"projekt": projekt}),
+            json!(["projekt"])
+        ),
+        w(
+            "seite_anlegen",
+            "Seite anlegen",
+            "Legt zu Fotos je eine neue Seite an, mit erkannten Feldern und leeren Zeilen. Vorhandene Seiten bleiben unverändert. Danach das Foto ansehen: Liegt es schief oder auf dem Kopf, erst seite_einrichten.",
+            json!({
+                "projekt": projekt,
+                "fotos": {"type": "array", "minItems": 1, "maxItems": seiten::FOTOS_HOECHSTENS, "items": {"type": "string"}, "description": "Fotos, wie fotos_ohne_seite sie nennt"},
+            }),
+            json!(["projekt", "fotos"])
+        ),
+        w(
+            "seite_einrichten",
+            "Seite einrichten",
+            "Setzt Angaben der Seite. Nur was genannt ist, ändert sich; Ausgefülltes bleibt, außer der Mensch verlangt im Gespräch ausdrücklich, es zu ersetzen.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "kopf": {"type": "string", "description": "Überschrift der Seite"},
+                "seitentyp": {"type": "string", "description": "Kurze Bezeichnung für den Aufbau der Seite, wie auf den anderen Seiten des Projekts"},
+                "spalten": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "description": "Spaltenanfänge als Bruchteile der Breite; der n-te Tabulator einer Zeile springt an den n-ten Anfang"},
+                "drehung": {"type": "integer", "enum": [0, 90, 180, 270], "description": "Drehung des Originalfotos im Uhrzeigersinn, damit die Schrift aufrecht steht; alle Lagen drehen mit"},
+                "zuschnitt": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 4, "maxItems": 4, "description": "[links, oben, rechts, unten] der eigentlichen Seite im Foto; nur darin wird erkannt"},
+                "frage": {"type": "string", "description": "Eine Frage zu dieser Seite an den Menschen; kommt zu den vorhandenen dazu"},
+                "ueberschreiben": wunsch,
+                "fassung": fassung,
+            }),
+            json!(["projekt", "seite", "fassung"])
+        ),
+        w(
+            "felder_erkennen",
+            "Felder und Zeilen erkennen",
+            "Erkennt Felder (Blöcke, Spalten, Zellen) und Schriftzeilen im Foto. Ohne „uebernehmen“ nur eine Vorschau: das Foto mit eingezeichneten Feldern und Zeilen. Mit „uebernehmen“ gelten sie; vorhandener Text bleibt dabei immer erhalten.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "uebernehmen": {"type": "boolean", "description": "Das Erkannte auf die Seite anwenden; vorher die Vorschau ansehen"},
+                "ueberschreiben": wunsch,
+                "fassung": {"type": "string", "description": "Nur mit „uebernehmen“ nötig: Fassung aus der Vorschau"},
+            }),
+            json!(["projekt", "seite"])
+        ),
+        w(
+            "felder_schreiben",
+            "Felder festlegen",
+            "Legt die Felder einer Seite und ihre Lesereihenfolge fest. Die Liste nennt alle Felder, die bleiben oder neu sind; die Zeilen folgen ihrem Feld.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "felder": {
+                    "type": "array", "minItems": 1,
+                    "items": {"type": "object", "additionalProperties": false, "properties": {
+                        "feld": {"type": "integer", "minimum": 1, "description": "Nummer eines vorhandenen Feldes aus seite_lesen; ohne sie ist es neu"},
+                        "kasten": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 4, "maxItems": 4, "description": "[links, oben, rechts, unten]; bei vorhandenen nur, wenn sich die Lage ändert"},
+                    }},
+                    "description": "Felder in Lesereihenfolge",
+                },
+                "loeschen": {"type": "array", "items": {"type": "integer", "minimum": 1}, "description": "Nummern vorhandener Felder, die wegfallen; ihre Zeilen mit Text gehen ins Feld davor"},
+                "ueberschreiben": wunsch,
+                "fassung": fassung,
+            }),
+            json!(["projekt", "seite", "fassung", "felder"])
+        ),
+        w(
+            "zeilen_ordnen",
+            "Zeilen ordnen",
+            "Fügt leere Zeilen ein, teilt, verbindet, verschiebt oder löscht Zeilen und setzt ihre Lage. Die Schritte gelten der Reihe nach, und jeder zählt mit den Nummern nach dem vorigen Schritt. Alles an Zeilen mit Text geht nur, wenn der Mensch es ausdrücklich verlangt.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "schritte": {
+                    "type": "array", "minItems": 1, "maxItems": 100,
+                    "items": {"type": "object", "required": ["tun", "zeile"], "additionalProperties": false, "properties": {
+                        "tun": {"type": "string", "enum": ["einfuegen", "teilen", "verbinden", "verschieben", "lage", "loeschen"], "description": "einfuegen: leere Zeile hinter „zeile“; verbinden: „zeile“ mit der nächsten; verschieben: „zeile“ hinter „hinter“"},
+                        "zeile": {"type": "integer", "minimum": 0, "description": "Nummer der Zeile; beim Einfügen 0 für ganz oben"},
+                        "ab": {"type": "string", "description": "Nur teilen: Text, mit dem die zweite Zeile beginnt; kommt in der Zeile genau einmal vor"},
+                        "hinter": {"type": "integer", "minimum": 0, "description": "Nur verschieben: Nummer der Zeile, hinter die sie kommt; 0 für ganz oben"},
+                        "y": {"type": "number", "minimum": 0, "maximum": 1, "description": "Mitte der Zeile (einfuegen, lage)"},
+                        "x0": {"type": "number", "minimum": 0, "maximum": 1, "description": "Linker Rand (einfuegen, lage); beim Teilen der Anfang der zweiten Zeile"},
+                        "x1": {"type": "number", "minimum": 0, "maximum": 1, "description": "Rechter Rand (einfuegen, lage)"},
+                    }},
+                },
+                "ueberschreiben": wunsch,
+                "fassung": fassung,
+            }),
+            json!(["projekt", "seite", "fassung", "schritte"])
+        ),
+        w(
+            "ersetzen",
+            "Suchen und ersetzen",
+            "Ersetzt ganze Wörter in den Abschriften. Erst ohne „fassung“ aufrufen: Dann kommt nur eine Vorschau mit allen Fundstellen und ihrer Fassung. Ersetzt wird erst mit dieser Fassung und „ueberschreiben“. Geprüfte Seiten und Zeilen mit Kurzschrift bleiben.",
+            json!({
+                "projekt": projekt,
+                "alt": {"type": "string", "description": "Gesuchtes Wort, genau so geschrieben"},
+                "neu": {"type": "string", "description": "Was stattdessen dastehen soll"},
+                "seiten": {"type": "array", "items": {"type": "string"}, "description": "Nur diese Seiten; sonst das ganze Projekt"},
+                "ueberschreiben": wunsch,
+                "fassung": {"type": "string", "description": "Fassung aus der Vorschau"},
+            }),
+            json!(["projekt", "alt", "neu"])
+        ),
+        w(
+            "nachschlagewerk_suchen",
+            "Im Nachschlagewerk suchen",
+            "Sucht Ausdrücke und Abkürzungen im Nachschlagewerk des Projekts und seiner Schreiber.",
+            json!({"projekt": projekt, "wort": {"type": "string", "description": "Gesuchtes Wort; auch ein Teil davon"}}),
+            json!(["projekt", "wort"])
+        ),
+        w(
+            "nachschlagewerk_schreiben",
+            "Ins Nachschlagewerk eintragen",
+            "Legt einen neuen Eintrag an, mit einer Fundstelle als Beleg. Vorhandene Einträge ändert nur ein Mensch.",
+            json!({
+                "projekt": projekt,
+                "stichwort": {"type": "string", "description": "So wie es in der Zeile steht"},
+                "bedeutung": {"type": "string", "description": "Was es heißt, kurz"},
+                "art": {"type": "string", "enum": ["ausdruck", "abkuerzung"]},
+                "schreibweisen": {"type": "array", "items": {"type": "string"}, "description": "Andere Schreibweisen aus den Abschriften"},
+                "notiz": {"type": "string"},
+                "schreiber": {"type": "string", "description": "Nur wenn es für einen Schreiber gilt: sein Name aus nachschlagewerk_suchen"},
+                "seite": seite,
+                "zeile": {"type": "integer", "description": "Nummer der Zeile, in der das Stichwort steht"},
+            }),
+            json!(["projekt", "stichwort", "bedeutung", "art", "seite", "zeile"])
+        ),
+    ])
+}
+
+/// Ein Eintrag für `eintraege_schreiben`.
+fn eintrag_felder() -> Value {
+    let text = |t: &str| json!({"type": "string", "description": t});
+    let mut person = json!({"person": {"type": "integer", "minimum": 1, "description": "Nummer der vorhandenen Person; ohne sie kommt eine neue dazu"}});
+    for f in eintraege::PERSON_FELDER {
+        person[f] = text(match f {
+            "rolle" => "z. B. verstorben, Täufling, Vater, Mutter, Bräutigam, Braut, Zeuge, Pate",
+            "bezeichnung" => "z. B. Kind, Witwe",
+            "vorname" | "name" => "So wie geschrieben, auch abgekürzt; [?Wort] unsicher",
+            _ => "So wie geschrieben; [?Wort] unsicher",
+        });
+    }
+    let mut e = json!({
+        "eintrag": {"type": "integer", "minimum": 1, "description": "Nummer des vorhandenen Eintrags aus eintraege_lesen; ohne sie wird ein neuer angelegt"},
+        "art": {"type": "string", "enum": crate::zusaetze::eintraege::ARTEN},
+        "zeilen": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "description": "Nummern der Zeilen, in denen der Eintrag steht"},
+        "personen": {"type": "array", "items": {"type": "object", "properties": person, "additionalProperties": false}},
+    });
+    for f in eintraege::FELDER {
+        e[f] = text(match f {
+            "datum" => "So weit bekannt: 1809-05-30, 1809-05 oder 1809",
+            "hausnummer" => "So wie geschrieben, ohne Klammern; Unsicheres weglassen",
+            _ => "Ohne Klammern",
+        });
+    }
+    e
+}

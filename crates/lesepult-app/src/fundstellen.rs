@@ -448,7 +448,7 @@ fn eintraege_ersetzen(s: &mut Seite, n: i64, alt: &str, neu: &str) {
 
 /// Wie `sammeln::ersetzen_in_zeilen` für die Zeile `zi`, aber nur ganze Wörter (R81) und
 /// nie in einer Kurzschrift-Stelle (dort könnte eine Lesung der Maschine stehen).
-fn ersetzen_ausser_kurz(s: &mut Seite, zi: usize, n: i64, alt: &str, neu: &str) -> u32 {
+pub(crate) fn ersetzen_ausser_kurz(s: &mut Seite, zi: usize, n: i64, alt: &str, neu: &str) -> u32 {
     if alt.is_empty() {
         return 0;
     }

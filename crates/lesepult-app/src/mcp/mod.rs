@@ -14,8 +14,13 @@
 
 mod aufbereiten;
 mod eintraege;
+mod ersetzen;
+mod felder;
 mod nachschlagen;
+mod nachschlagewerk;
 mod schreiben;
+mod seiten;
+mod werkzeuge;
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -24,10 +29,11 @@ use std::time::Duration;
 use lesepult_kern::bilder;
 use lesepult_kern::datei::{mit_frist_ergebnis, seite_lesen};
 use lesepult_kern::einstellungen::{self, programmordner_suchen};
+use lesepult_kern::felder::zuordnung;
 use lesepult_kern::kurzschrift::text_verdeckt;
 use lesepult_kern::ort::{self, Projekt};
 use lesepult_kern::sammeln::{seite_aendern, suche_ohne_kurzschrift};
-use lesepult_kern::seite::Seite;
+use lesepult_kern::seite::{Seite, SeitenStand};
 use lesepult_kern::uebersicht::seite_kurz;
 use serde_json::{Value, json};
 
@@ -38,11 +44,13 @@ use crate::speicherdienst::Uhr;
 const FASSUNGEN: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 const HINWEIS: &str = "Lesepult: zeilengetreue Abschriften handschriftlicher Vorlagen. \
+Neue Fotos: fotos_ohne_seite, seite_anlegen, dann foto_ansehen und bei Bedarf seite_einrichten (Drehung) und felder_erkennen. \
 Eine Seite entziffern: seite_lesen (Zeilen mit Lage), foto_ansehen (erst ganz, dann Ausschnitte von wenigen Zeilen), \
 zeilen_schreiben. Buchstabengetreu abschreiben, alte Schreibweisen und Umbrüche lassen, nichts ergänzen oder glätten; \
 was nicht sicher zu lesen ist, als [?Wort] oder [?] schreiben. \
 Auszeichnung: [?Wort] ist eine unsichere Lesung, Tabulator trennt Spalten. ⟨?⟩ und ∿ stehen für \
 Kurzschrift, die ein Mensch noch lesen muss: keine Lesung dafür vorschlagen, auch nicht aus dem Foto. \
+Auch Gänsefüßchen und andere Zeichen für „wie oben“ genau so abschreiben, nie durch das Wort darüber ersetzen. \
 Einträge (Taufen, Todesfälle …) stehen in eintraege_lesen; eintraege_schreiben legt sie aus den Zeilen an, \
 Namen und Hausnummern so, wie sie geschrieben sind. \
 Aufbereiten: aufbereiten_fragen nennt, was in den Einträgen offen ist; mit aufbereiten_vorschlagen etwas vorschlagen, \
@@ -108,7 +116,7 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools": werkzeuge()}),
+        "tools/list" => json!({"tools": werkzeuge::liste()}),
         "tools/call" => {
             let ohne = json!({});
             let a = p.get("arguments").unwrap_or(&ohne);
@@ -125,6 +133,15 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
                 "name_vorschlagen" => nachschlagen::vorschlagen(q, a),
                 "aufbereiten_fragen" => aufbereiten::fragen(q, a),
                 "aufbereiten_vorschlagen" => aufbereiten::vorschlagen(q, a),
+                "fotos_ohne_seite" => seiten::fotos_ohne_seite(q, a),
+                "seite_anlegen" => seiten::anlegen(q, a),
+                "seite_einrichten" => seiten::einrichten(q, a),
+                "felder_erkennen" => felder::erkennen(q, a),
+                "felder_schreiben" => felder::schreiben(q, a),
+                "zeilen_ordnen" => felder::zeilen_ordnen(q, a),
+                "ersetzen" => ersetzen::ersetzen(q, a),
+                "nachschlagewerk_suchen" => nachschlagewerk::suchen(q, a),
+                "nachschlagewerk_schreiben" => nachschlagewerk::schreiben(q, a),
                 _ => return fehler(id, -32602, "Unbekanntes Werkzeug"),
             };
             match r {
@@ -135,202 +152,6 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
         _ => return fehler(id, -32601, "Unbekannte Methode"),
     };
     Some(json!({"jsonrpc": "2.0", "id": id, "result": ergebnis}))
-}
-
-fn werkzeuge() -> Value {
-    let projekt =
-        json!({"type": "string", "description": "Name des Projekts aus projekte_auflisten"});
-    let seite = json!({"type": "string", "description": "Seite, wie seiten_auflisten sie nennt, z. B. „Heft/S01.json“"});
-    let w = |name: &str, titel: &str, text: &str, felder: Value, noetig: Value| {
-        let ersetzt = ["zeilen_schreiben", "eintraege_schreiben"].contains(&name);
-        let schreibt = ersetzt || name.ends_with("_vorschlagen");
-        json!({
-            "name": name,
-            "title": titel,
-            "description": text,
-            "inputSchema": {"type": "object", "properties": felder, "required": noetig, "additionalProperties": false},
-            "annotations": {"readOnlyHint": !schreibt, "destructiveHint": ersetzt, "openWorldHint": false},
-        })
-    };
-    json!([
-        w(
-            "projekte_auflisten",
-            "Projekte auflisten",
-            "Nennt die Projekte, die Lesepult auf diesem Rechner kennt.",
-            json!({}),
-            json!([])
-        ),
-        w(
-            "seiten_auflisten",
-            "Seiten auflisten",
-            "Nennt alle Seiten eines Projekts mit Kopf, Stand (offen, bearbeitung, geprueft), Zeilenzahl und Zahl der unsicheren Stellen.",
-            json!({"projekt": projekt}),
-            json!(["projekt"])
-        ),
-        w(
-            "seite_lesen",
-            "Seite lesen",
-            "Gibt die Abschrift einer Seite: je Zeile Nummer, Lage im Foto (Bruchteile: y von oben, x von links) und Text; dazu die Fassung für zeilen_schreiben.",
-            json!({"projekt": projekt, "seite": seite}),
-            json!(["projekt", "seite"])
-        ),
-        w(
-            "suchen",
-            "Suchen",
-            "Sucht einen Text in allen Abschriften eines Projekts, ohne Groß- und Kleinschreibung und ohne Auszeichnung. Alte Schreibweisen einzeln probieren.",
-            json!({
-                "projekt": projekt,
-                "text": {"type": "string", "description": "Gesuchter Text"},
-                "hoechstens": {"type": "integer", "minimum": 1, "maximum": TREFFER_HOECHSTENS, "description": "Höchstens so viele Treffer (sonst 50)"},
-            }),
-            json!(["projekt", "text"])
-        ),
-        w(
-            "foto_ansehen",
-            "Foto ansehen",
-            "Zeigt das Foto einer Seite oder einen vergrößerten Ausschnitt.",
-            json!({
-                "projekt": projekt,
-                "seite": seite,
-                "ausschnitt": {
-                    "type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 4, "maxItems": 4,
-                    "description": "[links, oben, rechts, unten] als Bruchteile von Breite und Höhe; ohne Angabe die ganze Seite",
-                },
-            }),
-            json!(["projekt", "seite"])
-        ),
-        w(
-            "zeilen_schreiben",
-            "Zeilen eintragen",
-            "Trägt entzifferten Text in leere Zeilen einer Seite ein. Zeilen mit Text bleiben, außer der Mensch verlangt im Gespräch ausdrücklich, sie zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben. Hat die Seite noch keine Zeilen, werden sie angelegt.",
-            json!({
-                "projekt": projekt,
-                "seite": seite,
-                "zeilen": {
-                    "type": "array", "minItems": 1,
-                    "items": {
-                        "type": "object", "required": ["n", "text"], "additionalProperties": false,
-                        "properties": {
-                            "n": {"type": "integer", "description": "Nummer der Zeile; auf einer Seite ohne Zeilen 1, 2, 3 …"},
-                            "text": {"type": "string", "description": "Eine Zeile, buchstabengetreu. [?Wort] unsicher, [?] unlesbar, Tabulator zwischen Spalten, ⟨?⟩ für jede Kurzschrift"},
-                            "y": {"type": "number", "minimum": 0, "maximum": 1, "description": "Nur für neue Zeilen: Mitte der Zeile, Bruchteil der Höhe"},
-                        },
-                    },
-                },
-                "ueberschreiben": {"type": "boolean", "description": "Vorhandenen Text ersetzen; nur auf ausdrücklichen Wunsch des Menschen"},
-                "fassung": {"type": "string", "description": "Fassung aus seite_lesen oder aus der letzten Antwort von zeilen_schreiben"},
-            }),
-            json!(["projekt", "seite", "fassung", "zeilen"])
-        ),
-        w(
-            "eintraege_lesen",
-            "Einträge lesen",
-            "Nennt die Einträge einer Seite (Taufen, Todesfälle, Trauungen …) mit Zeilen, Datum, Hausnummer und Personen; dazu die Fassung für eintraege_schreiben. ⟨?⟩ ist ungelesene Kurzschrift.",
-            json!({"projekt": projekt, "seite": seite}),
-            json!(["projekt", "seite"])
-        ),
-        w(
-            "eintraege_schreiben",
-            "Einträge eintragen",
-            "Legt Einträge an oder ergänzt leere Felder vorhandener. Ausgefülltes bleibt, außer der Mensch verlangt im Gespräch ausdrücklich, es zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben.",
-            json!({
-                "projekt": projekt,
-                "seite": seite,
-                "eintraege": {
-                    "type": "array", "minItems": 1,
-                    "items": {"type": "object", "properties": eintrag_felder(), "additionalProperties": false},
-                },
-                "ueberschreiben": {"type": "boolean", "description": "Ausgefüllte Felder ersetzen; nur auf ausdrücklichen Wunsch des Menschen"},
-                "fassung": {"type": "string", "description": "Fassung aus eintraege_lesen, seite_lesen oder der letzten Antwort beim Schreiben"},
-            }),
-            json!(["projekt", "seite", "fassung", "eintraege"])
-        ),
-        w(
-            "namen_nachschlagen",
-            "Namen nachschlagen",
-            "Nennt zu einem unsicher gelesenen und schon gespeicherten Familiennamen, wer in diesem Haus bekannt ist. Geht nur, wenn ein Mensch es für das Projekt eingeschaltet hat.",
-            json!({"projekt": projekt, "seite": seite, "zeile": {"type": "integer", "description": "Nummer der Zeile"}}),
-            json!(["projekt", "seite", "zeile"])
-        ),
-        w(
-            "name_vorschlagen",
-            "Namen vorschlagen",
-            "Schlägt an einer unsicheren Stelle einen Namen aus namen_nachschlagen vor. Die Stelle bleibt unsicher, bis ein Mensch in „Prüfen“ entscheidet.",
-            json!({
-                "projekt": projekt,
-                "seite": seite,
-                "zeile": {"type": "integer", "description": "Nummer der Zeile"},
-                "stelle": {"type": "integer", "minimum": 1, "description": "Nummer der Stelle aus namen_nachschlagen"},
-                "name": {"type": "string", "description": "Einer der genannten Namen"},
-                "grund": {"type": "string", "description": "Ein kurzer Satz: was auf dem Foto für diesen Namen spricht"},
-                "fassung": {"type": "string", "description": "Fassung aus namen_nachschlagen"},
-            }),
-            json!([
-                "projekt", "seite", "zeile", "stelle", "name", "grund", "fassung"
-            ])
-        ),
-        w(
-            "aufbereiten_fragen",
-            "Offene Fragen zu Einträgen",
-            "Nennt offene Fragen im Bereich „Aufbereiten“: abgekürzte Vornamen, fehlende Häuser und Daten. Je Frage die Stelle, was geschrieben steht und was nach den Regeln möglich ist.",
-            json!({
-                "projekt": projekt,
-                "band": {"type": "string", "description": "Nur dieser Ordner, z. B. „V“"},
-                "seite": seite,
-                "hoechstens": {"type": "integer", "minimum": 1, "maximum": aufbereiten::FRAGEN_HOECHSTENS, "description": "Höchstens so viele Fragen (sonst 50)"},
-            }),
-            json!(["projekt"])
-        ),
-        w(
-            "aufbereiten_vorschlagen",
-            "Antwort vorschlagen",
-            "Schlägt zu offenen Fragen eine Antwort vor. Entschieden wird in der App: Dort steht „KI schlägt vor“ mit ja und nein. Ein neuer Vorschlag ersetzt den alten zur selben Stelle. Ist eine Angabe falsch, wird nichts geschrieben.",
-            json!({
-                "projekt": projekt,
-                "vorschlaege": {
-                    "type": "array", "minItems": 1,
-                    "items": {
-                        "type": "object", "required": ["stelle", "geschrieben", "wert", "grund"], "additionalProperties": false,
-                        "properties": {
-                            "stelle": {"type": "string", "description": "Stelle, wie aufbereiten_fragen sie nennt"},
-                            "geschrieben": {"type": "string", "description": "Was dort geschrieben steht, wie aufbereiten_fragen es nennt; leer, wenn nichts dasteht"},
-                            "wert": {"type": "string", "description": "Was gemeint ist: der ganze Vorname, die Hausnummer, das Datum (1809-05-30, 1809-05 oder 1809) oder ja/nein"},
-                            "grund": {"type": "string", "description": "Ein kurzer Satz für den Menschen, mit Seite und Zeile als Beleg"},
-                        },
-                    },
-                },
-            }),
-            json!(["projekt", "vorschlaege"])
-        ),
-    ])
-}
-
-/// Ein Eintrag für `eintraege_schreiben`.
-fn eintrag_felder() -> Value {
-    let text = |t: &str| json!({"type": "string", "description": t});
-    let mut person = json!({"person": {"type": "integer", "minimum": 1, "description": "Nummer der vorhandenen Person; ohne sie kommt eine neue dazu"}});
-    for f in eintraege::PERSON_FELDER {
-        person[f] = text(match f {
-            "rolle" => "z. B. verstorben, Täufling, Vater, Mutter, Bräutigam, Braut, Zeuge, Pate",
-            "bezeichnung" => "z. B. Kind, Witwe",
-            "vorname" | "name" => "So wie geschrieben, auch abgekürzt; [?Wort] unsicher",
-            _ => "So wie geschrieben; [?Wort] unsicher",
-        });
-    }
-    let mut e = json!({
-        "eintrag": {"type": "integer", "minimum": 1, "description": "Nummer des vorhandenen Eintrags aus eintraege_lesen; ohne sie wird ein neuer angelegt"},
-        "art": {"type": "string", "enum": crate::zusaetze::eintraege::ARTEN},
-        "zeilen": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "description": "Nummern der Zeilen, in denen der Eintrag steht"},
-        "personen": {"type": "array", "items": {"type": "object", "properties": person, "additionalProperties": false}},
-    });
-    for f in eintraege::FELDER {
-        e[f] = text(match f {
-            "datum" => "So weit bekannt: 1809-05-30, 1809-05 oder 1809",
-            "hausnummer" => "So wie geschrieben, ohne Klammern; Unsicheres weglassen",
-            _ => "Ohne Klammern",
-        });
-    }
-    e
 }
 
 type Inhalt = Result<Value, String>;
@@ -539,10 +360,16 @@ fn seite_zeigen(q: &Quellen, a: &Value) -> Inhalt {
     if !k.kopf.is_empty() {
         aus += &format!("{}\n", k.kopf);
     }
+    aus += &seiten::angaben(&s);
+    let zuordnung = zuordnung(&s);
+    let mehrere = zuordnung.iter().any(|f| *f > 0);
     aus.push('\n');
     for i in 0..s.zeilen_anzahl() {
         let Some(z) = s.zeile(i) else { continue };
         let zahl = |k: &str| z.get(k).and_then(Value::as_f64);
+        if mehrere && (i == 0 || zuordnung[i] != zuordnung[i - 1]) {
+            aus += &format!("Feld {}:\n", zuordnung[i] + 1);
+        }
         aus += &zahl("n").unwrap_or_default().to_string();
         if let Some(y) = zahl("y") {
             aus += &format!(" (y {y:.3}");
@@ -558,6 +385,17 @@ fn seite_zeigen(q: &Quellen, a: &Value) -> Inhalt {
             &text
         };
         aus += &format!(": {text}\n");
+        if let Some(n) = z.get("notiz").and_then(Value::as_str)
+            && !n.is_empty()
+        {
+            // Eine Notiz neben Kurzschrift könnte deren Lesung verraten.
+            let n = if schreiben::hat_kurzschrift(z) {
+                "vorhanden, bei Kurzschrift nicht gezeigt"
+            } else {
+                n
+            };
+            aus += &format!("   Notiz: {n}\n");
+        }
     }
     if s.zeilen_anzahl() == 0 {
         aus += "Die Seite hat noch keine Zeilen.\n";
@@ -567,13 +405,36 @@ fn seite_zeigen(q: &Quellen, a: &Value) -> Inhalt {
 
 fn zeilen_schreiben(q: &Quellen, a: &Value) -> Inhalt {
     let neu = schreiben::angaben(&a["zeilen"])?;
-    let ueberschreiben = a["ueberschreiben"].as_bool().unwrap_or(false);
+    let ueberschreiben = ueberschreiben(a);
+    seite_schreiben(&oeffnen(q, a)?, a, &mut |s| {
+        let b = schreiben::eintragen(s, &neu, ueberschreiben)?;
+        Ok((b.geaendert(), b.text()))
+    })
+}
+
+fn ueberschreiben(a: &Value) -> bool {
+    a["ueberschreiben"].as_bool().unwrap_or(false)
+}
+
+/// Hat sich etwas geändert, und der Bericht darüber.
+type Geschrieben = Result<(bool, String), String>;
+
+/// Der eine Weg, auf dem die KI eine Seite ändert: nur mit der gelesenen `fassung`, nie eine
+/// geprüfte Seite, alles oder nichts. `aendern` sagt, ob sich etwas geändert hat, und den
+/// Bericht; bei `Err` wird nichts geschrieben.
+fn seite_schreiben(
+    o: &Offen,
+    a: &Value,
+    aendern: &mut dyn FnMut(&mut Seite) -> Geschrieben,
+) -> Inhalt {
     let fassung = angabe(a, "fassung")?;
-    let o = oeffnen(q, a)?;
     // Nur Seiten, die seiten_auflisten nennt.
     let (gelesen, stand) = o.seite(a)?;
     if fassung != stand {
         return Err(GEAENDERT.into());
+    }
+    if gelesen.stand_der_seite() == SeitenStand::Geprueft {
+        return Err(GEPRUEFT.into());
     }
     let uhr = Uhr::default();
     let mut ergebnis = Err(GEAENDERT.to_owned());
@@ -583,20 +444,53 @@ fn zeilen_schreiben(q: &Quellen, a: &Value) -> Inhalt {
         o.frist,
         &uhr.stempel(),
         &mut |s| {
-            // Zwischen Prüfen und Schreiben geändert: Die Nummern könnten andere Zeilen meinen.
+            // Zwischen Prüfen und Schreiben geändert: Die Nummern könnten anderes meinen.
             if *s != gelesen {
                 return 0;
             }
-            ergebnis = schreiben::eintragen(s, &neu, ueberschreiben);
-            let zahl = ergebnis.as_ref().map_or(0, |b| b.eingetragen.len());
-            if zahl > 0 {
+            ergebnis = aendern(s);
+            let ja = ergebnis.as_ref().is_ok_and(|(ja, _)| *ja);
+            if ja {
                 s.als_bearbeitet(&uhr.heute());
             }
-            zahl as u32
+            u32::from(ja)
         },
     )
     .map_err(|e| format!("Nicht geschrieben: {e}"))?;
-    Ok(als_text(format!("{}Fassung {neue}\n", ergebnis?.text())))
+    Ok(als_text(format!("{}Fassung {neue}\n", ergebnis?.1)))
+}
+
+const GEPRUEFT: &str = "Die Seite ist geprüft; die KI ändert sie nicht. Den Stand kann nur ein Mensch in Lesepult zurücksetzen. Nichts geschrieben.";
+
+/// Sagt, dass etwas nur auf ausdrücklichen Wunsch geht.
+fn nur_auf_wunsch(was: &str) -> String {
+    format!(
+        "{was} Das geht nur mit „ueberschreiben“, wenn der Mensch es im Gespräch ausdrücklich verlangt. Nichts geschrieben."
+    )
+}
+
+/// `[links, oben, rechts, unten]` als Bruchteile.
+fn kasten(v: &Value, name: &str) -> Result<[f64; 4], String> {
+    serde_json::from_value::<[f64; 4]>(v.clone())
+        .ok()
+        .filter(|[x0, y0, x1, y1]| {
+            0.0 <= *x0 && x0 < x1 && *x1 <= 1.0 && 0.0 <= *y0 && y0 < y1 && *y1 <= 1.0
+        })
+        .ok_or_else(|| {
+            format!("„{name}“ braucht vier Zahlen von 0 bis 1: links, oben, rechts, unten.")
+        })
+}
+
+/// Eine Zahl von 0 bis 1, wenn sie genannt ist.
+fn bruchteil(v: &Value, name: &str) -> Result<Option<f64>, String> {
+    match v.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(x) => x
+            .as_f64()
+            .filter(|x| (0.0..=1.0).contains(x))
+            .map(Some)
+            .ok_or_else(|| format!("„{name}“ liegt zwischen 0 und 1.")),
+    }
 }
 
 const GEAENDERT: &str =
@@ -627,15 +521,10 @@ fn suchen(q: &Quellen, a: &Value) -> Inhalt {
 fn foto_ansehen(q: &Quellen, a: &Value) -> Inhalt {
     let ausschnitt = match a.get("ausschnitt").filter(|v| !v.is_null()) {
         None => [0.0, 0.0, 1.0, 1.0],
-        Some(v) => serde_json::from_value::<[f64; 4]>(v.clone())
-            .ok()
-            .filter(|[x0, y0, x1, y1]| {
-                0.0 <= *x0 && x0 < x1 && *x1 <= 1.0 && 0.0 <= *y0 && y0 < y1 && *y1 <= 1.0
-            })
-            .ok_or("„ausschnitt“ braucht vier Zahlen von 0 bis 1: links, oben, rechts, unten.")?,
+        Some(v) => kasten(v, "ausschnitt")?,
     };
     let o = oeffnen(q, a)?;
-    let (s, _) = o.seite(a)?;
+    let (s, stand) = o.seite(a)?;
     let (projekt, frist) = (o.projekt, o.frist);
     let jpeg = mit_frist_ergebnis(frist * 2, move || {
         bilder::arbeitskopie_ergaenzen(&projekt, &s)?;
@@ -661,17 +550,28 @@ fn foto_ansehen(q: &Quellen, a: &Value) -> Inhalt {
             (f64::from(teil.height()) * mal).round() as u32,
             image::imageops::FilterType::CatmullRom,
         );
-        let mut jpeg = Vec::new();
-        image::DynamicImage::ImageRgba8(teil)
-            .into_rgb8()
-            .write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
-                &mut jpeg, 85,
-            ))
-            .map_err(|e| e.to_string())?;
-        Ok::<_, String>(jpeg)
+        jpeg(teil)
     })
     .map_err(|_| "Das Foto kam nicht rechtzeitig, der Speicherort antwortet nicht.".to_owned())??;
-    Ok(json!([{"type": "image", "data": base64(&jpeg), "mimeType": "image/jpeg"}]))
+    Ok(bild_und_text(&jpeg, format!("Fassung {stand}\n")))
+}
+
+fn jpeg(bild: image::RgbaImage) -> Result<Vec<u8>, String> {
+    let mut jpeg = Vec::new();
+    image::DynamicImage::ImageRgba8(bild)
+        .into_rgb8()
+        .write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
+            &mut jpeg, 85,
+        ))
+        .map_err(|e| e.to_string())?;
+    Ok(jpeg)
+}
+
+fn bild_und_text(jpeg: &[u8], text: String) -> Value {
+    json!([
+        {"type": "image", "data": base64(jpeg), "mimeType": "image/jpeg"},
+        {"type": "text", "text": text},
+    ])
 }
 
 /// Längste Seite des ganzen Fotos (Bildpunkte), wie die Arbeitskopie.

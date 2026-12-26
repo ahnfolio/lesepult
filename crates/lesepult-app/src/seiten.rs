@@ -9,7 +9,6 @@ use iced::widget::{
     space, stack, text, text_input,
 };
 use iced::{Alignment, ContentFit, Element, Length, Padding, Theme, mouse};
-use lesepult_kern::ort::Muster;
 use lesepult_kern::seite::{Seite, SeitenStand};
 use lesepult_kern::uebersicht::SeiteKurz;
 
@@ -412,19 +411,17 @@ fn kopf(tab: &ProjektTab) -> Element<'_, Message> {
         ),
     ]
     .spacing(4);
-    // Freie Projekte wachsen mit ihrem Fotoordner; Dickert-Seiten legt niemand hier an.
-    let fotos: Option<Element<'_, Message>> = match (&tab.projekt.fotos, tab.projekt.muster) {
-        (None, _) => Some((
+    let fotos: Option<Element<'_, Message>> = match &tab.projekt.fotos {
+        None => Some((
             "Fotoordner wählen …",
             "Lesepult kennt den Ordner mit den Fotos dieses Projekts auf diesem Rechner noch nicht",
             NeuNachricht::OrdnerWaehlen,
         )),
-        (Some(_), Muster::Frei) => Some((
+        Some(_) => Some((
             "Neue Fotos einlesen",
             "Legt für Fotos ohne Seite eine an; vorhandene Seiten bleiben unverändert",
             NeuNachricht::Einlesen,
         )),
-        _ => None,
     }
     .map(|(wort, tipp, n)| {
         hinweis(

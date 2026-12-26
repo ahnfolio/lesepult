@@ -18,7 +18,7 @@ pub(super) fn jahr(datum: Option<&str>) -> Option<i32> {
 pub fn gruppe(e: &GeschriebenerEintrag) -> String {
     let ordner = e.ort.rel.rsplit_once('/').map_or("", |(o, _)| o);
     let zehnt =
-        jahr(e.datum.as_deref()).map_or_else(|| "ohne Jahr".into(), |j| (j / 10 * 10).to_string());
+        jahr(Some(&e.datum.text)).map_or_else(|| "ohne Jahr".into(), |j| (j / 10 * 10).to_string());
     let art = match e.nummer_art {
         NummerArt::Bleistift => "bleistift",
         NummerArt::Eingekreist => "eingekreist",
@@ -103,7 +103,7 @@ pub fn zaehlung(
         return Gemeint::klar(erste, Grund::WieGeschrieben);
     }
     if ueberall_gleich(nummer, regeln) {
-        let j = jahr(e.datum.as_deref());
+        let j = jahr(Some(&e.datum.text));
         let passt = regeln.zaehlungen.iter().find(|z| {
             j.is_some_and(|j| z.von.is_none_or(|v| v <= j) && z.bis.is_none_or(|b| j <= b))
         });
