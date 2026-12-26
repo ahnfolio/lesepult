@@ -2,6 +2,8 @@
 
 Fotos handschriftlicher Vorlagen Zeile für Zeile abschreiben und prüfen: Kirchenbücher, Protokolle, Briefe, Tagebücher. Links das Foto, rechts die Abschrift, jede Zeile an ihrem Platz. Für Mac, Windows und Linux.
 
+Lesepult gehört zusammen mit [Hausgeschichte](https://github.com/ahnfolio/hausgeschichte): Mit Lesepult schreibst du die Quelle ab, mit Hausgeschichte führst du die Angaben Haus für Haus zusammen. Jedes Programm lässt sich auch allein benutzen. Mehr dazu auf der [Webseite](https://ahnfolio.github.io/lesepult/).
+
 *Lesepult is a desktop app for transcribing photos of handwritten documents line by line, with the photo and the transcription side by side. The interface is in German.*
 
 ![Foto und Abschrift nebeneinander](bilder/spiegelseite.png)

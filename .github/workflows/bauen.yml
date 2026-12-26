@@ -22,11 +22,7 @@ jobs:
   macos:
     name: macOS (.dmg)
     if: contains(inputs.systeme, 'macos')
-    strategy:
-      fail-fast: false
-      matrix:
-        rechner: [macos-15, macos-14, macos-15-intel]
-    runs-on: ${{ matrix.rechner }}
+    runs-on: macos-15 # bei macos-latest war am 26.12.2026 stundenlang kein Rechner frei
     timeout-minutes: 60
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
