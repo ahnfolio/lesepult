@@ -212,8 +212,9 @@ impl Notablage {
                         Err(e) => {
                             // Zurück: der neue Name verschwindet, der alte bleibt.
                             if let Err(e2) = std::fs::remove_file(&ziel) {
-                                return Err(std::io::Error::other(format!(
+                                return Err(std::io::Error::other(trf!(
                                     "{e}; der zweite Name {} ließ sich nicht entfernen: {e2}",
+                                    "{e}; the second name {} could not be removed: {e2}",
                                     ziel.display()
                                 )));
                             }
@@ -243,7 +244,10 @@ impl Notablage {
                 Err(_) => continue,
             }
         }
-        Err(std::io::Error::other("kein freier Name in der Notablage"))
+        Err(std::io::Error::other(tr!(
+            "kein freier Name in der Notablage",
+            "no free name in the emergency storage"
+        )))
     }
 
     /// Entfernt die Notfassung mit Kennung `id` (ohne Kennung: die Datei selbst) aus der
@@ -341,18 +345,23 @@ impl Notablage {
     /// liegen); sonst ein Fehler, und nichts wird gelöscht.
     pub fn unlesbar_entfernen(&self, pfad: &std::path::Path) -> std::io::Result<()> {
         if pfad.parent() != Some(self.ordner.as_path()) || !pfad.is_file() {
-            return Err(std::io::Error::other("Datei liegt nicht in der Notablage"));
+            return Err(std::io::Error::other(tr!(
+                "Datei liegt nicht in der Notablage",
+                "File is not in the emergency storage"
+            )));
         }
         // Gelöscht wird nur ungültiger Inhalt; bei jedem Fehler der Platte (etwa einer
         // Sperre durch einen Virenscanner) bleibt die Datei (Runde 5).
         match eintrag_lesen(pfad) {
             Ok(None) => std::fs::remove_file(pfad),
-            Ok(Some(_)) => Err(std::io::Error::other(
+            Ok(Some(_)) => Err(std::io::Error::other(tr!(
                 "Die Datei ist inzwischen eine lesbare Notfassung und bleibt",
-            )),
-            Err(_) => Err(std::io::Error::other(
+                "The file has become a readable emergency copy in the meantime and stays"
+            ))),
+            Err(_) => Err(std::io::Error::other(tr!(
                 "Die Datei ist gerade nicht lesbar – später erneut versuchen",
-            )),
+                "The file cannot be read right now – try again later"
+            ))),
         }
     }
 }

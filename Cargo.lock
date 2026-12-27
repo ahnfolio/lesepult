@@ -1554,10 +1554,11 @@ dependencies = [
 
 [[package]]
 name = "gestalt"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "iced",
  "iced_test",
+ "sprache",
  "tempfile",
 ]
 
@@ -2432,7 +2433,7 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
 name = "lesepult-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dirs",
  "dunce",
@@ -2450,6 +2451,8 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "sha2 0.11.3",
+ "sprache",
+ "sys-locale",
  "tempfile",
  "windows-sys 0.61.2",
  "winresource",
@@ -2458,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "lesepult-diktat"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bzip2 0.6.1",
  "cpal",
@@ -2468,6 +2471,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sherpa-onnx",
+ "sprache",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -2476,7 +2480,7 @@ dependencies = [
 
 [[package]]
 name = "lesepult-kern"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dunce",
  "image",
@@ -2487,6 +2491,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.11.3",
+ "sprache",
  "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
@@ -4586,6 +4591,10 @@ checksum = "eda41003dc44290527a59b13432d4a0379379fa074b70174882adfbdfd917844"
 dependencies = [
  "bitflags 2.13.2",
 ]
+
+[[package]]
+name = "sprache"
+version = "0.7.0"
 
 [[package]]
 name = "sqlite-wasm-rs"

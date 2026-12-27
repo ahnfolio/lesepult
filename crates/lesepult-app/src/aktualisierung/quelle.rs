@@ -55,7 +55,10 @@ fn gueltig_fuer(f: &Fassung, datei: &str) -> bool {
 /// Die höchste Fassung mit der Datei `datei` aus der Antwort von [`ADRESSE`].
 pub fn aus_antwort(json: &str, datei: &str) -> Result<Option<Fassung>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
-    let liste = v.as_array().ok_or("unerwartete Antwort von GitHub")?;
+    let liste = v.as_array().ok_or(tr!(
+        "unerwartete Antwort von GitHub",
+        "unexpected response from GitHub"
+    ))?;
     Ok(liste
         .iter()
         .filter(|r| r["draft"] != true)

@@ -10,7 +10,9 @@ use iced::{Alignment, Element, Length, Padding, Theme, mouse};
 use gestalt::{halbfett, hinweis, linie, pfad, stil, symbol, t};
 use lesepult_kern::aufbereiten::vergleich::FallArt;
 
-use super::liste::{ausschnitt, knopf_text, leer, reiter, seite_name, umfang_name, zeile_im_foto};
+use super::liste::{
+    knopf_text, leer, reiter, seite_name, stelle_zeigen, umfang_name, zeile_im_foto,
+};
 use super::personen::{
     ARTEN, Feld, Hauskarte, Karte, PersonenNachricht as P, Selbst, Spalte, TREFFER_MAX, Vergleich,
     Wer, Zeichen,
@@ -32,8 +34,9 @@ const RAND: f32 = 400.0;
 /// Höhe der Liste, solange sie ihre nicht gemeldet hat.
 const HOEHE: f32 = 900.0;
 
-const ANDERE_DATEI: &str = "Andere Datei wählen …";
-const ENTFERNEN: &str = "Entfernen";
+const ANDERE_DATEI: sprache::Wort =
+    sprache::Wort::neu("Andere Datei wählen …", "Choose another file …");
+const ENTFERNEN: sprache::Wort = sprache::Wort::neu("Entfernen", "Remove");
 
 fn person(p: P) -> Message {
     senden(N::Person(p))
@@ -54,16 +57,20 @@ fn flach<'a>(beschriftung: &'a str, p: P) -> Element<'a, Message> {
 pub(super) fn ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Message> {
     responsive(move |platz| {
         let links = (platz.width * 0.26).clamp(230.0, 340.0);
-        let schmal = platz.width < 900.0;
+        // Die englischen Wörter in der Kopfzeile sind länger.
+        let schmal = platz.width < if sprache::englisch() { 1080.0 } else { 900.0 };
         let rechts: Element<'_, Message> = match (&a.personen.selbst, a.vergleich()) {
             (Some(s), _) if !s.vergleicht() => selbst(s),
             (_, Some(v)) => vergleich(tab, a, v),
             _ => {
                 let nichts = ARTEN.iter().all(|x| a.karten(*x).is_empty());
                 let text = if nichts {
-                    "Hier ist niemand zu vergleichen"
+                    tr!(
+                        "Hier ist niemand zu vergleichen",
+                        "There is nobody to compare here"
+                    )
                 } else {
-                    "Wähle links eine Person"
+                    tr!("Wähle links eine Person", "Choose a person on the left")
                 };
                 leer(text, None, None)
             }
@@ -88,11 +95,13 @@ pub(super) fn ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a
 }
 
 fn kopf(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
-    let tipp =
-        "Projektdatei des Programms Hausgeschichte. Sie wird hier nur gelesen, nie geändert.";
+    let tipp = tr!(
+        "Projektdatei des Programms Hausgeschichte. Sie wird hier nur gelesen, nie geändert.",
+        "Project file of the Hausgeschichte program. It is only read here, never changed."
+    );
     let datei: Element<'_, Message> = match a.haus.name() {
-        Some(name) => pick_list([ANDERE_DATEI, ENTFERNEN], None::<&str>, |w| {
-            senden(if w == ENTFERNEN {
+        Some(name) => pick_list([ANDERE_DATEI.t(), ENTFERNEN.t()], None::<&str>, |w| {
+            senden(if w == ENTFERNEN.t() {
                 N::HausEntfernen
             } else {
                 N::HausWaehlen
@@ -103,7 +112,11 @@ fn kopf(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
         .padding([6, 12])
         .style(stil::auswahl)
         .into(),
-        None => knopf_text("Datei wählen …", false, Some(N::HausWaehlen)),
+        None => knopf_text(
+            tr!("Datei wählen …", "Choose file …"),
+            false,
+            Some(N::HausWaehlen),
+        ),
     };
     let mut r = Row::new()
         .spacing(12)
@@ -114,14 +127,15 @@ fn kopf(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
     }
     r = r.push(space().width(Length::Fill));
     if !schmal {
-        r = r.push(t("Hausgeschichte").style(stil::text2));
+        r = r.push(t(tr!("Hausgeschichte", "Hausgeschichte")).style(stil::text2));
     }
     r.push(hinweis(datei, tipp))
         .push(
             button(
                 row![
                     symbol(pfad::PLUS, 14.0, stil::TINTE),
-                    halbfett("Selbst zusammenführen", 13).wrapping(text::Wrapping::None),
+                    halbfett(tr!("Selbst zusammenführen", "Merge manually"), 13)
+                        .wrapping(text::Wrapping::None),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -137,9 +151,12 @@ fn kopf(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
 
 fn abschnitt_titel(a: FallArt) -> &'static str {
     match a {
-        FallArt::Vergleichen => "Zu vergleichen",
-        FallArt::Erledigt => "Erledigt",
-        FallArt::Verschieden => "Gleicher Name, verschiedene Personen",
+        FallArt::Vergleichen => tr!("Zu vergleichen", "To compare"),
+        FallArt::Erledigt => tr!("Erledigt", "Done"),
+        FallArt::Verschieden => tr!(
+            "Gleicher Name, verschiedene Personen",
+            "Same name, different persons"
+        ),
     }
 }
 
@@ -236,7 +253,7 @@ fn karte(k: &Karte, aktiv: bool) -> Element<'_, Message> {
     ]
     .spacing(4);
     if k.haus {
-        c = c.push(schild("Hausgeschichte", true));
+        c = c.push(schild(tr!("Hausgeschichte", "Hausgeschichte"), true));
     }
     let inhalt = container(c)
         .padding([10, 12])
@@ -287,13 +304,13 @@ fn stelle<'a>(
     let rel = &st.eintrag.rel;
     let (zeile, lage) = zeile_im_foto(tab, rel, &st.zeilen, Some(st));
     let wo = match zeile {
-        Some(n) => format!("{}, Zeile {n}", seite_name(rel)),
+        Some(n) => trf!("{}, Zeile {n}", "{}, line {n}", seite_name(rel)),
         None => seite_name(rel).to_owned(),
     };
-    let bild = mouse_area(ausschnitt(a.bild(rel, lage, false), 70.0))
+    let bild = mouse_area(stelle_zeigen(tab, a, rel, zeile, lage, false))
         .on_press(senden(N::SeiteOeffnen(st.eintrag.clone())))
         .interaction(mouse::Interaction::Pointer);
-    Some((wo, hinweis(bild, "Seite öffnen")))
+    Some((wo, hinweis(bild, tr!("Seite öffnen", "Open page"))))
 }
 
 fn blau<'a>(inhalt: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
@@ -320,13 +337,17 @@ fn spalten_kopf<'a>(
         Some((wo, bild)) => (wo, bild),
         None => {
             let quellen = if s.quellen.is_empty() {
-                column![t("Keine Quelle genannt").style(stil::text2)]
+                column![t(tr!("Keine Quelle genannt", "No source named")).style(stil::text2)]
             } else {
                 Column::with_children(s.quellen.iter().map(|q| t(q.as_str()).into())).spacing(3)
             };
             let wo = match s.vorschlag.as_ref().filter(|_| s.an) {
-                Some(r) => format!("nach der Regel „{r}“"),
-                None => "aus der Projektdatei".into(),
+                Some(r) => trf!(
+                    "nach der Regel „{}“",
+                    "by the rule “{}”",
+                    super::anzeige::regel(r)
+                ),
+                None => tr!("aus der Projektdatei", "from the project file").into(),
             };
             (wo, blau(quellen))
         }
@@ -339,14 +360,27 @@ fn spalten_kopf<'a>(
         .font(stil::SANS_HALBFETT)
         .style(stil::kaestchen)
         .on_toggle(move |an| person(P::Haken { nr, an }));
-    let schildchen = if haus { "Hausgeschichte" } else { "Abschrift" };
+    let schildchen = if haus {
+        tr!("Hausgeschichte", "Hausgeschichte")
+    } else {
+        tr!("Abschrift", "Transcription")
+    };
     let vorschlag = s.vorschlag.as_ref().filter(|_| s.an);
     let tipp = if vorschlag.is_some() {
-        "Vorab angehakt, weil sie zu den Einträgen passt. Es gilt erst mit deiner Antwort."
+        tr!(
+            "Vorab angehakt, weil sie zu den Einträgen passt. Es gilt erst mit deiner Antwort.",
+            "Ticked in advance because it fits the entries. It only counts once you answer."
+        )
     } else if haus {
-        "Angehakt: Es ist diese Person der Hausgeschichte. Ohne Haken: Sie ist es nicht."
+        tr!(
+            "Angehakt: Es ist diese Person der Hausgeschichte. Ohne Haken: Sie ist es nicht.",
+            "Ticked: it is this person in Hausgeschichte. Not ticked: it is not."
+        )
     } else {
-        "Ohne Haken gilt sie als andere Person."
+        tr!(
+            "Ohne Haken gilt sie als andere Person.",
+            "Without a tick this counts as a different person."
+        )
     };
     column![
         hinweis(haken, tipp),
@@ -356,7 +390,7 @@ fn spalten_kopf<'a>(
                 t(wo).size(13).style(stil::text2),
                 row![
                     schild(schildchen, haus),
-                    vorschlag.map(|_| schild("Vorschlag", false)),
+                    vorschlag.map(|_| schild(tr!("Vorschlag", "Suggestion"), false)),
                 ]
                 .spacing(6),
             ]
@@ -424,7 +458,7 @@ fn gegenueber<'a>(
         let zellen = v.spalten.iter().map(|s| feld(&s.felder[i])).collect();
         c = c
             .push(container(linie()).width(MERKMAL_BREITE + n * (breite + 1.0)))
-            .push(reihe(was, zellen));
+            .push(reihe(super::anzeige::feld(was), zellen));
     }
     // Die senkrechten Striche als eigene Lage: In einer Zeile ohne feste Höhe hätten sie keine.
     let mut striche = Row::new().push(space().width(MERKMAL_BREITE));
@@ -473,13 +507,18 @@ fn namenswahl<'a>(a: &'a Aufbereiten, v: &'a Vergleich) -> Element<'a, Message> 
         );
     }
     knoepfe = knoepfe.push(
-        button(halbfett("anderer …", 13))
+        button(halbfett(tr!("anderer …", "other …"), 13))
             .padding([6, 12])
             .style(stil::knopf_an(a.personen.name_feld))
             .on_press(person(P::NameAnders)),
     );
     let mut links = column![
-        t("Gemeinsamer Name zum Suchen").size(13).style(stil::text2),
+        t(tr!(
+            "Gemeinsamer Name zum Suchen",
+            "Shared name for searching"
+        ))
+        .size(13)
+        .style(stil::text2),
         knoepfe.wrap().vertical_spacing(6),
     ]
     .spacing(8);
@@ -492,19 +531,25 @@ fn namenswahl<'a>(a: &'a Aufbereiten, v: &'a Vergleich) -> Element<'a, Message> 
         };
         links = links.push(
             row![
-                feld("Vorname", vor).on_input(move |x| person(P::NameEingabe(x, nach.clone()))),
-                feld("Familienname", nach)
+                feld(tr!("Vorname", "First name"), vor)
+                    .on_input(move |x| person(P::NameEingabe(x, nach.clone()))),
+                feld(tr!("Familienname", "Family name"), nach)
                     .on_input(move |x| person(P::NameEingabe(vor.clone(), x))),
             ]
             .spacing(6),
         );
     }
     let rechts = column![
-        t("Geschrieben als").size(13).style(stil::text2),
-        t(v.geschrieben().join(", ")),
-        t("bleibt so und geht zur Hausgeschichte mit")
+        t(tr!("Geschrieben als", "Written as"))
             .size(13)
             .style(stil::text2),
+        t(v.geschrieben().join(", ")),
+        t(tr!(
+            "bleibt so und geht zur Hausgeschichte mit",
+            "stays as is and goes along to Hausgeschichte"
+        ))
+        .size(13)
+        .style(stil::text2),
     ]
     .spacing(8);
     row![
@@ -523,15 +568,21 @@ fn anhaken<'a>(
 ) -> Element<'a, Message> {
     let kopf = row![
         halbfett(v.frage.as_str(), 17).width(Length::Fill),
-        t("Angehakt wird, was zusammengehört")
-            .size(13)
-            .style(stil::text2),
+        t(tr!(
+            "Angehakt wird, was zusammengehört",
+            "Tick what belongs together"
+        ))
+        .size(13)
+        .style(stil::text2),
         hinweis(
-            button(halbfett("Regeln …", 13))
+            button(halbfett(tr!("Regeln …", "Rules …"), 13))
                 .padding([2, 10])
                 .style(stil::knopf)
                 .on_press(person(P::Regeln(RegelNachricht::Oeffnen))),
-            "Festlegen, wer vorab angehakt ist",
+            tr!(
+                "Festlegen, wer vorab angehakt ist",
+                "Set who is ticked in advance"
+            ),
         ),
     ]
     .spacing(12)
@@ -543,21 +594,24 @@ fn anhaken<'a>(
         .filter(|s| matches!(s.wer, Wer::Nennungen(_)))
         .count();
     let verschieden = if abschrift > 1 {
-        "Alles verschiedene Personen"
+        tr!("Alles verschiedene Personen", "All different persons")
     } else {
-        "Keine davon"
+        tr!("Keine davon", "None of them")
     };
     let selbst = a.personen.selbst.is_some();
     let weiter = if selbst {
-        "Abbrechen"
+        tr!("Abbrechen", "Cancel")
     } else if v.art == FallArt::Erledigt {
-        "Weiter"
+        tr!("Weiter", "Next")
     } else {
-        "Weiß nicht"
+        tr!("Weiß nicht", "Don’t know")
     };
     let knoepfe = row![
         knopf(
-            "Angehakte sind dieselbe Person",
+            tr!(
+                "Angehakte sind dieselbe Person",
+                "Ticked ones are the same person"
+            ),
             true,
             v.genug().then_some(P::Dieselbe),
         ),
@@ -568,9 +622,15 @@ fn anhaken<'a>(
     .align_y(Alignment::Center);
     let dort = a.haus.bestand.is_some();
     let satz = if dort {
-        "Die Projektdatei der Hausgeschichte wird hier nur gelesen. Deine Zuordnung geht bei der Übergabe mit, und die Hausgeschichte zeigt sie dir vor dem Einlesen noch einmal. Die Abschrift bleibt, wie sie ist."
+        tr!(
+            "Die Projektdatei der Hausgeschichte wird hier nur gelesen. Deine Zuordnung geht bei der Übergabe mit, und die Hausgeschichte zeigt sie dir vor dem Einlesen noch einmal. Die Abschrift bleibt, wie sie ist.",
+            "The Hausgeschichte project file is only read here. Your assignment goes along with the handover, and Hausgeschichte shows it to you once more before importing it. The transcription stays as it is."
+        )
     } else {
-        "Die Abschrift bleibt, wie sie ist."
+        tr!(
+            "Die Abschrift bleibt, wie sie ist.",
+            "The transcription stays as it is."
+        )
     };
     column![
         kopf,
@@ -595,7 +655,10 @@ fn nebeneinander<'a>(
     if !v.hinweis.is_empty() {
         let mut saetze = Row::new().spacing(4);
         if v.art == FallArt::Verschieden {
-            saetze = saetze.push(t("Die App hält sie auseinander:"));
+            saetze = saetze.push(t(tr!(
+                "Die App hält sie auseinander:",
+                "The app keeps them apart:"
+            )));
         }
         for (i, s) in v.hinweis.iter().enumerate() {
             saetze = saetze.push(if i == 0 && v.art == FallArt::Verschieden {
@@ -624,22 +687,41 @@ fn nebeneinander<'a>(
     if v.art == FallArt::Verschieden {
         let wort = super::fragen::zahlwort(n).to_lowercase();
         knoepfe = knoepfe.push(knopf(
-            &format!("Stimmt, {wort} Personen"),
+            &trf!("Stimmt, {wort} Personen", "Correct, {wort} persons"),
             true,
             Some(P::AlleVerschieden),
         ));
     }
     let knoepfe = knoepfe
-        .push(knopf("Doch dieselbe Person", false, Some(P::DochDieselbe)))
-        .push(flach("Einträge anders verteilen", P::AndersVerteilen));
+        .push(knopf(
+            tr!("Doch dieselbe Person", "Same person after all"),
+            false,
+            Some(P::DochDieselbe),
+        ))
+        .push(flach(
+            tr!(
+                "Einträge anders verteilen",
+                "Distribute entries differently"
+            ),
+            P::AndersVerteilen,
+        ));
     let satz = match (v.art, n) {
         (FallArt::Verschieden, 2) => {
-            "Mit „Stimmt“ schlägt auch die Hausgeschichte die beiden nicht zum Zusammenführen vor."
+            tr!(
+                "Mit „Stimmt“ schlägt auch die Hausgeschichte die beiden nicht zum Zusammenführen vor.",
+                "With “Correct”, Hausgeschichte will not suggest merging the two either."
+            )
         }
         (FallArt::Verschieden, _) => {
-            "Mit „Stimmt“ schlägt auch die Hausgeschichte sie nicht zum Zusammenführen vor."
+            tr!(
+                "Mit „Stimmt“ schlägt auch die Hausgeschichte sie nicht zum Zusammenführen vor.",
+                "With “Correct”, Hausgeschichte will not suggest merging them either."
+            )
         }
-        _ => "Bestätigt: Sie gelten als verschiedene Personen.",
+        _ => tr!(
+            "Bestätigt: Sie gelten als verschiedene Personen.",
+            "Confirmed: they count as different persons."
+        ),
     };
     c.push(karten)
         .push(knoepfe.wrap().vertical_spacing(6))
@@ -656,7 +738,9 @@ fn personenkarte<'a>(
 ) -> Element<'a, Message> {
     let mut c = column![
         column![
-            t(format!("Person {}", nr + 1)).size(13).style(stil::text2),
+            t(trf!("Person {}", "Person {}", nr + 1))
+                .size(13)
+                .style(stil::text2),
             halbfett(s.person.as_str(), 15),
             t([s.titel.as_str(), s.unter.as_str()].join(", "))
                 .size(13)
@@ -675,7 +759,7 @@ fn personenkarte<'a>(
         };
         werte = werte.push(linie()).push(
             container(row![
-                t(was).style(stil::text2).width(100),
+                t(super::anzeige::feld(was)).style(stil::text2).width(100),
                 t(s.felder[i].wert.as_str()).width(Length::Fill),
             ])
             .padding([9, 0]),
@@ -694,7 +778,7 @@ fn personenkarte<'a>(
 
 fn hausblock(nr: usize, h: &Hauskarte, frau: bool) -> Element<'_, Message> {
     let mut c = column![
-        schild("Hausgeschichte", true),
+        schild(tr!("Hausgeschichte", "Hausgeschichte"), true),
         halbfett(h.titel.as_str(), 14)
     ]
     .spacing(5);
@@ -706,27 +790,27 @@ fn hausblock(nr: usize, h: &Hauskarte, frau: bool) -> Element<'_, Message> {
     let unten = if h.zugeordnet {
         row![
             symbol(pfad::HAKEN, 14.0, stil::GRUEN),
-            halbfett("zugeordnet", 13).color(stil::GRUEN),
+            halbfett(tr!("zugeordnet", "assigned"), 13).color(stil::GRUEN),
             space().width(Length::Fill),
-            nein("doch nicht"),
+            nein(tr!("doch nicht", "not after all")),
         ]
     } else {
         let frage = if frau {
-            "Ist das diese Frau?"
+            tr!("Ist das diese Frau?", "Is it this woman?")
         } else {
-            "Ist das dieser Mann?"
+            tr!("Ist das dieser Mann?", "Is it this man?")
         };
         row![
             t(frage).width(Length::Fill),
-            knopf("ja", false, Some(P::Haus { nr, id, ja: true })),
-            nein("nein"),
+            knopf(tr!("ja", "yes"), false, Some(P::Haus { nr, id, ja: true })),
+            nein(tr!("nein", "no")),
         ]
     };
     blau(c.push(unten.spacing(6).align_y(Alignment::Center)))
 }
 
 fn selbst(s: &Selbst) -> Element<'_, Message> {
-    let suche = text_input("Name suchen", &s.suche)
+    let suche = text_input(tr!("Name suchen", "Search name"), &s.suche)
         .size(14)
         .padding([8, 10])
         .style(stil::feld)
@@ -758,19 +842,45 @@ fn selbst(s: &Selbst) -> Element<'_, Message> {
     }
     let gefunden = s.treffer.iter().filter(|x| !x.an).count();
     if gefunden == 0 && !s.suche.trim().is_empty() {
-        l = l.push(container(t("Niemand heißt so.").style(stil::text2)).padding([10, 2]));
+        l = l.push(
+            container(t(tr!("Niemand heißt so.", "Nobody has this name.")).style(stil::text2))
+                .padding([10, 2]),
+        );
     } else if gefunden >= TREFFER_MAX {
-        l = l.push(container(t("Es gibt mehr. Such genauer.").style(stil::text2)).padding([10, 2]));
+        l = l.push(
+            container(
+                t(tr!(
+                    "Es gibt mehr. Such genauer.",
+                    "There are more. Search more precisely."
+                ))
+                .style(stil::text2),
+            )
+            .padding([10, 2]),
+        );
     }
     let genug = s.anzahl() > 1;
     column![
-        halbfett("Welche Personen gehören zusammen?", 17),
-        t("Such die Namen und hake mindestens zwei an.").style(stil::text2),
+        halbfett(
+            tr!(
+                "Welche Personen gehören zusammen?",
+                "Which persons belong together?"
+            ),
+            17
+        ),
+        t(tr!(
+            "Such die Namen und hake mindestens zwei an.",
+            "Search for the names and tick at least two."
+        ))
+        .style(stil::text2),
         suche,
         scrollable(l).width(Length::Fill).height(Length::Fill),
         row![
-            knopf("Vergleichen", true, genug.then_some(P::SelbstVergleichen)),
-            flach("Abbrechen", P::WeissNicht),
+            knopf(
+                tr!("Vergleichen", "Compare"),
+                true,
+                genug.then_some(P::SelbstVergleichen)
+            ),
+            flach(tr!("Abbrechen", "Cancel"), P::WeissNicht),
         ]
         .spacing(8),
     ]

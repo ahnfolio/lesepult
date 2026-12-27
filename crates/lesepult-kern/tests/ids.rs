@@ -161,3 +161,23 @@ fn echte_testseite_nur_ids_kommen_hinzu() {
     assert_eq!(ids_vergeben(&mut s, &mut zaehler()), 0);
     assert_eq!(s.zu_bytes(), bytes);
 }
+
+#[test]
+fn personen_und_listenzeilen() {
+    let mut s = seite_aus(json!({"zeilen": [], "eintraege": [
+        {"id": "e-1", "personen": [{"rolle": "Besitzer"}, {"id": "p-9", "rolle": "Besitzer"}],
+         "listen": {"l-g": [{"werte": {}}, {"id": "l-9", "werte": {}}]}}]}));
+    let mut n = zaehler();
+    assert_eq!(ids_vergeben(&mut s, &mut n), 2);
+    let e = &s.doc()["eintraege"][0];
+    assert!(e["personen"][0]["id"].as_str().unwrap().starts_with("p-"));
+    assert_eq!(e["personen"][1]["id"], "p-9");
+    assert!(
+        e["listen"]["l-g"][0]["id"]
+            .as_str()
+            .unwrap()
+            .starts_with("l-")
+    );
+    assert_eq!(e["listen"]["l-g"][1]["id"], "l-9");
+    assert_eq!(ids_vergeben(&mut s, &mut n), 0);
+}

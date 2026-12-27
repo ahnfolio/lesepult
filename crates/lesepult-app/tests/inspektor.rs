@@ -492,7 +492,7 @@ fn erklaerungen_nur_tooltip() {
             assert!(u.find(sichtbar).is_ok(), "{sichtbar}");
         }
         for tipp in inspektor_unsicher::TIPPS {
-            assert!(u.find(*tipp).is_err(), "nur Tooltip: {tipp}");
+            assert!(u.find(tipp.t()).is_err(), "nur Tooltip: {tipp}");
         }
     }
     insp(&mut app, N::Reiter(InspektorReiter::Notiz));
@@ -502,14 +502,14 @@ fn erklaerungen_nur_tooltip() {
         assert!(u.find("Zeile löschen").is_ok());
         assert!(u.find("Ersetzen in Zeilen …").is_ok());
         for tipp in inspektor_notiz::TIPPS {
-            assert!(u.find(*tipp).is_err(), "nur Tooltip: {tipp}");
+            assert!(u.find(tipp.t()).is_err(), "nur Tooltip: {tipp}");
         }
     }
     senden(&mut app, Message::ZeileWaehlen(None));
     let mut u = ui(&app);
     assert!(u.find("Spaltenanfänge").is_ok());
     for tipp in inspektor_seite::TIPPS {
-        assert!(u.find(*tipp).is_err(), "nur Tooltip: {tipp}");
+        assert!(u.find(tipp.t()).is_err(), "nur Tooltip: {tipp}");
     }
 }
 

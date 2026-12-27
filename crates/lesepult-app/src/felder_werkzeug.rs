@@ -59,60 +59,90 @@ use crate::task::{blockierend, blockierend_ergebnis};
 use gestalt::{hinweis, linie, stil, t};
 
 /// Frage vor dem Löschen eines Feldes mit Text.
-pub const FELD_LOESCHEN_FRAGE: &str = "Zeilen ins Feld davor übernehmen?";
+pub const FELD_LOESCHEN_FRAGE: sprache::Wort = sprache::Wort::neu(
+    "Zeilen ins Feld davor übernehmen?",
+    "Move lines to the previous region?",
+);
 
 /// Kleinstes neues Feld (Alt+Ziehen), Breite und Höhe (Bruchteile).
 pub const NEU_MIN: [f64; 2] = [0.01, 0.01];
 
 /// Meldung, wenn sich die Felder zwischen Frage und „Übernehmen“ geändert haben.
-pub const LOESCHEN_GEAENDERT: &str =
-    "Die Felder haben sich seit der Frage geändert – nicht gelöscht.";
+pub const LOESCHEN_GEAENDERT: sprache::Wort = sprache::Wort::neu(
+    "Die Felder haben sich seit der Frage geändert – nicht gelöscht.",
+    "The regions have changed since the question – not deleted.",
+);
 
 /// Meldung, wenn das einzige Feld Text hat.
-pub const EINZIGES_FELD: &str =
-    "Das einzige Feld lässt sich nicht löschen, solange Text darin steht.";
+pub const EINZIGES_FELD: sprache::Wort = sprache::Wort::neu(
+    "Das einzige Feld lässt sich nicht löschen, solange Text darin steht.",
+    "The only region cannot be deleted while it contains text.",
+);
 
 /// Rückgängig-Text und Meldungen der Werkzeuge aus Task 25m.
-pub const RAHMEN_SCHRITT: &str = "Rahmen gezogen";
-pub const ZUSCHNITT_SCHRITT: &str = "Zuschnitt";
-pub const ZUSCHNITT_TEXT: &str = "Zuschnitt …";
-pub const RAHMEN_TEXT: &str = "Rahmen ziehen";
-pub const FOLGENDE_TEXT: &str = "Für folgende Seiten übernehmen";
+pub const RAHMEN_SCHRITT: sprache::Wort = sprache::Wort::neu("Rahmen gezogen", "Frame drawn");
+pub const ZUSCHNITT_SCHRITT: sprache::Wort = sprache::Wort::neu("Zuschnitt", "Crop");
+pub const ZUSCHNITT_TEXT: sprache::Wort = sprache::Wort::neu("Zuschnitt …", "Crop …");
+pub const RAHMEN_TEXT: sprache::Wort = sprache::Wort::neu("Rahmen ziehen", "Draw frame");
+pub const FOLGENDE_TEXT: sprache::Wort =
+    sprache::Wort::neu("Für folgende Seiten übernehmen", "Apply to following pages");
 /// Task 25n: Knöpfe und Rückgängig-Texte der Werkzeuge für Sonderfälle.
-pub const NACHZEICHNEN_TEXT: &str = "Zeile nachzeichnen";
-pub const NACHZEICHNEN_SCHRITT: &str = "Zeile nachgezeichnet";
-pub const LOESCHEN_TEXT: &str = "Löschen";
-pub const DREHEN_TEXT: &str = "Foto drehen";
+pub const NACHZEICHNEN_TEXT: sprache::Wort = sprache::Wort::neu("Zeile nachzeichnen", "Trace line");
+pub const NACHZEICHNEN_SCHRITT: sprache::Wort =
+    sprache::Wort::neu("Zeile nachgezeichnet", "Line traced");
+pub const LOESCHEN_TEXT: sprache::Wort = sprache::Wort::neu("Löschen", "Delete");
+pub const DREHEN_TEXT: sprache::Wort = sprache::Wort::neu("Foto drehen", "Rotate photo");
 /// Knopf der Erkennung im Band (im Menü [`crate::layout_vorschau::ERKENNEN_TEXT`]).
-pub const ERKENNEN_KURZ: &str = "Aus dem Foto erkennen …";
-pub const DREHEN_SCHRITT: &str = "Foto gedreht";
-pub const LAGE_WEG_SCHRITT: &str = "Lage der Zeile entfernt";
+pub const ERKENNEN_KURZ: sprache::Wort =
+    sprache::Wort::neu("Aus dem Foto erkennen …", "Detect from photo …");
+pub const DREHEN_SCHRITT: sprache::Wort = sprache::Wort::neu("Foto gedreht", "Photo rotated");
+pub const LAGE_WEG_SCHRITT: sprache::Wort =
+    sprache::Wort::neu("Lage der Zeile entfernt", "Position of the line removed");
 /// Meldung, wenn der Klick mit „Löschen“ nichts trifft.
-pub const NICHTS_GETROFFEN: &str = "Dort ist weder eine Zeile noch ein Feld.";
+pub const NICHTS_GETROFFEN: sprache::Wort = sprache::Wort::neu(
+    "Dort ist weder eine Zeile noch ein Feld.",
+    "There is neither a line nor a region there.",
+);
 /// Meldung, wenn „Löschen“ nichts Gewähltes hat.
-pub const NICHTS_GEWAEHLT: &str =
-    "Erst ein Feld (Klick ins Feld) oder eine Zeile wählen, dann „Löschen“.";
+pub const NICHTS_GEWAEHLT: sprache::Wort = sprache::Wort::neu(
+    "Erst ein Feld (Klick ins Feld) oder eine Zeile wählen, dann „Löschen“.",
+    "First select a region (click into it) or a line, then “Delete”.",
+);
 /// Meldung, wenn die nachgezeichnete Zeile zu kurz ist.
-pub const NACHZEICHNEN_KURZ: &str =
-    "Zu kurz für eine Zeile – mit gedrückter Maustaste die Schrift entlangfahren.";
+pub const NACHZEICHNEN_KURZ: sprache::Wort = sprache::Wort::neu(
+    "Zu kurz für eine Zeile – mit gedrückter Maustaste die Schrift entlangfahren.",
+    "Too short for a line – trace the writing with the mouse button held down.",
+);
 
 /// „Drehung auf n Seiten übernommen“ (Einzahl bei 1).
 pub fn drehung_meldung(n: usize) -> String {
-    format!(
+    trf!(
         "Drehung auf {n} {} übernommen",
-        if n == 1 { "Seite" } else { "Seiten" }
+        "Rotation applied to {n} {}",
+        if n == 1 {
+            tr!("Seite", "page")
+        } else {
+            tr!("Seiten", "pages")
+        }
     )
 }
 
 /// Meldung, wenn beim Ende der Erkennung im Rahmen eine andere Seite vorn ist.
-pub const RAHMEN_ANDERE_SEITE: &str =
-    "Rahmen nicht übernommen – inzwischen ist eine andere Seite offen. Bitte dort erneut ziehen.";
+pub const RAHMEN_ANDERE_SEITE: sprache::Wort = sprache::Wort::neu(
+    "Rahmen nicht übernommen – inzwischen ist eine andere Seite offen. Bitte dort erneut ziehen.",
+    "Frame not applied – another page is open by now. Please draw it again there.",
+);
 
 /// „Zuschnitt auf n Seiten übernommen“ (Einzahl bei 1).
 pub fn zuschnitt_meldung(n: usize) -> String {
-    format!(
+    trf!(
         "Zuschnitt auf {n} {} übernommen",
-        if n == 1 { "Seite" } else { "Seiten" }
+        "Crop applied to {n} {}",
+        if n == 1 {
+            tr!("Seite", "page")
+        } else {
+            tr!("Seiten", "pages")
+        }
     )
 }
 
@@ -131,7 +161,7 @@ pub fn rahmen_zeilen(
     kasten: [f64; 4],
 ) -> Result<Vec<LageVorschlag>, String> {
     let pfad = lesepult_kern::bilder::arbeitskopie_pfad(p, s)
-        .ok_or("Die Seite nennt keine Arbeitskopie.")?;
+        .ok_or_else(|| lesepult_kern::bilder::keine_kopie(s))?;
     if !pfad.is_file() {
         lesepult_kern::bilder::arbeitskopie_anlegen(p, s)?;
     }
@@ -250,39 +280,56 @@ pub enum FeldNachricht {
 
 /// N2: Meldung, wenn „Erneut versuchen“ des Zuschnitts kommt, nachdem sein Tab geschlossen
 /// wurde.
-pub const ZUSCHNITT_TAB_ZU: &str = "Der Tab des Zuschnitts ist geschlossen – nichts wiederholt.";
+pub const ZUSCHNITT_TAB_ZU: sprache::Wort = sprache::Wort::neu(
+    "Der Tab des Zuschnitts ist geschlossen – nichts wiederholt.",
+    "The tab of the crop is closed – nothing repeated.",
+);
 
 /// Warum die offene Seite des Tabs gerade nicht geändert werden kann (Text für Tooltip
 /// und Meldung); `None`, wenn sie es kann. Im Konflikt bleibt Bearbeiten erlaubt (R56).
 pub fn sperrgrund(tab: &ProjektTab) -> Option<&'static str> {
     if tab.oeffnet.is_some() {
-        return Some(SEITE_LAEDT);
+        return Some(SEITE_LAEDT.t());
     }
     let o = tab.offen.as_ref()?;
     if o.notfassung {
-        Some(NOTFASSUNG_OFFEN)
+        Some(NOTFASSUNG_OFFEN.t())
     } else if o.notablage_offen {
-        Some(NOTABLAGE_LIEST)
+        Some(NOTABLAGE_LIEST.t())
     } else {
         None
     }
 }
 
 /// Ruling R102: warum nichts Lagen aus dem Foto schreiben darf, solange es nicht geprüft ist.
-pub const FOTO_UNGEPRUEFT: &str = "Gesperrt: Das Foto ist nicht geprüft – das Originalfoto ist nicht erreichbar, und es ist nicht gemerkt, ob das Foto zur Drehung der Seite passt. Lagen könnten falsch werden. „Erneut versuchen“ über dem Foto, sobald der Fotoordner erreichbar ist.";
+pub const FOTO_UNGEPRUEFT: sprache::Wort = sprache::Wort::neu(
+    "Gesperrt: Das Foto ist nicht geprüft – das Originalfoto ist nicht erreichbar, und es ist nicht gemerkt, ob das Foto zur Drehung der Seite passt. Lagen könnten falsch werden. „Erneut versuchen“ über dem Foto, sobald der Fotoordner erreichbar ist.",
+    "Locked: the photo has not been checked – the original photo cannot be reached, and there is no record of whether the photo matches the rotation of the page. Positions could turn out wrong. Use “Try again” above the photo as soon as the photo folder is available.",
+);
+/// Warum die Werkzeuge im Foto auf einer Seite ohne Foto gesperrt sind.
+pub const OHNE_FOTO: sprache::Wort =
+    sprache::Wort::neu("Diese Seite hat kein Foto", "This page has no photo");
 /// Meldung beim Drehen, solange das Foto noch lädt.
-pub const FOTO_LAEDT: &str = "Das Foto wird noch geladen – danach drehen.";
+pub const FOTO_LAEDT: sprache::Wort = sprache::Wort::neu(
+    "Das Foto wird noch geladen – danach drehen.",
+    "The photo is still loading – rotate it afterwards.",
+);
 /// Überschrift der Warnung über dem Foto.
-pub const UNGEPRUEFT_WARNUNG: &str = "Foto nicht geprüft – Original nicht erreichbar";
+pub const UNGEPRUEFT_WARNUNG: sprache::Wort = sprache::Wort::neu(
+    "Foto nicht geprüft – Original nicht erreichbar",
+    "Photo not checked – original not available",
+);
 
 /// [`sperrgrund`] für alles, was Lagen aus dem Foto schreibt: auch, solange das Foto nicht
 /// geprüft ist (R102).
 pub fn lage_sperrgrund(tab: &ProjektTab) -> Option<&'static str> {
     sperrgrund(tab).or_else(|| {
-        tab.offen
-            .as_ref()
-            .is_some_and(|o| o.foto_ungeprueft.is_some())
-            .then_some(FOTO_UNGEPRUEFT)
+        let o = tab.offen.as_ref()?;
+        if o.ohne_foto() {
+            Some(OHNE_FOTO.t())
+        } else {
+            o.foto_ungeprueft.is_some().then_some(FOTO_UNGEPRUEFT.t())
+        }
     })
 }
 
@@ -291,12 +338,12 @@ pub fn ungeprueft_warnung<'a>(tab: u64, grund: &str) -> Element<'a, Message> {
     container(
         iced::widget::row![
             hinweis(
-                t(UNGEPRUEFT_WARNUNG).size(13),
-                format!(
-                    "Lagen aus dem Foto (Felder, Rahmen, Zeilen, Zuschnitt, Drehen) sind gesperrt, bis die Arbeitskopie geprüft ist. Text lässt sich bearbeiten. Grund: {grund}"
+                t(UNGEPRUEFT_WARNUNG.t()).size(13),
+                trf!(
+                    "Lagen aus dem Foto (Felder, Rahmen, Zeilen, Zuschnitt, Drehen) sind gesperrt, bis die Arbeitskopie geprüft ist. Text lässt sich bearbeiten. Grund: {grund}", "Positions from the photo (regions, frames, lines, crop, rotation) are locked until the working copy has been checked. Text can be edited. Reason: {grund}"
                 ),
             ),
-            button(t("Erneut versuchen").size(13))
+            button(t(tr!("Erneut versuchen", "Try again")).size(13))
                 .padding([4, 10])
                 .style(stil::knopf)
                 .on_press(Message::FotoErneutLaden(tab)),
@@ -460,7 +507,7 @@ impl App {
                 } else if let Some(f) = feld_bei(&o.seite, p) {
                     o.feld_auswahl = Some(f);
                 } else {
-                    self.melden(NICHTS_GETROFFEN, false, None);
+                    self.melden(NICHTS_GETROFFEN.t(), false, None);
                     return Task::none();
                 }
                 self.entfernen();
@@ -508,7 +555,7 @@ impl App {
                 drehung,
             } => {
                 if self.tab_mit_id(tab).is_none() {
-                    self.melden(ZUSCHNITT_TAB_ZU, false, None);
+                    self.melden(ZUSCHNITT_TAB_ZU.t(), false, None);
                     return Task::none();
                 }
                 return self.drehung_auf(tab, seiten, drehung);
@@ -564,7 +611,7 @@ impl App {
                 kasten,
             } => {
                 if self.tab_mit_id(tab).is_none() {
-                    self.melden(ZUSCHNITT_TAB_ZU, false, None);
+                    self.melden(ZUSCHNITT_TAB_ZU.t(), false, None);
                     return Task::none();
                 }
                 return self.zuschnitt_auf(tab, seiten, kasten);
@@ -645,7 +692,7 @@ impl App {
             .projekt()
             .is_some_and(|t| t.id == tab && t.offen.as_ref().is_some_and(|o| o.rel == rel));
         if !gleich {
-            self.melden(RAHMEN_ANDERE_SEITE, false, None);
+            self.melden(RAHMEN_ANDERE_SEITE.t(), false, None);
             return;
         }
         if !self.lage_frei() {
@@ -666,7 +713,7 @@ impl App {
         let Ok(id) = felder_ersetzen(&mut probe, kasten, &vorschlag) else {
             return;
         };
-        o.aendern_als(RAHMEN_SCHRITT, |s| *s = probe);
+        o.aendern_als(RAHMEN_SCHRITT.t(), |s| *s = probe);
         let alle = felder(&o.seite);
         o.feld_auswahl = alle
             .iter()
@@ -676,26 +723,33 @@ impl App {
         if let Some(e) = &fehler {
             // F-I4: „Erneut versuchen“ zieht denselben Rahmen noch einmal (ersetzt das eben
             // angelegte Feld).
-            let text = format!("Feld angelegt, {ersetzt} ersetzt – Zeilen nicht erkannt: {e}");
+            let text = trf!(
+                "Feld angelegt, {ersetzt} ersetzt – Zeilen nicht erkannt: {e}",
+                "Region created, {ersetzt} replaced – lines not detected: {e}"
+            );
             self.melden(
                 text,
                 true,
                 Some((
-                    "Erneut versuchen",
+                    tr!("Erneut versuchen", "Try again"),
                     Message::Feld(FeldNachricht::Rahmen(kasten)),
                 )),
             );
             return;
         }
         let text = match fehler {
-            Some(e) => format!("Feld angelegt, {ersetzt} ersetzt – Zeilen nicht erkannt: {e}"),
-            None => format!(
+            Some(e) => trf!(
+                "Feld angelegt, {ersetzt} ersetzt – Zeilen nicht erkannt: {e}",
+                "Region created, {ersetzt} replaced – lines not detected: {e}"
+            ),
+            None => trf!(
                 "Feld angelegt, {ersetzt} ersetzt · {} {} aus dem Foto",
+                "Region created, {ersetzt} replaced · {} {} from the photo",
                 vorschlag.len(),
                 if vorschlag.len() == 1 {
-                    "Zeile"
+                    tr!("Zeile", "line")
                 } else {
-                    "Zeilen"
+                    tr!("Zeilen", "lines")
                 }
             ),
         };
@@ -717,10 +771,10 @@ impl App {
         let mut probe = o.seite.clone();
         zuschnitt_setzen(&mut probe, Some(k));
         if probe != o.seite {
-            o.aendern_als(ZUSCHNITT_SCHRITT, |s| *s = probe);
+            o.aendern_als(ZUSCHNITT_SCHRITT.t(), |s| *s = probe);
         }
         let k = zuschnitt(&o.seite).unwrap_or(k);
-        self.melden("Zuschnitt übernommen", false, None);
+        self.melden(tr!("Zuschnitt übernommen", "Crop applied"), false, None);
         Some(k)
     }
 
@@ -801,7 +855,11 @@ impl App {
                     .chain(besetzt.into_iter().map(|rel| {
                         (
                             rel,
-                            Err("die Seite wird gerade gespeichert – erneut versuchen".to_owned()),
+                            Err(tr!(
+                                "die Seite wird gerade gespeichert – erneut versuchen",
+                                "the page is being saved – try again"
+                            )
+                            .to_owned()),
                         )
                     }))
                     .collect::<Vec<_>>()
@@ -848,13 +906,17 @@ impl App {
         }
         let mut text = zuschnitt_meldung(n);
         if !fehler.is_empty() {
-            text.push_str(&format!(" – nicht übernommen: {}", fehler.join("; ")));
+            text.push_str(&trf!(
+                " – nicht übernommen: {}",
+                " – not applied: {}",
+                fehler.join("; ")
+            ));
         }
         let ist_fehler = !fehler.is_empty();
         // F-I4: „Erneut versuchen“ über die Seiten, die nicht gingen.
         let aktion = (!nochmal.is_empty()).then(|| {
             (
-                "Erneut versuchen",
+                tr!("Erneut versuchen", "Try again"),
                 Message::Feld(FeldNachricht::ZuschnittErneut {
                     tab,
                     seiten: nochmal,
@@ -878,14 +940,18 @@ impl App {
         };
         let mut probe = o.seite.clone();
         let Some(i) = zeile_nachzeichnen(&mut probe, punkte) else {
-            self.melden(NACHZEICHNEN_KURZ, false, None);
+            self.melden(NACHZEICHNEN_KURZ.t(), false, None);
             return Task::none();
         };
         crate::zeilenlage::mit_id(&mut probe, i);
-        o.aendern_als(NACHZEICHNEN_SCHRITT, |s| *s = probe);
+        o.aendern_als(NACHZEICHNEN_SCHRITT.t(), |s| *s = probe);
         o.feld_auswahl = None;
         let n = crate::editor::zeilen_nummer(&o.seite, i);
-        self.melden(format!("Zeile {n} nachgezeichnet"), false, None);
+        self.melden(
+            trf!("Zeile {n} nachgezeichnet", "Line {n} traced"),
+            false,
+            None,
+        );
         self.zeile_zeigen(Some(i))
     }
 
@@ -904,22 +970,28 @@ impl App {
             return;
         }
         let Some(i) = o.auswahl.filter(|&i| i < o.seite.zeilen_anzahl()) else {
-            self.melden(NICHTS_GEWAEHLT, false, None);
+            self.melden(NICHTS_GEWAEHLT.t(), false, None);
             return;
         };
         let n = crate::editor::zeilen_nummer(&o.seite, i);
         let mut probe = o.seite.clone();
         let text = match zeile_im_foto_loeschen(&mut probe, i) {
             ZeileWeg::Geloescht => {
-                o.aendern_als("Zeile gelöscht", |s| *s = probe);
+                o.aendern_als(tr!("Zeile gelöscht", "Line deleted"), |s| *s = probe);
                 o.zeile_waehlen(None);
-                format!("Zeile {n} gelöscht")
+                trf!("Zeile {n} gelöscht", "Line {n} deleted")
             }
             ZeileWeg::OhneLage => {
-                o.aendern_als(LAGE_WEG_SCHRITT, |s| *s = probe);
-                format!("Zeile {n}: Lage im Foto entfernt – der Text bleibt (ohne Lage)")
+                o.aendern_als(LAGE_WEG_SCHRITT.t(), |s| *s = probe);
+                trf!(
+                    "Zeile {n}: Lage im Foto entfernt – der Text bleibt (ohne Lage)",
+                    "Line {n}: position in the photo removed – the text stays (without position)"
+                )
             }
-            ZeileWeg::Nichts => format!("Zeile {n} hat keine Lage im Foto"),
+            ZeileWeg::Nichts => trf!(
+                "Zeile {n} hat keine Lage im Foto",
+                "Line {n} has no position in the photo"
+            ),
         };
         self.melden(text, false, None);
     }
@@ -935,14 +1007,18 @@ impl App {
         };
         // Ob das Foto geprüft ist (R102), steht erst fest, wenn es geladen ist
         if o.bild.is_none() && o.bildfehler.is_none() {
-            self.melden(FOTO_LAEDT, false, None);
+            self.melden(FOTO_LAEDT.t(), false, None);
             return Task::none();
         }
         let mut probe = o.seite.clone();
         foto_drehen(&mut probe, grad);
-        o.aendern_als(DREHEN_SCHRITT, |s| *s = probe);
+        o.aendern_als(DREHEN_SCHRITT.t(), |s| *s = probe);
         let d = drehung(&o.seite);
-        self.melden(format!("Foto gedreht ({d}°)"), false, None);
+        self.melden(
+            trf!("Foto gedreht ({d}°)", "Photo rotated ({d}°)"),
+            false,
+            None,
+        );
         let Some(tab) = self.projekt().map(|t| t.id) else {
             return Task::none();
         };
@@ -987,9 +1063,12 @@ impl App {
             return true;
         };
         self.melden(
-            FOTO_UNGEPRUEFT,
+            FOTO_UNGEPRUEFT.t(),
             true,
-            Some(("Erneut versuchen", Message::FotoErneutLaden(tab))),
+            Some((
+                tr!("Erneut versuchen", "Try again"),
+                Message::FotoErneutLaden(tab),
+            )),
         );
         false
     }
@@ -1090,7 +1169,11 @@ impl App {
                     .chain(besetzt.into_iter().map(|rel| {
                         (
                             rel,
-                            Err("die Seite wird gerade gespeichert – erneut versuchen".to_owned()),
+                            Err(tr!(
+                                "die Seite wird gerade gespeichert – erneut versuchen",
+                                "the page is being saved – try again"
+                            )
+                            .to_owned()),
                         )
                     }))
                     .collect::<Vec<_>>()
@@ -1133,12 +1216,16 @@ impl App {
         }
         let mut text = drehung_meldung(n);
         if !fehler.is_empty() {
-            text.push_str(&format!(" – nicht übernommen: {}", fehler.join("; ")));
+            text.push_str(&trf!(
+                " – nicht übernommen: {}",
+                " – not applied: {}",
+                fehler.join("; ")
+            ));
         }
         let ist_fehler = !fehler.is_empty();
         let aktion = (!nochmal.is_empty()).then(|| {
             (
-                "Erneut versuchen",
+                tr!("Erneut versuchen", "Try again"),
                 Message::Feld(FeldNachricht::DrehenErneut {
                     tab,
                     seiten: nochmal,
@@ -1184,7 +1271,10 @@ impl App {
                 let mut probe = o.seite.clone();
                 feld_lage_setzen(&mut probe, feld, kasten);
                 if probe != o.seite {
-                    o.aendern_als(&format!("Lage des Feldes {}", feld + 1), |s| *s = probe);
+                    o.aendern_als(
+                        &trf!("Lage des Feldes {}", "Position of region {}", feld + 1),
+                        |s| *s = probe,
+                    );
                 }
             }
             FeldNachricht::Neu(k) => {
@@ -1192,7 +1282,9 @@ impl App {
                     return;
                 }
                 let nach = einfuege_nach(&o.seite, k);
-                let f = o.aendern_als("Feld angelegt", |s| feld_anlegen(s, k, nach));
+                let f = o.aendern_als(tr!("Feld angelegt", "Region created"), |s| {
+                    feld_anlegen(s, k, nach)
+                });
                 o.feld_auswahl = Some(f);
             }
             FeldNachricht::Frueher(f) | FeldNachricht::Spaeter(f) if f < anzahl => {
@@ -1205,9 +1297,12 @@ impl App {
                 let Some(g) = g else {
                     return;
                 };
-                o.aendern_als("Lesereihenfolge der Felder", |s| {
-                    felder_reihenfolge(s, &getauscht(anzahl, f, g));
-                });
+                o.aendern_als(
+                    tr!("Lesereihenfolge der Felder", "Reading order of the regions"),
+                    |s| {
+                        felder_reihenfolge(s, &getauscht(anzahl, f, g));
+                    },
+                );
                 o.feld_auswahl = match o.feld_auswahl {
                     Some(a) if a == f => Some(g),
                     Some(a) if a == g => Some(f),
@@ -1220,7 +1315,7 @@ impl App {
                 match feld_loeschen(&mut probe, f, None) {
                     Ok(()) => self.feld_geloescht(f, probe),
                     Err(FeldFehler::NichtLeer) if anzahl < 2 => {
-                        self.melden(EINZIGES_FELD, false, None);
+                        self.melden(EINZIGES_FELD.t(), false, None);
                     }
                     Err(FeldFehler::NichtLeer) => {
                         let id = felder(&o.seite)[f].id.clone();
@@ -1247,14 +1342,18 @@ impl App {
         let Some(o) = self.navigierbar() else {
             return;
         };
-        o.aendern_als("Feld gelöscht", |s| *s = neu);
+        o.aendern_als(tr!("Feld gelöscht", "Region deleted"), |s| *s = neu);
         o.feld_auswahl = match o.feld_auswahl {
             Some(a) if a == f => None,
             Some(a) if a > f => Some(a - 1),
             a => a,
         };
         o.zeile_waehlen(None);
-        self.melden(format!("Feld {} gelöscht", f + 1), false, None);
+        self.melden(
+            trf!("Feld {} gelöscht", "Region {} deleted", f + 1),
+            false,
+            None,
+        );
     }
 
     /// „Übernehmen“ in der Frage: nur, wenn Tab, Seite, Zahl und Kennung der Felder noch
@@ -1280,7 +1379,7 @@ impl App {
         };
         let alle = felder(&o.seite);
         if o.rel != rel || alle.len() != anzahl || alle.get(feld).map(|f| &f.id) != Some(&id) {
-            self.melden(LOESCHEN_GEAENDERT, false, None);
+            self.melden(LOESCHEN_GEAENDERT.t(), false, None);
             return;
         }
         let mut probe = o.seite.clone();
@@ -1295,9 +1394,10 @@ impl App {
 
 /// Unterzeile der Rückfrage „Feld löschen“ (Taste aus [`crate::hilfe::KUERZEL`]).
 pub static FELD_LOESCHEN_TIPP: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    format!(
+    trf!(
         "Das Feld wird gelöscht, seine Zeilen mit Text kommen ins Feld davor (beim ersten Feld ins nächste). Kein Text geht verloren; Rückgängig ({}) holt das Feld zurück.",
-        crate::hilfe::taste(crate::hilfe::RUECKGAENGIG)
+        "The region is deleted, its lines with text move to the previous region (for the first region, to the next). No text is lost; Undo ({}) brings the region back.",
+        crate::hilfe::taste(crate::hilfe::RUECKGAENGIG.t())
     )
 });
 
@@ -1314,13 +1414,13 @@ pub fn loesch_dialog<'a>() -> Element<'a, Message> {
             .on_press(m)
     };
     gestalt::dialog(
-        FELD_LOESCHEN_FRAGE,
+        FELD_LOESCHEN_FRAGE.t(),
         Some(FELD_LOESCHEN_TIPP.as_str()),
         column![].into(),
         vec![
-            knopf("Abbrechen", Message::MenueSchliessen, false).into(),
+            knopf(tr!("Abbrechen", "Cancel"), Message::MenueSchliessen, false).into(),
             knopf(
-                "Übernehmen",
+                tr!("Übernehmen", "Apply"),
                 Message::Feld(FeldNachricht::LoeschenBestaetigt),
                 true,
             )
@@ -1348,19 +1448,19 @@ pub fn kontextmenue<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Eleme
     let menue = Column::new()
         .spacing(2)
         .push(eintrag(
-            "Früher lesen",
-            "In der Lesereihenfolge vor das Feld davor; die Zeilen ziehen mit",
+            tr!("Früher lesen", "Read earlier"),
+            tr!("In der Lesereihenfolge vor das Feld davor; die Zeilen ziehen mit", "Moves it before the previous region in the reading order; the lines move along"),
             (f > 0).then_some(FeldNachricht::Frueher(f)),
         ))
         .push(eintrag(
-            "Später lesen",
-            "In der Lesereihenfolge hinter das nächste Feld; die Zeilen ziehen mit",
+            tr!("Später lesen", "Read later"),
+            tr!("In der Lesereihenfolge hinter das nächste Feld; die Zeilen ziehen mit", "Moves it after the next region in the reading order; the lines move along"),
             (f + 1 < anzahl).then_some(FeldNachricht::Spaeter(f)),
         ))
         .push(linie())
         .push(eintrag(
-            "Feld löschen",
-            "Ein leeres Feld sofort; mit Text erst nach Rückfrage, die Zeilen gehen ins Feld davor",
+            tr!("Feld löschen", "Delete region"),
+            tr!("Ein leeres Feld sofort; mit Text erst nach Rückfrage, die Zeilen gehen ins Feld davor", "An empty region at once; with text only after asking, the lines move to the previous region"),
             Some(FeldNachricht::Loeschen(f)),
         ));
     let karte = opaque(

@@ -30,7 +30,7 @@ fn hoch(n: usize) -> String {
 
 impl Exportformat for Text {
     fn name(&self) -> &'static str {
-        "Text"
+        tr!("Text", "Text")
     }
 
     fn endung(&self) -> &'static str {

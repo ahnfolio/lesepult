@@ -7,6 +7,8 @@ Je Foto eine Datei `.json` im Abschriftordner. Lesepult hält sich an dieses For
 
 Lageangaben sind Bruchteile (0–1) der **Arbeitskopie** (aufrecht): `x` von links, `y` von oben. Sie sind grob (±0,01) und dienen nur zum Anspringen und zum späteren Sammeln unsicherer Stellen.
 
+Eine Seite ohne Foto (etwa eine übernommene Abschrift) nennt weder `bild` noch `foto` noch `arbeitskopie`: Lesepult zeigt dann nur den Text. Ohne `felder` und ohne `y` stehen die Zeilen untereinander, und neue Zeilen bekommen kein `y`. Nennt die Seite ein Foto, das fehlt, wird das gemeldet.
+
 `drehung` (0, 90, 180, 270): Drehung im Uhrzeigersinn, mit der die Arbeitskopie aus dem (EXIF-aufrechten) Original gebaut ist. Lesepult kann sie ändern („Foto drehen“ im Werkzeug „Felder“): dann drehen alle Lagen der Seite mit (Felder, Zuschnitt, Zeilen, `tabstopps` bei 180°, Rahmen und Stellen), und die Arbeitskopie wird aus dem Original neu gebaut. Welche Drehung jede lokale Kopie hat, steht in `<arbeit>/_bilder/drehung.json` (`{"<Pfad unter _bilder>": {"drehung": 180, "stand": "<Bytes>:<Änderungszeit in ns>"}}`, je Rechner, nicht synchronisiert); passt eine Kopie nicht zur `drehung` ihrer Seite (oder ist sie seitdem verändert), baut Lesepult sie neu (`bilder::arbeitskopie_ausrichten`). Ist nichts gemerkt und das Original nicht erreichbar, wird die vorhandene Kopie ungeprüft gezeigt (nichts wird gemerkt), aber keine Lage daraus gewonnen: Die Lesepult warnt und sperrt solange alles, was Lagen aus dem Foto schreibt, und die Werkzeuge messen nicht. Vom Original abgeleitete Daten mit eigenen Kästen (`_voll/`, `zeichen_eigen.json` `quelle.kasten`/`belege`) drehen nicht mit.
 
 ```json
@@ -115,6 +117,12 @@ Seiten anderer Projekte haben dasselbe Format; die Dickert-Felder (`band`, `eint
 - `hausnummer`: Text wie geschrieben, ohne Auszeichnung („386⅓“).
 - `alter`, `ursache`, `bemerkung`: Text oder `null`.
 - `id` (optional): stabile Kennung des Eintrags (`e-` + 8 Hex-Zeichen), sonst wie bei den Zeilen: von Lesepult beim Speichern vergeben, eindeutig je Seite, von Agenten und Werkzeugen unverändert gelassen; neue Einträge ohne `id` sind erlaubt.
+- `personen[].id` (optional): `p-` + 8 Hex-Zeichen, vergeben wie die `id` des Eintrags, unverändert lassen. `personen[].folge` (optional): Verhältnis zur Person davor, `"gemeinsam"` oder `"danach"` (etwa zwei Besitzer nacheinander).
+- `werte` (optional, am Eintrag, an der Person und an Listenzeilen): eigene Felder des Projekts, `{"<Schlüssel>": "Text"}`, Schlüssel `f-…` aus `_eintraege/arten.json`. Leere fehlen.
+- `listen` (optional, am Eintrag): `{"<Schlüssel>": [{"id": "l-…", "werte": {…}}]}`, etwa die Gebäude eines Hauses; Schlüssel `l-…` aus `_eintraege/arten.json`.
+- `von_ki` (optional, am Eintrag, an der Person und an Listenzeilen): Schlüssel der Felder, die eine KI ausgefüllt und noch kein Mensch bestätigt oder geändert hat, z. B. `["vorname", "beruf"]`.
+
+**Eigene Eintragsarten:** `_eintraege/arten.json` im Abschriftordner, `{"schema": 1, "arten": [{"schluessel", "name", "aufbereiten", "rollen": [{"schluessel", "name", "bedeutet", "wohnt"}], "felder": [{"schluessel", "name", "form", "wo", "bedeutet"}], "listen": [{"schluessel", "name"}]}]}`. Fehlt die Datei, gelten die mitgelieferten Arten. Die Seiten nennen Schlüssel, nie Namen; umbenennen lässt sich deshalb alles. `form`: `text`, `zahl`, `betrag`, `datum`. `wo`: `eintrag`, `person` oder der Schlüssel einer Liste. `ausgeblendet: true` steht nicht mehr zur Wahl, vorhandene Angaben bleiben. Unbekanntes bleibt erhalten; Agenten ändern die Datei nicht.
 
 ## Seite
 

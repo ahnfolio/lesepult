@@ -21,8 +21,10 @@ use crate::inspektor::InspektorReiter;
 
 pub mod bildausschnitte;
 pub mod eintraege;
+mod eintrag_karte;
 pub mod ki_lesung;
 pub mod kontext;
+pub mod uebernehmen;
 pub mod zeichenkatalog;
 
 use kontext::{Kontext, KontextMut};
@@ -141,6 +143,15 @@ impl ZusatzNachricht {
         }
     }
 
+    /// Kommt die Änderung aus „Übernehmen als“ in der Spiegelseite? Dann zeigt die App den Reiter
+    /// des Zusatzes.
+    pub fn uebernimmt(&self) -> bool {
+        matches!(
+            self,
+            ZusatzNachricht::Eintraege(eintraege::Nachricht::Uebernehmen { .. })
+        )
+    }
+
     /// Ist die Änderung ein eigener Rückgängig-Schritt (ein Klick, eine Wahl), auch wenn
     /// kurz davor eine Änderung mit derselben Beschreibung lief? Tippen in ein Feld gehört
     /// nicht dazu (es bündelt sich wie überall, `verlauf::BUENDEL`).
@@ -198,6 +209,14 @@ pub trait Zusatz: std::fmt::Debug {
         &'a self,
         _reiter: InspektorReiter,
         _k: &Kontext<'a>,
+    ) -> Option<Element<'a, Message>> {
+        None
+    }
+    /// „Übernehmen als“ im Kontextmenü der Spiegelseite: wohin der markierte Text kann.
+    fn uebernehmen<'a>(
+        &'a self,
+        _k: &Kontext<'a>,
+        _ziel: Option<&uebernehmen::Ziel>,
     ) -> Option<Element<'a, Message>> {
         None
     }

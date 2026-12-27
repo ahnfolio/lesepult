@@ -15,73 +15,141 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use iced::widget::{Column, button, column, container, row, scrollable, text};
-use iced::{Element, Length};
+use iced::Element;
 
 use crate::app::Message;
-use gestalt::stil;
+use sprache::Wort;
 
 /// Trennt mehrere Tasten für denselben Befehl.
-pub const ODER: &str = " oder ";
+pub const ODER: Wort = Wort::neu(" oder ", " or ");
 
 /// Strg/Cmd + zwei Tasten, getrennt durch [`ODER`].
 macro_rules! zwei {
-    ($a:literal, $b:literal) => {
+    ($a:literal, $b:literal; $a_en:literal, $b_en:literal) => {
         if cfg!(target_os = "macos") {
-            concat!("Cmd+", $a, " oder Cmd+", $b)
+            Wort::neu(
+                concat!("Cmd+", $a, " oder Cmd+", $b),
+                concat!("Cmd+", $a_en, " or Cmd+", $b_en),
+            )
         } else {
-            concat!("Strg+", $a, " oder Strg+", $b)
+            Wort::neu(
+                concat!("Strg+", $a, " oder Strg+", $b),
+                concat!("Ctrl+", $a_en, " or Ctrl+", $b_en),
+            )
         }
     };
 }
 
-pub const SEITEN: &str = "Seiten: alle Seiten mit Stand";
-pub const ABSCHREIBEN: &str = "Abschreiben: Foto und Abschrift";
-pub const PRUEFEN: &str = "Prüfen: unsichere Stellen der Reihe nach";
-pub const AUFBEREITEN: &str = "Aufbereiten: Einträge für die Hausgeschichte vorbereiten";
-pub const OEFFNEN: &str = "Öffnen …";
-pub const EXPORTIEREN: &str = "Exportieren …";
-pub const SCHLIESSEN: &str = "Projekt schließen";
-pub const EINSTELLUNGEN: &str = "Einstellungen …";
-pub const SPEICHERN: &str = "Jetzt speichern";
-pub const RUECKGAENGIG: &str = "Rückgängig";
-pub const WIEDERHOLEN: &str = "Wiederholen";
-pub const SUCHEN: &str = "Suchen in allen Seiten";
-pub const EINTRAG: &str = "+ Eintrag im Nachschlagewerk";
-pub const ICH_UNSICHER: &str = "Ich bin mir unsicher (Auswahl oder Wort an der Schreibmarke)";
-pub const FALSCH: &str = "Markiertes Wort ist falsch gelesen";
-pub const UNTERSTRICHEN: &str = "Unterstrichen";
-pub const DARUEBER: &str = "Über der Zeile eingefügt (hochgestellt)";
-pub const ZEILE_TEILEN: &str = "Im Feld: Zeile an der Schreibmarke teilen";
-pub const SPALTE: &str = "Im Feld: Spalte (Tabulator)";
-pub const AUSSCHNEIDEN: &str = "Ausschneiden";
-pub const KOPIEREN: &str = "Kopieren";
-pub const EINFUEGEN: &str = "Einfügen";
-pub const ALLES: &str = "Alles wählen";
-pub const ESC: &str = "Menü, Dialog oder Datei-Ansicht schließen; im Feld verwerfen; sonst die Wahl der Zeile aufheben";
-pub const ZEILE_WAEHLEN: &str = "Zeile darüber oder darunter wählen";
-pub const ZEILE_VERSCHIEBEN: &str = "Zeile nach oben oder unten (Lesereihenfolge, die Lage bleibt)";
-pub const BLAETTERN: &str = "Vorige oder nächste Seite im Filter";
-pub const BEARBEITEN: &str = "Gewählte Zeile bearbeiten; im Feld: übernehmen";
-pub const ZEILE_LOESCHEN: &str = "Zeile löschen (mit Text erst nach Rückfrage); sind die Felder im Foto zu sehen, das gewählte Feld bzw. die Lage der gewählten Zeile";
-pub const NAECHSTE: &str = "Nächste unsichere Stelle";
-pub const VORIGE: &str = "Vorige unsichere Stelle";
-pub const STAND: &str = "Stand der Seite: geprüft ↔ in Bearbeitung";
-pub const UEBERSICHT: &str = "Seitenübersicht";
-pub const MARKEN: &str = "Markierungen im Foto ein/aus";
-pub const EINPASSEN: &str = "Foto einpassen";
-pub const GROESSER: &str = "Foto vergrößern";
-pub const KLEINER: &str = "Foto verkleinern";
-pub const LAGE: &str = "Felder und Zeilen im Foto zeigen, Zeilen anfassen";
-pub const FELDER: &str = "Felder und Zeilen im Foto zeigen, Felder anfassen";
-pub const DIKTAT: &str = "Diktat: Mikrofon ein/aus (in „Abschreiben“)";
-pub const ANTWORT_JA: &str = "In „Aufbereiten“: ja";
-pub const ANTWORT_NEIN: &str = "In „Aufbereiten“: nein";
-pub const UEBERSPRINGEN: &str = "In „Aufbereiten“: Frage überspringen";
-pub const RAHMEN: &str = "Rahmen ziehen: ein Feld im Foto anlegen";
+pub const SEITEN: Wort = Wort::neu(
+    "Seiten: alle Seiten mit Stand",
+    "Pages: all pages with their status",
+);
+pub const ABSCHREIBEN: Wort = Wort::neu(
+    "Abschreiben: Foto und Abschrift",
+    "Transcribe: photo and transcription",
+);
+pub const PRUEFEN: Wort = Wort::neu(
+    "Prüfen: unsichere Stellen der Reihe nach",
+    "Review: unclear passages one after another",
+);
+pub const AUFBEREITEN: Wort = Wort::neu(
+    "Aufbereiten: Einträge für die Hausgeschichte vorbereiten",
+    "Prepare entries: prepare entries for Hausgeschichte",
+);
+pub const OEFFNEN: Wort = Wort::neu("Öffnen …", "Open …");
+pub const EXPORTIEREN: Wort = Wort::neu("Exportieren …", "Export …");
+pub const SCHLIESSEN: Wort = Wort::neu("Projekt schließen", "Close project");
+pub const EINSTELLUNGEN: Wort = Wort::neu("Einstellungen …", "Settings …");
+pub const SPEICHERN: Wort = Wort::neu("Jetzt speichern", "Save now");
+pub const RUECKGAENGIG: Wort = Wort::neu("Rückgängig", "Undo");
+pub const WIEDERHOLEN: Wort = Wort::neu("Wiederholen", "Redo");
+pub const SUCHEN: Wort = Wort::neu("Suchen in allen Seiten", "Search in all pages");
+pub const EINTRAG: Wort = Wort::neu("+ Eintrag im Nachschlagewerk", "+ Entry in the reference");
+pub const ICH_UNSICHER: Wort = Wort::neu(
+    "Ich bin mir unsicher (Auswahl oder Wort an der Schreibmarke)",
+    "I’m unsure (selection or word at the cursor)",
+);
+pub const FALSCH: Wort = Wort::neu(
+    "Markiertes Wort ist falsch gelesen",
+    "Selected word is misread",
+);
+pub const UNTERSTRICHEN: Wort = Wort::neu("Unterstrichen", "Underlined");
+pub const DARUEBER: Wort = Wort::neu(
+    "Über der Zeile eingefügt (hochgestellt)",
+    "Inserted above the line (superscript)",
+);
+pub const ZEILE_TEILEN: Wort = Wort::neu(
+    "Im Feld: Zeile an der Schreibmarke teilen",
+    "In the field: split the line at the cursor",
+);
+pub const SPALTE: Wort = Wort::neu("Im Feld: Spalte (Tabulator)", "In the field: column (tab)");
+pub const AUSSCHNEIDEN: Wort = Wort::neu("Ausschneiden", "Cut");
+pub const KOPIEREN: Wort = Wort::neu("Kopieren", "Copy");
+pub const EINFUEGEN: Wort = Wort::neu("Einfügen", "Paste");
+pub const ALLES: Wort = Wort::neu("Alles wählen", "Select all");
+pub const ESC: Wort = Wort::neu(
+    "Menü, Dialog oder Datei-Ansicht schließen; im Feld verwerfen; sonst die Wahl der Zeile aufheben",
+    "Close menu, dialog or file view; in the field, discard; otherwise clear the line selection",
+);
+pub const ZEILE_WAEHLEN: Wort = Wort::neu(
+    "Zeile darüber oder darunter wählen",
+    "Select the line above or below",
+);
+pub const ZEILE_VERSCHIEBEN: Wort = Wort::neu(
+    "Zeile nach oben oder unten (Lesereihenfolge, die Lage bleibt)",
+    "Move line up or down (reading order, the position stays)",
+);
+pub const BLAETTERN: Wort = Wort::neu(
+    "Vorige oder nächste Seite im Filter",
+    "Previous or next page within the filter",
+);
+pub const BEARBEITEN: Wort = Wort::neu(
+    "Gewählte Zeile bearbeiten; im Feld: übernehmen",
+    "Edit the selected line; in the field: apply",
+);
+pub const ZEILE_LOESCHEN: Wort = Wort::neu(
+    "Zeile löschen (mit Text erst nach Rückfrage); sind die Felder im Foto zu sehen, das gewählte Feld bzw. die Lage der gewählten Zeile",
+    "Delete line (with text only after asking); if the regions are visible in the photo, the selected region or the position of the selected line",
+);
+pub const NAECHSTE: Wort = Wort::neu("Nächste unsichere Stelle", "Next unclear passage");
+pub const VORIGE: Wort = Wort::neu("Vorige unsichere Stelle", "Previous unclear passage");
+pub const STAND: Wort = Wort::neu(
+    "Stand der Seite: geprüft ↔ in Bearbeitung",
+    "Status of the page: reviewed ↔ in progress",
+);
+pub const UEBERSICHT: Wort = Wort::neu("Seitenübersicht", "Page overview");
+pub const MARKEN: Wort = Wort::neu(
+    "Markierungen im Foto ein/aus",
+    "Markers in the photo on/off",
+);
+pub const EINPASSEN: Wort = Wort::neu("Foto einpassen", "Fit photo");
+pub const GROESSER: Wort = Wort::neu("Foto vergrößern", "Zoom in on the photo");
+pub const KLEINER: Wort = Wort::neu("Foto verkleinern", "Zoom out of the photo");
+pub const LAGE: Wort = Wort::neu(
+    "Felder und Zeilen im Foto zeigen, Zeilen anfassen",
+    "Show regions and lines in the photo, handle lines",
+);
+pub const FELDER: Wort = Wort::neu(
+    "Felder und Zeilen im Foto zeigen, Felder anfassen",
+    "Show regions and lines in the photo, handle regions",
+);
+pub const DIKTAT: Wort = Wort::neu(
+    "Diktat: Mikrofon ein/aus (in „Abschreiben“)",
+    "Dictation: microphone on/off (in “Transcribe”)",
+);
+pub const ANTWORT_JA: Wort = Wort::neu("In „Aufbereiten“: ja", "In “Prepare entries”: yes");
+pub const ANTWORT_NEIN: Wort = Wort::neu("In „Aufbereiten“: nein", "In “Prepare entries”: no");
+pub const UEBERSPRINGEN: Wort = Wort::neu(
+    "In „Aufbereiten“: Frage überspringen",
+    "In “Prepare entries”: skip question",
+);
+pub const RAHMEN: Wort = Wort::neu(
+    "Rahmen ziehen: ein Feld im Foto anlegen",
+    "Drag a frame: create a region in the photo",
+);
 
 /// Alle Tastenkürzel: (Taste, Bedeutung), in der Reihenfolge des Dialogs.
-pub const KUERZEL: &[(&str, &str)] = &[
+pub const KUERZEL: &[(Wort, Wort)] = &[
     // Arbeitsbereiche und Datei
     (kuerzel!("1"), SEITEN),
     (kuerzel!("2"), ABSCHREIBEN),
@@ -93,47 +161,56 @@ pub const KUERZEL: &[(&str, &str)] = &[
     (kuerzel!("S"), SPEICHERN),
     (kuerzel!(","), EINSTELLUNGEN),
     (kuerzel!("Z"), RUECKGAENGIG),
-    (zwei!("Umschalt+Z", "Y"), WIEDERHOLEN),
+    (zwei!("Umschalt+Z", "Y"; "Shift+Z", "Y"), WIEDERHOLEN),
     (
         if cfg!(target_os = "macos") {
-            "/ oder Cmd+Umschalt+F"
+            Wort::neu("/ oder Cmd+Umschalt+F", "/ or Cmd+Shift+F")
         } else {
-            "/ oder Strg+Umschalt+F"
+            Wort::neu("/ oder Strg+Umschalt+F", "/ or Ctrl+Shift+F")
         },
         SUCHEN,
     ),
     (kuerzel!("L"), EINTRAG),
     // Aufbereiten
-    ("j", ANTWORT_JA),
-    ("n", ANTWORT_NEIN),
-    ("→", UEBERSPRINGEN),
+    (Wort::neu("j", "y"), ANTWORT_JA),
+    (Wort::gleich("n"), ANTWORT_NEIN),
+    (Wort::gleich("→"), UEBERSPRINGEN),
     // Seite und Zeilen
-    ("↑ oder ↓", ZEILE_WAEHLEN),
-    ("Alt+↑ oder Alt+↓", ZEILE_VERSCHIEBEN),
-    ("Bild↑ oder Bild↓", BLAETTERN),
-    ("Enter", BEARBEITEN),
-    ("Esc", ESC),
-    ("Entf oder ⌫", ZEILE_LOESCHEN),
-    ("n", NAECHSTE),
-    ("N", VORIGE),
-    ("g", STAND),
-    ("s", UEBERSICHT),
+    (Wort::neu("↑ oder ↓", "↑ or ↓"), ZEILE_WAEHLEN),
+    (
+        Wort::neu("Alt+↑ oder Alt+↓", "Alt+↑ or Alt+↓"),
+        ZEILE_VERSCHIEBEN,
+    ),
+    (
+        Wort::neu("Bild↑ oder Bild↓", "Page Up or Page Down"),
+        BLAETTERN,
+    ),
+    (Wort::gleich("Enter"), BEARBEITEN),
+    (Wort::gleich("Esc"), ESC),
+    (Wort::neu("Entf oder ⌫", "Delete or ⌫"), ZEILE_LOESCHEN),
+    (Wort::gleich("n"), NAECHSTE),
+    (Wort::gleich("N"), VORIGE),
+    (Wort::gleich("g"), STAND),
+    (Wort::gleich("s"), UEBERSICHT),
     // Foto und Werkzeuge
-    ("m", MARKEN),
-    ("0", EINPASSEN),
-    ("+ oder =", GROESSER),
-    ("−", KLEINER),
-    ("l", LAGE),
-    ("f", FELDER),
-    ("r", RAHMEN),
+    (Wort::gleich("m"), MARKEN),
+    (Wort::gleich("0"), EINPASSEN),
+    (Wort::neu("+ oder =", "+ or ="), GROESSER),
+    (Wort::gleich("−"), KLEINER),
+    (Wort::gleich("l"), LAGE),
+    (Wort::gleich("f"), FELDER),
+    (Wort::gleich("r"), RAHMEN),
     // Im Feld und auf der Spiegelseite
-    ("F2", DIKTAT),
+    (Wort::gleich("F2"), DIKTAT),
     (kuerzel!("I"), ICH_UNSICHER),
     (kuerzel!("F"), FALSCH),
     (kuerzel!("U"), UNTERSTRICHEN),
-    (zwei!("Umschalt+=", "Umschalt++"), DARUEBER),
-    (kuerzel!("Umschalt+Enter"), ZEILE_TEILEN),
-    ("Tab", SPALTE),
+    (
+        zwei!("Umschalt+=", "Umschalt++"; "Shift+=", "Shift++"),
+        DARUEBER,
+    ),
+    (kuerzel!("Umschalt+Enter", "Shift+Enter"), ZEILE_TEILEN),
+    (Wort::gleich("Tab"), SPALTE),
     (kuerzel!("X"), AUSSCHNEIDEN),
     (kuerzel!("C"), KOPIEREN),
     (kuerzel!("V"), EINFUEGEN),
@@ -144,13 +221,13 @@ pub const KUERZEL: &[(&str, &str)] = &[
 pub fn taste(bedeutung: &str) -> &'static str {
     KUERZEL
         .iter()
-        .find(|(_, b)| *b == bedeutung)
-        .map_or("", |(t, _)| *t)
+        .find(|(_, b)| b.t() == bedeutung)
+        .map_or("", |(t, _)| t.t())
 }
 
 /// Die `nr`-te von mehreren Tasten einer Bedeutung („Alt+↑ oder Alt+↓“, 1 → „Alt+↓“).
 pub fn taste_nr(bedeutung: &str, nr: usize) -> &'static str {
-    taste(bedeutung).split(ODER).nth(nr).unwrap_or("")
+    taste(bedeutung).split(ODER.t()).nth(nr).unwrap_or("")
 }
 
 /// Tooltip „text (Taste)“ mit der Taste aus [`KUERZEL`]. Der Text lebt so lange wie das
@@ -178,38 +255,11 @@ pub fn mit_taste_nr(text: &str, bedeutung: &str, nr: usize) -> String {
     format!("{text} ({})", taste_nr(bedeutung, nr))
 }
 
-/// Dialog „Tastenkürzel“ (Hilfe › Tastenkürzel): je Kürzel eine Zeile, die Taste in
-/// Mono links.
+/// Dialog „Tastenkürzel“ (Hilfe › Tastenkürzel).
 pub fn dialog<'a>() -> Element<'a, Message> {
-    let liste = KUERZEL.iter().fold(Column::new().spacing(6), |c, (t, b)| {
-        c.push(
-            row![
-                text(*t)
-                    .size(13)
-                    .font(stil::MONO)
-                    .color(stil::BLAU_DUNKEL)
-                    .width(230),
-                text(*b).size(13).width(Length::Fill),
-            ]
-            .spacing(12),
-        )
-    });
-    gestalt::dialog(
-        "Tastenkürzel",
-        None,
-        column![
-            container(scrollable(container(liste).padding([0, 12])).height(440))
-                .width(Length::Fill)
-        ]
-        .into(),
-        vec![
-            button(gestalt::t("Schließen"))
-                .padding([7, 14])
-                .style(stil::knopf)
-                .on_press(Message::TastenkuerzelSchliessen)
-                .into(),
-        ],
-        620.0,
+    gestalt::menue::tastenkuerzel(
+        KUERZEL.iter().map(|(t, b)| (t.t(), b.t())),
+        440.0,
         Message::TastenkuerzelSchliessen,
     )
 }

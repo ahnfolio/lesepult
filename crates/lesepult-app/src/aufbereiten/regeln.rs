@@ -12,6 +12,9 @@ use lesepult_kern::aufbereiten::regelwerk::{
     Auswahlregel, Bedingung, Regelliste, Regelwerk, Vorauswahl,
 };
 
+use sprache::Wort;
+
+use super::anzeige;
 use super::liste::knopf_text;
 use super::personen::{PersonenNachricht as P, Probe};
 use super::{Aufbereiten, AufbereitenNachricht as N, senden};
@@ -32,11 +35,11 @@ pub enum Merkmal {
     Kind,
 }
 
-const MERKMALE: [(Merkmal, &str); 4] = [
-    (Merkmal::Haus, "Haus"),
-    (Merkmal::Beruf, "Beruf"),
-    (Merkmal::Partner, "Ehepartner"),
-    (Merkmal::Kind, "Kind"),
+const MERKMALE: [(Merkmal, Wort); 4] = [
+    (Merkmal::Haus, Wort::neu("Haus", "House")),
+    (Merkmal::Beruf, Wort::neu("Beruf", "Occupation")),
+    (Merkmal::Partner, Wort::neu("Ehepartner", "Spouse")),
+    (Merkmal::Kind, Wort::neu("Kind", "Child")),
 ];
 
 #[derive(Debug, Clone)]
@@ -108,14 +111,14 @@ impl Regelfenster {
             R::Neu(s) => self.anhaengen(
                 s,
                 Auswahlregel {
-                    name: "Eigene Regel".into(),
+                    name: tr!("Eigene Regel", "Own rule").into(),
                     ..Auswahlregel::default()
                 },
             ),
             R::Duplizieren => {
                 if let Some((s, _, r)) = self.gewaehlt() {
                     let mut r = r.clone();
-                    r.name.push_str(" (Kopie)");
+                    r.name = format!("{}{}", anzeige::regel(&r.name), tr!(" (Kopie)", " (copy)"));
                     self.anhaengen(s, r);
                 }
             }
@@ -152,7 +155,7 @@ impl Regelfenster {
             for r in &mut self.liste_mut(s).regeln {
                 r.name = r.name.trim().to_owned();
                 if r.name.is_empty() {
-                    r.name = "Eigene Regel".into();
+                    r.name = tr!("Eigene Regel", "Own rule").into();
                 }
             }
         }
@@ -196,21 +199,30 @@ fn kurz(r: &Auswahlregel) -> String {
         let n: Vec<&str> = MERKMALE
             .iter()
             .filter(|(m, _)| bedingung(r, *m) == b)
-            .map(|m| m.1)
+            .map(|m| m.1.t())
             .collect();
-        n.join(" und ")
+        n.join(tr!(" und ", " and "))
     };
     let mut teile = Vec::new();
     let muss = mit(Bedingung::Passt);
     if !muss.is_empty() {
-        teile.push(format!("{muss} gleich"));
+        teile.push(trf!(
+            "{} gleich",
+            "same {}",
+            // Mitten im Satz schreibt man die Wörter auf Englisch klein.
+            if sprache::englisch() {
+                muss.to_lowercase()
+            } else {
+                muss
+            }
+        ));
     }
     if r.haus == Bedingung::Egal {
-        teile.push("Haus darf anders sein".into());
+        teile.push(tr!("Haus darf anders sein", "house may differ").into());
     }
     teile.push(match r.mindestens {
-        0 => "nichts widerspricht".into(),
-        n => format!("mindestens {n} passen"),
+        0 => tr!("nichts widerspricht", "nothing contradicts").into(),
+        n => trf!("mindestens {n} passen", "at least {n} match"),
     });
     teile.join(", ")
 }
@@ -221,9 +233,9 @@ struct Wahl(Bedingung);
 impl std::fmt::Display for Wahl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self.0 {
-            Bedingung::Passt => "muss passen",
-            Bedingung::KeinWiderspruch => "darf nicht widersprechen",
-            Bedingung::Egal => "darf anders sein",
+            Bedingung::Passt => tr!("muss passen", "must match"),
+            Bedingung::KeinWiderspruch => tr!("darf nicht widersprechen", "must not contradict"),
+            Bedingung::Egal => tr!("darf anders sein", "may differ"),
         })
     }
 }
@@ -247,12 +259,14 @@ fn zahl<'a>(von: u32, bis: u32, jetzt: u32, n: fn(u32) -> RegelNachricht) -> Ele
 
 fn abschnitt<'a>(f: &'a Regelfenster, s: Seite) -> Element<'a, Message> {
     let (titel, zutreffen): (_, fn(u32) -> RegelNachricht) = match s {
-        Seite::Hausgeschichte => ("Personen der Hausgeschichte", |n| {
-            RegelNachricht::Zutreffen(Seite::Hausgeschichte, n)
-        }),
-        Seite::Abschrift => ("Einträge der Abschrift", |n| {
-            RegelNachricht::Zutreffen(Seite::Abschrift, n)
-        }),
+        Seite::Hausgeschichte => (
+            tr!("Personen der Hausgeschichte", "Persons in Hausgeschichte"),
+            |n| RegelNachricht::Zutreffen(Seite::Hausgeschichte, n),
+        ),
+        Seite::Abschrift => (
+            tr!("Einträge der Abschrift", "Entries of the transcription"),
+            |n| RegelNachricht::Zutreffen(Seite::Abschrift, n),
+        ),
     };
     let l = f.liste(s);
     let mut c = Column::new().spacing(7).push(halbfett(titel, 13));
@@ -263,7 +277,7 @@ fn abschnitt<'a>(f: &'a Regelfenster, s: Seite) -> Element<'a, Message> {
                 .style(stil::kaestchen)
                 .on_toggle(move |an| m(RegelNachricht::An(s, i, an))),
             column![
-                halbfett(r.name.as_str(), 14),
+                halbfett(anzeige::regel(&r.name), 14),
                 t(kurz(r)).size(13).style(stil::text2)
             ]
             .spacing(2),
@@ -284,12 +298,20 @@ fn abschnitt<'a>(f: &'a Regelfenster, s: Seite) -> Element<'a, Message> {
     let mut unten = Row::new()
         .spacing(8)
         .align_y(Alignment::Center)
-        .push(knopf("+ Eigene Regel", false, RegelNachricht::Neu(s)))
+        .push(knopf(
+            tr!("+ Eigene Regel", "+ Own rule"),
+            false,
+            RegelNachricht::Neu(s),
+        ))
         .push(space().width(Length::Fill));
     // Bei einer Regel gibt es nichts zu wählen.
     if an > 1 || l.zutreffen > 1 {
         unten = unten
-            .push(t("Zutreffen müssen").size(13).style(stil::text2))
+            .push(
+                t(tr!("Zutreffen müssen", "Must apply"))
+                    .size(13)
+                    .style(stil::text2),
+            )
             .push(zahl(1, an, l.zutreffen, zutreffen));
     }
     c.push(unten).into()
@@ -297,9 +319,12 @@ fn abschnitt<'a>(f: &'a Regelfenster, s: Seite) -> Element<'a, Message> {
 
 fn regel<'a>(f: &'a Regelfenster, regeln: &Regelwerk) -> Element<'a, Message> {
     let Some((s, _, r)) = f.gewaehlt() else {
-        return t("Wähle links eine Regel oder leg eine eigene an.")
-            .style(stil::text2)
-            .into();
+        return t(tr!(
+            "Wähle links eine Regel oder leg eine eigene an.",
+            "Choose a rule on the left or create your own."
+        ))
+        .style(stil::text2)
+        .into();
     };
     let zeile = |was: &'a str, wert: Element<'a, Message>| {
         column![
@@ -311,11 +336,14 @@ fn regel<'a>(f: &'a Regelfenster, regeln: &Regelwerk) -> Element<'a, Message> {
         ]
     };
     let mut c = Column::new().push(
-        text_input("Name der Regel", &r.name)
-            .size(14)
-            .padding([7, 10])
-            .style(stil::feld)
-            .on_input(|x| m(RegelNachricht::Name(x))),
+        text_input(
+            tr!("Name der Regel", "Name of the rule"),
+            anzeige::regel(&r.name),
+        )
+        .size(14)
+        .padding([7, 10])
+        .style(stil::feld)
+        .on_input(|x| m(RegelNachricht::Name(x))),
     );
     c = c.push(space().height(12));
     let wahlen = [
@@ -332,7 +360,7 @@ fn regel<'a>(f: &'a Regelfenster, regeln: &Regelwerk) -> Element<'a, Message> {
         .text_size(14)
         .padding([6, 10])
         .style(stil::auswahl);
-        c = c.push(zeile(name, liste.into()));
+        c = c.push(zeile(name.t(), liste.into()));
     }
     let jahre = text_input("0", &r.jahre.to_string())
         .size(14)
@@ -348,22 +376,26 @@ fn regel<'a>(f: &'a Regelfenster, regeln: &Regelwerk) -> Element<'a, Message> {
     };
     c = c
         .push(zeile(
-            "Zeit",
-            mit(jahre.into(), "Jahre dazwischen, höchstens"),
+            tr!("Zeit", "Time"),
+            mit(
+                jahre.into(),
+                tr!("Jahre dazwischen, höchstens", "years apart at most"),
+            ),
         ))
         .push(zeile(
-            "Mindestens",
+            tr!("Mindestens", "At least"),
             mit(
                 zahl(0, 4, r.mindestens, RegelNachricht::Mindestens),
-                "der vier Angaben passen",
+                tr!("der vier Angaben passen", "of the four details match"),
             ),
         ));
     let n = f
         .proben
         .iter()
         .filter(|p| p.trifft(s, r, &f.entwurf, regeln));
-    let trifft = format!(
+    let trifft = trf!(
         "Trifft bei {} von {} offenen Vergleichen zu.",
+        "Applies to {} of {} open comparisons.",
         n.count(),
         f.proben.len()
     );
@@ -381,8 +413,12 @@ fn regel<'a>(f: &'a Regelfenster, regeln: &Regelwerk) -> Element<'a, Message> {
         .push(space().height(12))
         .push(
             row![
-                knopf("Duplizieren", false, RegelNachricht::Duplizieren),
-                knopf("Löschen", false, RegelNachricht::Loeschen),
+                knopf(
+                    tr!("Duplizieren", "Duplicate"),
+                    false,
+                    RegelNachricht::Duplizieren
+                ),
+                knopf(tr!("Löschen", "Delete"), false, RegelNachricht::Loeschen),
             ]
             .spacing(8),
         )
@@ -401,12 +437,13 @@ pub(crate) fn dialog(a: &Aufbereiten) -> Element<'_, Message> {
         abschnitt(f, Seite::Abschrift),
     ]
     .spacing(18);
-    let summe = format!(
+    let summe = trf!(
         "Bei {vorgeschlagen} von {} offenen Vergleichen ist damit eine Person der Hausgeschichte vorab angehakt.",
+        "With this, a person in Hausgeschichte is ticked in advance for {vorgeschlagen} of {} open comparisons.",
         f.proben.len()
     );
     let inhalt = column![
-        t("Sie gelten für dieses Projekt. Vorab angehakt ist nur ein Vorschlag. Was du selbst angehakt oder beantwortet hast, bleibt.")
+        t(tr!("Sie gelten für dieses Projekt. Vorab angehakt ist nur ein Vorschlag. Was du selbst angehakt oder beantwortet hast, bleibt.", "They apply to this project. Ticked in advance is only a suggestion. What you ticked or answered yourself stays."))
             .style(stil::text2),
         row![
             container(scrollable(container(links).padding([0, 14])).height(430)).width(400),
@@ -418,18 +455,21 @@ pub(crate) fn dialog(a: &Aufbereiten) -> Element<'_, Message> {
         t(summe).style(stil::text2),
     ]
     .spacing(14);
-    let zurueck = button(halbfett("Auf Vorgabe zurücksetzen", 13))
-        .padding([6, 12])
-        .style(stil::flach)
-        .on_press(m(RegelNachricht::Vorgabe));
+    let zurueck = button(halbfett(
+        tr!("Auf Vorgabe zurücksetzen", "Reset to default"),
+        13,
+    ))
+    .padding([6, 12])
+    .style(stil::flach)
+    .on_press(m(RegelNachricht::Vorgabe));
     gestalt::dialog(
-        "Regeln für die Vorauswahl",
+        tr!("Regeln für die Vorauswahl", "Rules for the preselection"),
         None,
         inhalt.into(),
         vec![
             zurueck.into(),
-            knopf("Abbrechen", false, RegelNachricht::Abbrechen),
-            knopf("Speichern", true, RegelNachricht::Speichern),
+            knopf(tr!("Abbrechen", "Cancel"), false, RegelNachricht::Abbrechen),
+            knopf(tr!("Speichern", "Save"), true, RegelNachricht::Speichern),
         ],
         920.0,
         m(RegelNachricht::Abbrechen),

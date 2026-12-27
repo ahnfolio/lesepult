@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use lesepult_app::mcp::{Quellen, antwort};
+use lesepult_kern::eintragsarten::{Art, Arten, vorlagen};
 use serde_json::{Value, json};
 
 const S1: &str = "V/SAM_9001.json";
@@ -313,8 +314,8 @@ fn eintrag_anlegen() {
     );
     assert_eq!(
         e["personen"],
-        json!([{"rolle": "verstorben", "vorname": "[?Anna]", "name": "Beispiel"},
-            {"rolle": "Vater", "vorname": "Joh."}])
+        json!([{"rolle": "verstorben", "von_ki": ["rolle", "vorname", "name"], "vorname": "[?Anna]", "name": "Beispiel"},
+            {"rolle": "Vater", "von_ki": ["rolle", "vorname"], "vorname": "Joh."}])
     );
     assert_eq!(d["eintraege"][0], vorher["eintraege"][0]);
     assert_eq!(d["eintraege"][2], vorher["eintraege"][1]);
@@ -340,8 +341,8 @@ fn vorhandenes_bleibt_ohne_wunsch() {
     );
     assert_eq!(
         e["personen"],
-        json!([{"rolle": "Vater", "vorname": "Joh.", "name": "Beispiel", "beruf": "Weber"},
-            {"rolle": "Mutter", "name": "[?]"}])
+        json!([{"rolle": "Vater", "vorname": "Joh.", "name": "Beispiel", "beruf": "Weber", "von_ki": ["beruf"]},
+            {"rolle": "Mutter", "von_ki": ["rolle", "name"], "name": "[?]"}])
     );
     let ersetzen =
         json!([{"eintrag": 1, "datum": "1809", "personen": [{"person": 1, "vorname": "Johann"}]}]);
@@ -447,4 +448,83 @@ fn andere_zeilen_heben_die_sperre_nicht_auf() {
     let (gut, t) = p.eintragen(S1, neu, false);
     assert!(!gut && t.contains("nur ein Mensch"), "{t}");
     assert_eq!(p.abbild(), vorher);
+}
+
+/// Ein Projekt mit eigener Art „Brandkataster“ (Besitzer, Gebäude mit Anschlag).
+fn mit_brandkataster() -> Probe {
+    let p = projekt();
+    let mut a = Arten::laden(&p.daten);
+    let art = |a: &Art| a.schluessel == "Brandkataster";
+    a.arten.push(vorlagen().into_iter().find(art).unwrap());
+    a.speichern(&p.daten, "20261227-200000").unwrap();
+    p
+}
+
+#[test]
+fn eigene_arten_lesen_und_ausfuellen() {
+    let p = mit_brandkataster();
+    let (_, t) = p.rufen("eintraege_lesen", json!({"seite": S1}));
+    for w in [
+        "Brandkataster",
+        "Besitzer",
+        "datum = Jahr",
+        "Anschlag (Betrag)",
+    ] {
+        assert!(t.contains(w), "„{w}“ fehlt: {t}");
+    }
+    let neu = json!([{"art": "Brandkataster", "zeilen": [1], "hausnummer": "31", "datum": "1808",
+        "personen": [{"rolle": "Besitzer", "name": "Beispiel", "werte": {"Zusatz": "jung"}},
+            {"rolle": "Besitzer", "name": "Muster", "folge": "danach"}],
+        "listen": {"Gebäude": [{"werte": {"Gebäude": "Wohnhaus", "Anschlag": "400 fl."}},
+            {"werte": {"Gebäude": "Scheune"}}]}}]);
+    let (gut, t) = p.eintragen(S1, neu, false);
+    assert!(gut, "{t}");
+    let e = p.datei(S1)["eintraege"][1].clone();
+    assert_eq!(
+        e["personen"][0]["stand"], "jung",
+        "übliches Feld bleibt am Platz"
+    );
+    assert_eq!(e["personen"][1]["folge"], "danach");
+    let l = &e["listen"]["l-gebaeude"];
+    assert_eq!(l[0]["werte"]["f-anschlag"], "400 fl.");
+    assert_eq!(l[0]["von_ki"], json!(["f-gebaeude", "f-anschlag"]));
+
+    // Ergänzen: Vorhandenes bleibt, die leere Angabe wird gefüllt.
+    let mehr = json!([{"eintrag": 2, "listen": {"Gebäude": [
+        {"zeile": 1, "werte": {"Anschlag": "500 fl."}}, {"zeile": 2, "werte": {"Anschlag": "150 fl."}}]}}]);
+    let (gut, t) = p.eintragen(S1, mehr, false);
+    assert!(gut && t.contains("Schon ausgefüllt: 2 Zeile 1"), "{t}");
+    let l = p.datei(S1)["eintraege"][1]["listen"]["l-gebaeude"].clone();
+    assert_eq!(l[0]["werte"]["f-anschlag"], "400 fl.");
+    assert_eq!(l[1]["werte"]["f-anschlag"], "150 fl.");
+    let (_, t) = p.rufen("eintraege_lesen", json!({"seite": S1}));
+    assert!(t.contains(r#""Anschlag":"150 fl.""#), "{t}");
+}
+
+#[test]
+fn eigene_felder_mit_fehlern_schreiben_nichts() {
+    let p = mit_brandkataster();
+    let vorher = p.abbild();
+    let art = |mehr: Value| {
+        let mut e = json!({"art": "Brandkataster", "zeilen": [2]});
+        e.as_object_mut()
+            .unwrap()
+            .extend(mehr.as_object().unwrap().clone());
+        e
+    };
+    for falsch in [
+        art(json!({"werte": {"Farbe": "rot"}})),
+        art(json!({"werte": "rot"})),
+        art(json!({"listen": {"Wiesen": [{"werte": {"Anschlag": "1 fl."}}]}})),
+        art(json!({"listen": {"Gebäude": [{"werte": {}}]}})),
+        art(json!({"listen": {"Gebäude": [{"zeile": 1, "werte": {"Anschlag": "1 fl."}}]}})),
+        art(json!({"listen": {"Gebäude": [{"werte": {"Abgang": "bald"}}]}})),
+        art(json!({"listen": {"Gebäude": [{"werte": {"Gebäude": "Geheimwort"}}]}})),
+        art(json!({"personen": [{"rolle": "Besitzer", "folge": "davor"}]})),
+        json!({"art": "Taufe", "zeilen": [1], "werte": {"Anschlag": "1 fl."}}),
+    ] {
+        let (gut, t) = p.eintragen(S1, json!([falsch]), true);
+        assert!(!gut && t.contains("ichts geschrieben"), "{falsch}: {t}");
+        assert_eq!(p.abbild(), vorher, "{falsch}");
+    }
 }

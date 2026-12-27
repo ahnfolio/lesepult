@@ -432,11 +432,11 @@ fn fehler_bleibt_reihe_offen() {
     senden(&mut app, Message::FundLesart(i, 0));
     let r = &dialog(&app).reihen[i];
     assert!(r.erledigt.is_none());
-    assert_eq!(r.fehler.as_deref(), Some(NICHT_GESPEICHERT));
+    assert_eq!(r.fehler.as_deref(), Some(NICHT_GESPEICHERT.t()));
     assert!(!r.laeuft);
     {
         let mut u = ui(&app);
-        assert!(u.find(NICHT_GESPEICHERT).is_ok(), "Fehler sichtbar");
+        assert!(u.find(NICHT_GESPEICHERT.t()).is_ok(), "Fehler sichtbar");
     }
     // Noch einmal, nachdem die Seite wieder lesbar ist: gelingt.
     std::fs::write(daten.join(B), vorher).unwrap();

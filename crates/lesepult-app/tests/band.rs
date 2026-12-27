@@ -478,8 +478,8 @@ fn ungeprueftes_foto_grund_am_knopf() {
         "Foto drehen",
     ] {
         let k = band_knopf(&app, wort);
-        assert_eq!(k.grund.as_deref(), Some(FOTO_UNGEPRUEFT), "{wort}");
-        assert!(k.tipp().contains(FOTO_UNGEPRUEFT), "{wort}");
+        assert_eq!(k.grund.as_deref(), Some(FOTO_UNGEPRUEFT.t()), "{wort}");
+        assert!(k.tipp().contains(FOTO_UNGEPRUEFT.t()), "{wort}");
         assert!(
             klick_bei(&app, 1440.0, band::knopf_id(wort)).is_empty(),
             "{wort} ist aus"
@@ -856,13 +856,13 @@ fn jeder_knopf_hat_symbol_und_tooltip() {
     assert!(gesehen.len() >= 20);
     // Die Tasten kommen aus `hilfe::KUERZEL`.
     for (wort, bedeutung) in [
-        ("ich unsicher", hilfe::ICH_UNSICHER),
-        ("falsch gelesen", hilfe::FALSCH),
-        ("unterstrichen", hilfe::UNTERSTRICHEN),
-        ("darüber", hilfe::DARUEBER),
-        ("Spalte", hilfe::SPALTE),
-        ("Rahmen ziehen", hilfe::RAHMEN),
-        ("Löschen", hilfe::ZEILE_LOESCHEN),
+        ("ich unsicher", hilfe::ICH_UNSICHER.t()),
+        ("falsch gelesen", hilfe::FALSCH.t()),
+        ("unterstrichen", hilfe::UNTERSTRICHEN.t()),
+        ("darüber", hilfe::DARUEBER.t()),
+        ("Spalte", hilfe::SPALTE.t()),
+        ("Rahmen ziehen", hilfe::RAHMEN.t()),
+        ("Löschen", hilfe::ZEILE_LOESCHEN.t()),
     ] {
         let mut k = band_knopf(&app, wort);
         k.grund = None;

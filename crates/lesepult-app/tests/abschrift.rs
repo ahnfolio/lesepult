@@ -804,7 +804,7 @@ fn foto_fehler_mit_erneut_versuchen() {
     offen_mut(&mut app).geaendert = true;
     senden(&mut app, Message::FotoErneutLaden(tab));
     assert!(offen(&app).geaendert);
-    assert_ne!(meldung(&app), UNGESPEICHERT);
+    assert_ne!(meldung(&app), UNGESPEICHERT.t());
 }
 
 /// e) Kontrast: Absturz und Frist haben verschiedene Texte.
@@ -845,7 +845,7 @@ fn aenderung_waehrend_seitenladen() {
     // B öffnen (die Ankunft hängt noch), dann Alt+Klick auf A.
     let laden = app.update(Message::SeiteOeffnen(SAM_9002.into()));
     senden(&mut app, Message::FotoSpalte(0.3));
-    assert_eq!(meldung(&app), app::SEITE_LAEDT);
+    assert_eq!(meldung(&app), app::SEITE_LAEDT.t());
     assert_eq!(
         offen(&app).tabstopps(),
         stopps_vorher,
@@ -853,7 +853,7 @@ fn aenderung_waehrend_seitenladen() {
     );
     assert!(!offen(&app).geaendert);
     senden(&mut app, Message::FotoRahmen([0.1, 0.1, 0.3, 0.3]));
-    assert_eq!(meldung(&app), app::SEITE_LAEDT);
+    assert_eq!(meldung(&app), app::SEITE_LAEDT.t());
     // B kommt an: A war nicht geändert, also wird B geöffnet.
     gemeinsam::ausfuehren(&mut app, laden);
     assert_eq!(offen(&app).rel, SAM_9002);
@@ -870,7 +870,7 @@ fn aenderung_waehrend_seitenladen() {
     assert_eq!(offen(&app).rel, SAM_9001);
     assert!(offen(&app).geaendert);
     assert_eq!(offen(&app).tabstopps(), vec![0.5]);
-    assert_eq!(meldung(&app), UNGESPEICHERT);
+    assert_eq!(meldung(&app), UNGESPEICHERT.t());
     assert!(app.projekt().unwrap().oeffnet.is_none());
 }
 

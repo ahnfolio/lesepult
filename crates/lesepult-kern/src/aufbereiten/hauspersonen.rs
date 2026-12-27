@@ -70,14 +70,33 @@ const MIT_KENNUNG: i64 = 6;
 /// Ab hier kann eine KI Fundstellen eingetragen haben.
 const MIT_DURCHGANG: i64 = 7;
 
-/// Bedingung für eine Fundstelle `c` oder keine: Was eine KI eingetragen und noch kein Mensch
-/// bestätigt hat, ist kein Beleg. Eine Nennung ganz ohne Fundstelle gilt.
+/// Ab hier kann die Hausgeschichte Einträge aus dem Lesepult übernommen haben.
+const MIT_LESEPULT: i64 = 8;
+
+/// Bedingung für eine Fundstelle `c` oder keine. Kein Beleg ist, was eine KI eingetragen und noch
+/// kein Mensch bestätigt hat, und was aus dem Lesepult selbst kommt: Sonst bestätigte eine Lesung
+/// sich selbst. Eine Nennung ganz ohne Fundstelle gilt.
 pub(super) fn nur_belegtes(schema: i64) -> &'static str {
-    if schema >= MIT_DURCHGANG {
+    if schema >= MIT_LESEPULT {
+        "((c.durchgang_id IS NULL OR c.status = 'ok')
+          AND (c.id IS NULL OR c.id NOT IN (SELECT id FROM lesepult_fundstellen)))"
+    } else if schema >= MIT_DURCHGANG {
         "(c.durchgang_id IS NULL OR c.status = 'ok')"
     } else {
         "1"
     }
+}
+
+/// Vater oder Mutter einer Person `p`, außer das Einlesen aus dem Lesepult hat sie eingetragen.
+fn elternteil(schema: i64, wer: &str) -> String {
+    if schema < MIT_LESEPULT {
+        return format!("p.{wer}_id");
+    }
+    format!(
+        "CASE WHEN EXISTS (SELECT 1 FROM lesepult_nennungen n JOIN events e ON e.id = n.event_id
+                           WHERE e.person_id = p.id AND n.{wer}_gesetzt = 1)
+              THEN NULL ELSE p.{wer}_id END"
+    )
 }
 
 pub(super) fn lesen(c: &Connection, schema: i64) -> rusqlite::Result<Hauspersonen> {
@@ -85,10 +104,11 @@ pub(super) fn lesen(c: &Connection, schema: i64) -> rusqlite::Result<Hauspersone
     let belegt = nur_belegtes(schema);
     let mut aus = Hauspersonen::default();
     let kennung = if mit_kennung { "kennung" } else { "NULL" };
+    let (vater, mutter) = (elternteil(schema, "vater"), elternteil(schema, "mutter"));
     let mut s = c.prepare(&format!(
-        "SELECT id, vorname, nachname, beruf, zusatz, stand, geburtsjahr, sterbejahr, vater_id,
-                mutter_id, {kennung} FROM persons p
-         -- Nicht, wer nur in Unbestätigtem genannt ist.
+        "SELECT id, vorname, nachname, beruf, zusatz, stand, geburtsjahr, sterbejahr, {vater},
+                {mutter}, {kennung} FROM persons p
+         -- Nicht, wer nur in etwas genannt ist, das kein Beleg ist.
          WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.person_id = p.id)
             OR EXISTS (SELECT 1 FROM events e
                        LEFT JOIN event_citations ec ON ec.event_id = e.id

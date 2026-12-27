@@ -21,9 +21,9 @@ impl SeitenStand {
     /// Anzeigename wie `STAENDE` in `pruefen.html:836`.
     pub fn name(self) -> &'static str {
         match self {
-            SeitenStand::Offen => "nicht begonnen",
-            SeitenStand::Bearbeitung => "in Bearbeitung",
-            SeitenStand::Geprueft => "geprüft",
+            SeitenStand::Offen => tr!("nicht begonnen", "not started"),
+            SeitenStand::Bearbeitung => tr!("in Bearbeitung", "in progress"),
+            SeitenStand::Geprueft => tr!("geprüft", "reviewed"),
         }
     }
 
@@ -230,10 +230,16 @@ impl Seite {
     pub fn aus_bytes(b: &[u8]) -> Ergebnis<Seite> {
         let doc: Value = serde_json::from_slice(b)?;
         match doc.as_object() {
-            None => Err(Fehler::Ungueltig("Seite ist kein JSON-Objekt".into())),
-            Some(m) if !m.get("zeilen").is_some_and(Value::is_array) => {
-                Err(Fehler::Ungueltig("Seite hat keine Liste `zeilen`".into()))
-            }
+            None => Err(Fehler::Ungueltig(
+                tr!("Seite ist kein JSON-Objekt", "Page is not a JSON object").into(),
+            )),
+            Some(m) if !m.get("zeilen").is_some_and(Value::is_array) => Err(Fehler::Ungueltig(
+                tr!(
+                    "Seite hat keine Liste `zeilen`",
+                    "Page has no list `zeilen`"
+                )
+                .into(),
+            )),
             Some(_) => Ok(Seite { doc }),
         }
     }

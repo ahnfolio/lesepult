@@ -8,6 +8,7 @@
 pub mod abkuerzungen;
 mod abkuerzungen_ansicht;
 pub mod aenderung;
+pub mod anzeige;
 pub mod fragen;
 pub mod haus;
 pub mod liste;
@@ -32,7 +33,7 @@ use lesepult_kern::aufbereiten::besitzer::Besitzerbestand;
 use lesepult_kern::aufbereiten::fassung::{Fassung, berechnen};
 use lesepult_kern::aufbereiten::regelwerk::Regelwerk;
 use lesepult_kern::aufbereiten::vergleich::FallArt;
-use lesepult_kern::bilder::{Ausschnitt, ausschnitt};
+use lesepult_kern::bilder::{self, Ausschnitt, ausschnitt};
 use lesepult_kern::ort::{Muster, Projekt};
 use lesepult_kern::sammeln::eintrag_ids_sichern;
 use lesepult_kern::seite::Seite;
@@ -54,14 +55,27 @@ use personen::{Karte, Personen, PersonenNachricht, Quelle, Treffer, Vergleich, W
 use regeln::{RegelNachricht, Regelfenster};
 use uebergeben::{Uebergabe, UebergabeNachricht};
 
-const VOM_ANDEREN: &str = "Auf einem anderen Rechner wurde inzwischen auch geantwortet. Eure Antworten sind jetzt zusammengeführt.";
-const WIDERSPRUCH: &str = "Auf einem anderen Rechner wurde inzwischen etwas anderes geantwortet. Diese Antwort gilt, deine wurde nicht übernommen.";
-const EINTRAG_ANDERS: &str =
-    "Der Eintrag wurde inzwischen geändert. Bitte beantworte die Frage noch einmal.";
-const NOCH_NICHT_GELADEN: &str = "Die Antworten sind noch nicht geladen.";
+const VOM_ANDEREN: sprache::Wort = sprache::Wort::neu(
+    "Auf einem anderen Rechner wurde inzwischen auch geantwortet. Eure Antworten sind jetzt zusammengeführt.",
+    "Someone has meanwhile answered on another computer too. Your answers have now been merged.",
+);
+const WIDERSPRUCH: sprache::Wort = sprache::Wort::neu(
+    "Auf einem anderen Rechner wurde inzwischen etwas anderes geantwortet. Diese Antwort gilt, deine wurde nicht übernommen.",
+    "Someone has meanwhile answered differently on another computer. That answer counts; yours was not taken over.",
+);
+const EINTRAG_ANDERS: sprache::Wort = sprache::Wort::neu(
+    "Der Eintrag wurde inzwischen geändert. Bitte beantworte die Frage noch einmal.",
+    "The entry has been changed in the meantime. Please answer the question again.",
+);
+const NOCH_NICHT_GELADEN: sprache::Wort = sprache::Wort::neu(
+    "Die Antworten sind noch nicht geladen.",
+    "The answers are not loaded yet.",
+);
 /// Beim Schließen: Eine Antwort ließ sich nicht speichern.
-pub const ANTWORT_NICHT_GESPEICHERT: &str =
-    "Nicht geschlossen: Antworten aus „Aufbereiten“ sind nicht gespeichert.";
+pub const ANTWORT_NICHT_GESPEICHERT: sprache::Wort = sprache::Wort::neu(
+    "Nicht geschlossen: Antworten aus „Aufbereiten“ sind nicht gespeichert.",
+    "Not closed: answers from “Prepare entries” are not saved.",
+);
 /// So viele Schritte lassen sich zurücknehmen.
 const GRENZE: usize = 200;
 /// Höhe der Tabelle, solange sie ihre nicht gemeldet hat.
@@ -413,8 +427,11 @@ impl Aufbereiten {
         let n = n.max(usize::from(alle().next().is_some()));
         match n {
             0 => None,
-            1 => Some("1 Antwort wird gespeichert".into()),
-            n => Some(format!("{n} Antworten werden gespeichert")),
+            1 => Some(tr!("1 Antwort wird gespeichert", "1 answer is being saved").into()),
+            n => Some(trf!(
+                "{n} Antworten werden gespeichert",
+                "{n} answers are being saved"
+            )),
         }
     }
 
@@ -711,7 +728,10 @@ fn zeile_ausschneiden(
     (lage, gross): (Option<[f64; 2]>, bool),
     abstand: f64,
 ) -> Result<Handle, String> {
-    let [x, y] = lage.ok_or("Die Zeile hat keine Lage im Foto.")?;
+    let [x, y] = lage.ok_or(tr!(
+        "Die Zeile hat keine Lage im Foto.",
+        "The line has no position in the photo."
+    ))?;
     let halb = abstand * if gross { 2.2 } else { 0.95 };
     let verhaeltnis = liste::SEITENVERHAELTNIS[usize::from(gross)];
     // `ausschnitt` gibt an jeder Seite noch 0,004 dazu.
@@ -727,7 +747,7 @@ fn zeile_ausschneiden(
     };
     let mut c = ausschnitt(bild, &a, if gross { 400 } else { 144 });
     if c.width() == 0 || c.height() == 0 {
-        return Err("Der Ausschnitt ist leer.".into());
+        return Err(tr!("Der Ausschnitt ist leer.", "The detail is empty.").into());
     }
     // Die Zeile gelb wie mit dem Textmarker, das Übrige etwas dunkler.
     let (w, h) = c.dimensions();
@@ -886,7 +906,9 @@ fn schreiben(mut a: Auftrag) -> Result<Geschrieben, String> {
                 seite_speichern(&a.projekt, rel, s, erwartet, &a.zeit)
             }
             (_, Inhalt::Regeln(r)) => regeln_speichern(&a.projekt, r, erwartet, &a.zeit),
-            (Datei::Regeln, Inhalt::Seite(_)) => return Err("Interner Fehler".into()),
+            (Datei::Regeln, Inhalt::Seite(_)) => {
+                return Err(tr!("Interner Fehler", "Internal error").into());
+            }
         };
         match r {
             Ok(stand) => {
@@ -918,7 +940,11 @@ fn schreiben(mut a: Auftrag) -> Result<Geschrieben, String> {
             }
         }
     }
-    Err("Die Datei wird gerade ständig von anderswo geändert.".into())
+    Err(tr!(
+        "Die Datei wird gerade ständig von anderswo geändert.",
+        "The file is constantly being changed from elsewhere."
+    )
+    .into())
 }
 
 pub(crate) fn vorgabe(p: &Projekt) -> Regelwerk {
@@ -1180,6 +1206,7 @@ impl App {
         let fehlt: Vec<_> = orte
             .into_iter()
             .filter(|(rel, lage, gross)| a.bild(rel, *lage, *gross).is_none())
+            .filter(|(rel, ..)| !t.bestand.get(rel).is_some_and(bilder::ohne_foto))
             .collect();
         let Some(rel) = fehlt.first().map(|f| f.0.clone()) else {
             return Task::none();
@@ -1211,6 +1238,15 @@ impl App {
                 senden(AufbereitenNachricht::Bilder { tab, bilder })
             },
         )
+    }
+
+    /// Fragen und Karten der Tabelle sind fertige Texte: Bei anderer Sprache neu errechnen.
+    pub(crate) fn aufbereiten_neu_uebersetzen(&mut self) {
+        for t in &mut self.tabs {
+            if let Tab::Projekt(p) = t {
+                p.aufbereiten.veraltet = true;
+            }
+        }
     }
 
     fn neu_berechnen(&mut self, tab: u64) -> Task<Message> {
@@ -1357,10 +1393,13 @@ impl App {
                 a.ausstehend = alle;
                 a.schreibfehler = Some(e.clone());
                 self.melden(
-                    format!("Deine Antwort ist nicht gespeichert: {e}"),
+                    trf!(
+                        "Deine Antwort ist nicht gespeichert: {e}",
+                        "Your answer is not saved: {e}"
+                    ),
                     true,
                     Some((
-                        "Erneut versuchen",
+                        tr!("Erneut versuchen", "Try again"),
                         senden(AufbereitenNachricht::NochmalSpeichern),
                     )),
                 );
@@ -1407,11 +1446,11 @@ impl App {
             t.uebersicht_auffrischen(&rel, &neu.seite);
         }
         if !g.verworfen.is_empty() {
-            self.melden(EINTRAG_ANDERS, true, None);
+            self.melden(EINTRAG_ANDERS.t(), true, None);
         } else if widerspruch {
-            self.melden(WIDERSPRUCH, true, None);
+            self.melden(WIDERSPRUCH.t(), true, None);
         } else if g.fremd {
-            self.melden(VOM_ANDEREN, false, None);
+            self.melden(VOM_ANDEREN.t(), false, None);
         }
     }
 
@@ -1451,7 +1490,7 @@ impl App {
             a.abgewaehlt.clear();
         }
         let Some(ablage) = &a.ablage else {
-            self.melden(NOCH_NICHT_GELADEN, false, None);
+            self.melden(NOCH_NICHT_GELADEN.t(), false, None);
             return Task::none();
         };
         let alle = a.stellen_von(&schluessel);
@@ -1462,7 +1501,14 @@ impl App {
             .map(|(_, s)| s)
             .collect();
         if gemeint.is_empty() {
-            self.melden("Bitte erst mindestens eine Stelle anhaken.", false, None);
+            self.melden(
+                tr!(
+                    "Bitte erst mindestens eine Stelle anhaken.",
+                    "Please tick at least one place first."
+                ),
+                false,
+                None,
+            );
             return Task::none();
         }
         let ganz = gemeint.len() == alle.len();
@@ -1485,7 +1531,7 @@ impl App {
             }
         };
         let orte: HashSet<EintragOrt> = gemeint.iter().map(|s| s.eintrag.clone()).collect();
-        a.schritt(format!("Antwort: {}", punkt.text), aenderungen);
+        a.schritt(trf!("Antwort: {}", "Answer: {}", punkt.text), aenderungen);
         // Nein zur KI beantwortet nichts: Jetzt gilt die Frage der Regeln.
         if let (Some(ki), Wahl::Nein) = (punkt.ki, wahl) {
             let sonst = *ki.sonst;
@@ -1531,7 +1577,7 @@ impl App {
             a.rueck.push(s);
         }
         if widerspruch {
-            self.melden(WIDERSPRUCH, true, None);
+            self.melden(WIDERSPRUCH.t(), true, None);
         }
     }
 
@@ -1543,7 +1589,7 @@ impl App {
         };
         let a = &mut t.aufbereiten;
         let (Some(v), Some(ablage)) = (&a.personen.vergleich, &a.ablage) else {
-            self.melden(NOCH_NICHT_GELADEN, false, None);
+            self.melden(NOCH_NICHT_GELADEN.t(), false, None);
             return;
         };
         let alt = &ablage.regeln.gruppen;
@@ -1567,12 +1613,12 @@ impl App {
                 // Heißen alle so, braucht es keinen gemeinsamen Namen.
                 let name = name.filter(|n| v.namen().iter().any(|x| x.0 != n));
                 (
-                    "dieselbe Person",
+                    tr!("dieselbe Person", "same person"),
                     personen::beantworten(&v, true, name, alt, a.haus.bestand.as_deref()),
                 )
             }
             P::AlleVerschieden => (
-                "verschiedene Personen",
+                tr!("verschiedene Personen", "different persons"),
                 personen::beantworten(v, false, None, alt, a.haus.bestand.as_deref()),
             ),
             P::Haus { nr, id, ja } => {
@@ -1585,7 +1631,7 @@ impl App {
                 };
                 fertig = false;
                 (
-                    "Person der Hausgeschichte",
+                    tr!("Person der Hausgeschichte", "Person in Hausgeschichte"),
                     personen::haus_beantworten(wer, person, ja, alt, a.haus.bestand.as_deref()),
                 )
             }
@@ -1603,7 +1649,7 @@ impl App {
         for o in gruppen.ohne_ids() {
             let inhalt = vorlaeufig(&o.id).and_then(|i| abdruck(a.bestand.get(&o.rel)?, i));
             let Some(abdruck) = inhalt else {
-                self.melden(EINTRAG_ANDERS, true, None);
+                self.melden(EINTRAG_ANDERS.t(), true, None);
                 return;
             };
             aenderungen.push(Aenderung::Id {
@@ -1629,7 +1675,7 @@ impl App {
         match n {
             R::Oeffnen => {
                 let (Some(fassung), Some(ablage)) = (&a.fassung, &a.ablage) else {
-                    self.melden(NOCH_NICHT_GELADEN, false, None);
+                    self.melden(NOCH_NICHT_GELADEN.t(), false, None);
                     return;
                 };
                 let proben = personen::proben(&Quelle {
@@ -1654,7 +1700,10 @@ impl App {
                             vorher: Box::new(ablage.regeln.vorauswahl.clone()),
                             nachher: Box::new(nachher),
                         }];
-                        a.schritt("Regeln für die Vorauswahl".into(), neu);
+                        a.schritt(
+                            tr!("Regeln für die Vorauswahl", "Rules for the preselection").into(),
+                            neu,
+                        );
                         a.personen_auffrischen();
                     }
                 }
@@ -1710,12 +1759,18 @@ impl App {
                         if let Some(e) = fehler.first() {
                             let mehr = match fehler.len() - 1 {
                                 0 => String::new(),
-                                n => format!(" (und {n} weitere)"),
+                                n => trf!(" (und {n} weitere)", " (and {n} more)"),
                             };
                             self.melden(
-                                format!("Nicht alle Antworten sind geladen: {e}{mehr}"),
+                                trf!(
+                                    "Nicht alle Antworten sind geladen: {e}{mehr}",
+                                    "Not all answers are loaded: {e}{mehr}"
+                                ),
                                 true,
-                                Some(("Erneut versuchen", senden(N::NochmalLaden))),
+                                Some((
+                                    tr!("Erneut versuchen", "Try again"),
+                                    senden(N::NochmalLaden),
+                                )),
                             );
                         }
                     }
@@ -1724,9 +1779,15 @@ impl App {
                             a.ladefehler = Some(e.clone());
                         }
                         self.melden(
-                            format!("Die Antworten sind nicht geladen: {e}"),
+                            trf!(
+                                "Die Antworten sind nicht geladen: {e}",
+                                "The answers are not loaded: {e}"
+                            ),
                             true,
-                            Some(("Erneut versuchen", senden(N::NochmalLaden))),
+                            Some((
+                                tr!("Erneut versuchen", "Try again"),
+                                senden(N::NochmalLaden),
+                            )),
                         );
                     }
                 }

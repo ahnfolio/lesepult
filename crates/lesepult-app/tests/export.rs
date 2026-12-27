@@ -558,7 +558,7 @@ fn wartet_auf_ersetzen_in_anderen_seiten() {
     exportieren(&mut app, &ziel);
     assert!(!ziel.exists(), "wartet auf die Änderung der anderen Seite");
     assert!(app.export.beschaeftigt());
-    assert_eq!(meldung(&app), lesepult_app::export::VOR_DEM_EXPORT);
+    assert_eq!(meldung(&app), lesepult_app::export::VOR_DEM_EXPORT.t());
 
     // Die Änderung ist geschrieben: jetzt wird exportiert, mit dem neuen Wort.
     gemeinsam::ausfuehren(&mut app, schreiben);
@@ -599,7 +599,7 @@ fn zeile_nicht_uebernommen_meldet() {
     assert!(m.fehler);
     assert_eq!(
         m.text,
-        format!("Nicht exportiert: {}", lesepult_app::app::SEITE_LAEDT)
+        format!("Nicht exportiert: {}", lesepult_app::app::SEITE_LAEDT.t())
     );
     assert!(
         matches!(&m.aktion, Some((t, Message::ExportZeigen)) if t == "Erneut exportieren …"),

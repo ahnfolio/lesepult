@@ -41,22 +41,47 @@ use crate::zusaetze::kontext::{Kontext, KontextMut};
 use crate::zusaetze::{Zusatz, ZusatzNachricht};
 
 /// Beschreibung eines gesprochenen Stücks in „Rückgängig: …“.
-pub const SCHRITT: &str = "Diktat";
-pub const KEIN_ZUSATZ: &str =
-    "In diesem Projekt ist das Diktat nicht eingeschaltet (projekt.json, „zusaetze“: „diktat“).";
-pub const NUR_ABSCHREIBEN: &str = "Diktiert wird im Modus „Abschreiben“.";
-pub const REST: &str = "Das zuletzt Gesprochene wird noch erkannt und eingesetzt.";
-pub const NICHTS_ZURUECK: &str = "Es gibt kein Diktat, das zurückzunehmen wäre.";
-pub const SEITDEM_GEAENDERT: &str =
-    "Seit dem letzten Diktat hat sich die Seite geändert – zurück geht es mit „Rückgängig“.";
-pub const MODELL_DA: &str = "Das Sprachmodell ist da. Zum Diktieren auf das Mikrofon klicken.";
+pub const SCHRITT: sprache::Wort = sprache::Wort::neu("Diktat", "Dictation");
+pub const KEIN_ZUSATZ: sprache::Wort = sprache::Wort::neu(
+    "In diesem Projekt ist das Diktat nicht eingeschaltet (projekt.json, „zusaetze“: „diktat“).",
+    "Dictation is not turned on in this project (projekt.json, “zusaetze”: “diktat”).",
+);
+pub const NUR_ABSCHREIBEN: sprache::Wort = sprache::Wort::neu(
+    "Diktiert wird im Modus „Abschreiben“.",
+    "Dictation works in “Transcribe” mode.",
+);
+pub const REST: sprache::Wort = sprache::Wort::neu(
+    "Das zuletzt Gesprochene wird noch erkannt und eingesetzt.",
+    "What you said last is still being recognized and inserted.",
+);
+pub const NICHTS_ZURUECK: sprache::Wort = sprache::Wort::neu(
+    "Es gibt kein Diktat, das zurückzunehmen wäre.",
+    "There is no dictation to take back.",
+);
+pub const SEITDEM_GEAENDERT: sprache::Wort = sprache::Wort::neu(
+    "Seit dem letzten Diktat hat sich die Seite geändert – zurück geht es mit „Rückgängig“.",
+    "The page has changed since the last dictation – use “Undo” to go back.",
+);
+pub const MODELL_DA: sprache::Wort = sprache::Wort::neu(
+    "Das Sprachmodell ist da. Zum Diktieren auf das Mikrofon klicken.",
+    "The speech model is ready. Click the microphone to dictate.",
+);
 /// Meldung, wenn vom Mikrofon nur Stille kommt.
-pub const KEIN_TON: &str = if cfg!(target_os = "macos") {
-    "Vom Mikrofon kommt kein Ton. Bitte in den Systemeinstellungen unter „Datenschutz & Sicherheit › Mikrofon“ Lesepult einschalten."
+pub const KEIN_TON: sprache::Wort = if cfg!(target_os = "macos") {
+    sprache::Wort::neu(
+        "Vom Mikrofon kommt kein Ton. Bitte in den Systemeinstellungen unter „Datenschutz & Sicherheit › Mikrofon“ Lesepult einschalten.",
+        "No sound is coming from the microphone. Please turn on Lesepult in System Settings under “Privacy & Security › Microphone”.",
+    )
 } else if cfg!(windows) {
-    "Vom Mikrofon kommt kein Ton. Bitte in den Windows-Einstellungen unter „Datenschutz und Sicherheit › Mikrofon“ den Zugriff für Desktop-Apps erlauben und prüfen, ob es stumm geschaltet ist."
+    sprache::Wort::neu(
+        "Vom Mikrofon kommt kein Ton. Bitte in den Windows-Einstellungen unter „Datenschutz und Sicherheit › Mikrofon“ den Zugriff für Desktop-Apps erlauben und prüfen, ob es stumm geschaltet ist.",
+        "No sound is coming from the microphone. Please allow desktop apps to use it in Windows Settings under “Privacy & security › Microphone”, and check whether it is muted.",
+    )
 } else {
-    "Vom Mikrofon kommt kein Ton. Ist es stumm geschaltet?"
+    sprache::Wort::neu(
+        "Vom Mikrofon kommt kein Ton. Ist es stumm geschaltet?",
+        "No sound is coming from the microphone. Is it muted?",
+    )
 };
 
 #[derive(Debug, Clone)]
@@ -155,13 +180,13 @@ enum Platz {
 /// Warum in diesem Tab gerade nicht diktiert werden kann.
 pub fn grund(tab: &ProjektTab) -> Option<&'static str> {
     if !eingeschaltet(tab) {
-        Some(KEIN_ZUSATZ)
+        Some(KEIN_ZUSATZ.t())
     } else if tab.workspace != Workspace::Abschreiben {
-        Some(NUR_ABSCHREIBEN)
+        Some(NUR_ABSCHREIBEN.t())
     } else if tab.offen.is_none() {
-        Some(ERST_SEITE)
+        Some(ERST_SEITE.t())
     } else if tab.offen.as_ref().is_some_and(|o| o.editor.is_some()) {
-        Some(ERST_FERTIG)
+        Some(ERST_FERTIG.t())
     } else {
         sperrgrund(tab)
     }
@@ -173,7 +198,10 @@ pub fn eingeschaltet(tab: &ProjektTab) -> bool {
 }
 
 fn tippfehler(e: impl std::fmt::Display) -> String {
-    format!("Sprachbefehle des Projekts gelten nicht: {e}")
+    trf!(
+        "Sprachbefehle des Projekts gelten nicht: {e}",
+        "The project’s voice commands do not apply: {e}"
+    )
 }
 
 /// Eigene Befehle aus `projekt.json`, sonst die mitgelieferten.
@@ -212,7 +240,14 @@ impl App {
             DiktatNachricht::LadenAbbrechen => {
                 match &self.diktat.laden {
                     Some(l) => l.abbrechen.store(true, Ordering::Relaxed),
-                    None => self.melden("Das Sprachmodell wird nicht mehr geladen.", false, None),
+                    None => self.melden(
+                        tr!(
+                            "Das Sprachmodell wird nicht mehr geladen.",
+                            "The speech model is no longer being downloaded."
+                        ),
+                        false,
+                        None,
+                    ),
                 }
                 self.modell_dialog_zu();
             }
@@ -225,11 +260,14 @@ impl App {
                 self.diktat.laden = None;
                 self.modell_dialog_zu();
                 match r {
-                    Ok(()) => self.melden(MODELL_DA, false, None),
+                    Ok(()) => self.melden(MODELL_DA.t(), false, None),
                     Err(e) => self.melden(
                         e,
                         true,
-                        Some(("Erneut versuchen", Message::Diktat(DiktatNachricht::Laden))),
+                        Some((
+                            tr!("Erneut versuchen", "Try again"),
+                            Message::Diktat(DiktatNachricht::Laden),
+                        )),
                     ),
                 }
             }
@@ -252,7 +290,7 @@ impl App {
             if l.an {
                 self.mikrofon_aus();
             } else {
-                self.melden(REST, false, None);
+                self.melden(REST.t(), false, None);
             }
             return Task::none();
         }
@@ -269,7 +307,14 @@ impl App {
                 Ok(d) => self.diktat.dienst = Some(d),
                 Err(e) => {
                     self.diktat.lauf = None;
-                    self.melden(format!("Das Diktat startet nicht: {e}"), true, None);
+                    self.melden(
+                        trf!(
+                            "Das Diktat startet nicht: {e}",
+                            "Dictation does not start: {e}"
+                        ),
+                        true,
+                        None,
+                    );
                     return Task::none();
                 }
             }
@@ -298,7 +343,13 @@ impl App {
         // Endet der Strom ohne `Aus`, bliebe der Lauf sonst hängen.
         let ende = DiktatNachricht::Dienst(
             nr,
-            Meldung::Aus(Some("Die Spracherkennung hat sich beendet.".into())),
+            Meldung::Aus(Some(
+                tr!(
+                    "Die Spracherkennung hat sich beendet.",
+                    "Speech recognition has stopped."
+                )
+                .into(),
+            )),
         );
         Task::run(strom.chain(stream::iter([ende])), Message::Diktat)
     }
@@ -308,7 +359,7 @@ impl App {
     pub fn diktat_beginnen(&mut self) -> Option<u64> {
         let nein = match self.projekt() {
             Some(t) => grund(t),
-            None => Some(ERST_SEITE),
+            None => Some(ERST_SEITE.t()),
         };
         if let Some(g) = nein {
             self.melden(g, false, None);
@@ -363,7 +414,7 @@ impl App {
                 l.wartet.push_back(Ankunft::Ende(grund));
             }
             Meldung::ModellFehlt => self.dialog_einreihen(Dialog::DiktatModell),
-            Meldung::Stumm => self.melden(KEIN_TON, true, None),
+            Meldung::Stumm => self.melden(KEIN_TON.t(), true, None),
         }
     }
 
@@ -436,7 +487,7 @@ impl App {
             return false;
         }
         self.diktat.danach = Some(was.clone());
-        self.melden(REST, false, None);
+        self.melden(REST.t(), false, None);
         true
     }
 
@@ -514,7 +565,7 @@ impl App {
                         self.melden(g, true, None);
                     }
                     if let Some(was) = danach {
-                        if self.meldung.as_ref().is_some_and(|m| m.text == REST) {
+                        if self.meldung.as_ref().is_some_and(|m| m.text == REST.t()) {
                             self.meldung = None;
                         }
                         tasks.push(self.nach_speichern(was));
@@ -599,7 +650,7 @@ impl App {
             return;
         };
         o.schritt_abschliessen();
-        let schritt = o.verlauf.zusammenfassen(seit, SCHRITT);
+        let schritt = o.verlauf.zusammenfassen(seit, SCHRITT.t());
         let (revision, versetzt) = (o.revision, o.schreibmarke != marke);
         if (schritt || versetzt)
             && let Some(l) = self.diktat.lauf.as_mut()
@@ -616,14 +667,14 @@ impl App {
     /// „rückgängig“: nimmt das letzte Stück zurück, wenn sich die Seite seither nicht änderte.
     fn stueck_zurueck(&mut self, tab: u64) {
         let Some(letztes) = self.diktat.lauf.as_mut().and_then(|l| l.stuecke.pop()) else {
-            self.melden(NICHTS_ZURUECK, false, None);
+            self.melden(NICHTS_ZURUECK.t(), false, None);
             return;
         };
         let Some(o) = self.seite_von(tab) else {
             return;
         };
         if o.revision != letztes.revision {
-            self.melden(SEITDEM_GEAENDERT, false, None);
+            self.melden(SEITDEM_GEAENDERT.t(), false, None);
             if let Some(l) = self.diktat.lauf.as_mut() {
                 l.stuecke.clear();
             }
@@ -749,23 +800,26 @@ pub fn rest_dialog(app: &App) -> Element<'_, Message> {
         inhalt = inhalt.push(t(g.clone()));
     }
     let mut knoepfe = vec![knopf(
-        "Schließen",
+        tr!("Schließen", "Close"),
         Message::MenueSchliessen,
         d.rest.is_empty(),
     )];
     if !d.rest.is_empty() {
         let text = d.rest.join(" ");
         inhalt = inhalt
-            .push(klein("Das konnte nicht auf die Seite geschrieben werden:"))
+            .push(klein(tr!(
+                "Das konnte nicht auf die Seite geschrieben werden:",
+                "This could not be written to the page:"
+            )))
             .push(t(text.clone()));
         knoepfe.push(knopf(
-            "Kopieren",
+            tr!("Kopieren", "Copy"),
             Message::Diktat(DiktatNachricht::Kopieren(text)),
             true,
         ));
     }
     gestalt::dialog(
-        "Diktat",
+        tr!("Diktat", "Dictation"),
         None,
         scrollable(inhalt).into(),
         knoepfe,
@@ -791,21 +845,21 @@ pub fn modell_dialog(app: &App) -> Element<'_, Message> {
     let laden = |n| Message::Diktat(n);
     let (inhalt, knoepfe): (Element<'_, Message>, _) = match &app.diktat.laden {
         None => (
-            t(format!(
-                "Zum Diktieren braucht Lesepult einmal ein Sprachmodell. Es wird aus dem Internet geladen ({} MB) und bleibt auf diesem Rechner. Was du sprichst, wird nur hier erkannt und nie gespeichert.",
+            t(trf!(
+                "Zum Diktieren braucht Lesepult einmal ein Sprachmodell. Es wird aus dem Internet geladen ({} MB) und bleibt auf diesem Rechner. Was du sprichst, wird nur hier erkannt und nie gespeichert.", "Lesepult needs to download a speech model once before you can dictate. It comes from the internet ({} MB) and stays on this computer. What you say is recognized only here and never stored.",
                 modell::MB
             ))
             .into(),
             vec![
-                knopf("Nicht jetzt", Message::MenueSchliessen, false),
-                knopf("Laden", laden(DiktatNachricht::Laden), true),
+                knopf(tr!("Nicht jetzt", "Not now"), Message::MenueSchliessen, false),
+                knopf(tr!("Laden", "Download"), laden(DiktatNachricht::Laden), true),
             ],
         ),
         Some(l) => {
             let (was, mb) = match l.fortschritt {
-                Fortschritt::Laden(mb) => (format!("{mb} von {} MB geladen", modell::MB), mb),
+                Fortschritt::Laden(mb) => (trf!("{mb} von {} MB geladen", "{mb} of {} MB downloaded", modell::MB), mb),
                 Fortschritt::Auspacken => (
-                    "Wird geprüft und ausgepackt, das dauert etwa eine Minute …".into(),
+                    tr!("Wird geprüft und ausgepackt, das dauert etwa eine Minute …", "Checking and unpacking, this takes about a minute …").into(),
                     modell::MB,
                 ),
             };
@@ -817,17 +871,18 @@ pub fn modell_dialog(app: &App) -> Element<'_, Message> {
                 .spacing(10)
                 .into(),
                 vec![
-                    knopf("Abbrechen", laden(DiktatNachricht::LadenAbbrechen), false),
-                    knopf("Im Hintergrund weiter", Message::MenueSchliessen, true),
+                    knopf(tr!("Abbrechen", "Cancel"), laden(DiktatNachricht::LadenAbbrechen), false),
+                    knopf(tr!("Im Hintergrund weiter", "Continue in background"), Message::MenueSchliessen, true),
                 ],
             )
         }
     };
     gestalt::dialog(
-        "Sprachmodell laden",
-        Some(
+        tr!("Sprachmodell laden", "Download speech model"),
+        Some(tr!(
             "Parakeet TDT 0.6B v3 von NVIDIA (Lizenz CC BY 4.0), geladen von GitHub (Projekt sherpa-onnx).",
-        ),
+            "Parakeet TDT 0.6B v3 by NVIDIA (licence CC BY 4.0), downloaded from GitHub (sherpa-onnx project)."
+        )),
         inhalt,
         knoepfe,
         460.0,
@@ -836,20 +891,47 @@ pub fn modell_dialog(app: &App) -> Element<'_, Message> {
 }
 
 /// Gesprochene Befehle für die Einstellungen (mitgeliefert: `lesepult-diktat/daten/befehle.json`).
-pub const BEFEHLE: &[(&str, &str)] = &[
+pub const BEFEHLE: &[(&str, sprache::Wort)] = &[
     (
         "Punkt, Komma, Doppelpunkt, Strichpunkt, Fragezeichen, Ausrufezeichen, Bindestrich, Anführungszeichen, Klammer auf, Klammer zu",
-        "das Zeichen; Satzzeichen immer ansagen",
+        sprache::Wort::neu(
+            "das Zeichen; Satzzeichen immer ansagen",
+            "the character; always say the punctuation",
+        ),
     ),
-    ("neue Zeile", "weiter in der nächsten Zeile"),
-    ("Einrückung", "Abstand zur nächsten Spalte"),
-    ("unsicher", "das letzte Wort als unsicher markieren"),
-    ("rückgängig", "das zuletzt Gesprochene zurücknehmen"),
+    (
+        "neue Zeile",
+        sprache::Wort::neu("weiter in der nächsten Zeile", "continue in the next line"),
+    ),
+    (
+        "Einrückung",
+        sprache::Wort::neu("Abstand zur nächsten Spalte", "gap to the next column"),
+    ),
+    (
+        "unsicher",
+        sprache::Wort::neu(
+            "das letzte Wort als unsicher markieren",
+            "mark the last word as unclear",
+        ),
+    ),
+    (
+        "rückgängig",
+        sprache::Wort::neu(
+            "das zuletzt Gesprochene zurücknehmen",
+            "take back what was said last",
+        ),
+    ),
     (
         "buchstabieren … fertig",
-        "Buchstabe für Buchstabe („ha ö ess ell“)",
+        sprache::Wort::neu(
+            "Buchstabe für Buchstabe („ha ö ess ell“)",
+            "letter by letter (“ha ö ess ell”)",
+        ),
     ),
-    ("wörtlich Komma", "das Wort selbst schreiben"),
+    (
+        "wörtlich Komma",
+        sprache::Wort::neu("das Wort selbst schreiben", "write the word itself"),
+    ),
 ];
 
 /// Der Zusatz „Diktat“: nur die Seite in den Einstellungen, der Rest steht oben.
@@ -862,7 +944,7 @@ impl Zusatz for DiktatZusatz {
     }
 
     fn name(&self) -> &'static str {
-        "Diktat"
+        tr!("Diktat", "Dictation")
     }
 
     fn einstellungen<'a>(&'a self, _k: &Kontext<'a>) -> Option<Element<'a, Message>> {
@@ -870,7 +952,7 @@ impl Zusatz for DiktatZusatz {
             c.push(
                 row![
                     container(text(*s).size(13)).width(Length::FillPortion(1)),
-                    container(klein(*w)).width(Length::FillPortion(1)),
+                    container(klein(w.t())).width(Length::FillPortion(1)),
                 ]
                 .spacing(12),
             )
@@ -878,13 +960,13 @@ impl Zusatz for DiktatZusatz {
         Some(
             scrollable(
                 column![
-                    t(format!(
-                        "In „Abschreiben“ auf das Mikrofon klicken oder {} drücken, sprechen und kurz Pause machen: Dann erscheint der Text an der Schreibmarke.",
-                        hilfe::taste(hilfe::DIKTAT)
+                    t(trf!(
+                        "In „Abschreiben“ auf das Mikrofon klicken oder {} drücken, sprechen und kurz Pause machen: Dann erscheint der Text an der Schreibmarke.", "In “Transcribe”, click the microphone or press {}, speak and pause briefly: the text then appears at the cursor.",
+                        hilfe::taste(hilfe::DIKTAT.t())
                     )),
-                    gestalt::halbfett("Gesprochene Befehle", 15),
+                    gestalt::halbfett(tr!("Gesprochene Befehle", "Voice commands (in German)"), 15),
                     liste,
-                    klein("Der Ton bleibt auf diesem Rechner und wird nicht gespeichert. Erkennung: Parakeet TDT 0.6B v3 von NVIDIA (CC BY 4.0) mit sherpa-onnx (Apache 2.0)."),
+                    klein(tr!("Der Ton bleibt auf diesem Rechner und wird nicht gespeichert. Erkennung: Parakeet TDT 0.6B v3 von NVIDIA (CC BY 4.0) mit sherpa-onnx (Apache 2.0).", "The sound stays on this computer and is not stored. Recognition: Parakeet TDT 0.6B v3 by NVIDIA (CC BY 4.0) with sherpa-onnx (Apache 2.0).")),
                 ]
                 .spacing(14),
             )

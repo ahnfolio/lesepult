@@ -54,8 +54,10 @@ pub const TEILER: iced::widget::Id = iced::widget::Id::new("teiler");
 pub const INSPEKTOR_ABSTAND: f32 = 12.0;
 
 /// Meldung, wenn die gewählte Stelle nicht falsch gelesen ist.
-pub const NUR_FALSCH: &str =
-    "Einen Kasten bekommt nur eine falsch gelesene Stelle – erst „falsch gelesen“ wählen";
+pub const NUR_FALSCH: sprache::Wort = sprache::Wort::neu(
+    "Einen Kasten bekommt nur eine falsch gelesene Stelle – erst „falsch gelesen“ wählen",
+    "Only a misread passage gets a box – choose “misread” first",
+);
 
 /// Die Seite, die im Projekt-Tab gerade offen ist.
 #[derive(Debug, Clone)]
@@ -221,7 +223,15 @@ pub(crate) fn wiederfinden(alt: &Seite, neu: &Seite, i: usize) -> Option<usize> 
         })
 }
 
+/// Größte Breite des Blatts einer Seite ohne Foto beim Einpassen (Bildschirmpunkte).
+const BLATT_BREITE: f32 = 1000.0;
+
 impl OffeneSeite {
+    /// Eine Abschrift ohne Foto: Nur der Text ist zu sehen.
+    pub fn ohne_foto(&self) -> bool {
+        lesepult_kern::bilder::ohne_foto(&self.seite)
+    }
+
     /// Frisch geöffnete Seite: nichts gewählt, Markierungen an, Einpassen ausstehend.
     pub fn neu(rel: String, seite: Seite, stand: Option<String>) -> OffeneSeite {
         OffeneSeite {
@@ -284,7 +294,7 @@ impl OffeneSeite {
     /// Der zentrale Änderungsweg ohne eigene Beschreibung („Änderung“), siehe
     /// [`OffeneSeite::aendern_als`].
     pub fn aendern<R>(&mut self, f: impl FnOnce(&mut Seite) -> R) -> R {
-        self.aendern_als("Änderung", f)
+        self.aendern_als(tr!("Änderung", "Change"), f)
     }
 
     /// Der zentrale Änderungsweg: merkt den Schnappschuss für „Rückgängig: `text`“, ändert
@@ -404,7 +414,10 @@ impl OffeneSeite {
             return false;
         }
         if self.vorher.is_none() {
-            self.vorher = Some((self.seite.clone(), format!("Stand: {}", st.name())));
+            self.vorher = Some((
+                self.seite.clone(),
+                trf!("Stand: {}", "Status: {}", st.name()),
+            ));
         }
         self.seite.stand_setzen(st);
         self.markieren(Ausstehend {
@@ -530,11 +543,16 @@ impl OffeneSeite {
         self.seite.zeile(0)?.get("y")?.as_f64()
     }
 
-    /// Größe des Bildes in Pixeln.
+    /// Größe des Bildes in Pixeln; ohne Foto die des gedachten Blatts, auf dem der Text steht.
     pub fn bildgroesse(&self) -> Option<Size> {
-        self.bild
-            .as_ref()
-            .map(|(_, w, h)| Size::new(*w as f32, *h as f32))
+        match &self.bild {
+            Some((_, w, h)) => Some(Size::new(*w as f32, *h as f32)),
+            None if self.ohne_foto() => {
+                let hoehe = lesepult_kern::satz::blatt_hoehe(&self.seite);
+                Some(Size::new(1000.0, (1000.0 * hoehe) as f32))
+            }
+            None => None,
+        }
     }
 
     /// Die Seitenfläche, die im Foto gilt: berechnet und „Unterlage ausblenden“ an.
@@ -550,6 +568,14 @@ impl OffeneSeite {
                 self.ansicht =
                     FotoAnsicht::einpassen_auf(bild, feld, self.erste_y(), self.flaeche_sichtbar());
                 self.eingepasst = Some(self.ansicht);
+                if self.ohne_foto() {
+                    // Das Blatt füllt nur eine lesbare Breite und steht in der Mitte.
+                    let breite = feld.width * foto::EINPASSEN_BREITE;
+                    self.ansicht.s = breite.min(BLATT_BREITE) / bild.width;
+                    self.ansicht.tx = (feld.width - self.ansicht.s * bild.width) / 2.0;
+                    self.ansicht.ty = 0.0;
+                    self.eingepasst = Some(self.ansicht);
+                }
                 self.spiegel_ansicht = self.ansicht;
                 self.einpassen_offen = false;
             }
@@ -598,7 +624,7 @@ impl OffeneSeite {
     /// Gibt die Meldung zurück.
     pub fn spalte(&mut self, x: f64) -> String {
         let (neu, art) = stopp_setzen(&self.tabstopps(), x);
-        self.aendern_als("Spaltenanfang", |s| {
+        self.aendern_als(tr!("Spaltenanfang", "Column start"), |s| {
             let d = s.doc_mut();
             if neu.is_empty() {
                 d.shift_remove("tabstopps");
@@ -610,10 +636,11 @@ impl OffeneSeite {
             }
         });
         if art == "entfernt" {
-            "Spaltenanfang entfernt".into()
+            tr!("Spaltenanfang entfernt", "Column start removed").into()
         } else {
-            format!(
+            trf!(
                 "Spaltenanfang bei {} % gesetzt",
+                "Column start set at {} %",
                 (js_fest(x, 3) * 100.0).round()
             )
         }
@@ -727,10 +754,15 @@ pub fn stopp_setzen(stopps: &[f64], x: f64) -> (Vec<f64>, &'static str) {
 /// („ein Wortbild“).
 pub fn ohne_ziel_text(ziel: Option<&str>) -> String {
     match ziel {
-        Some(z) => format!(
-            "Erst eine unsichere Stelle wählen (Nummer anklicken) oder {z} „einrahmen“, dann mit ⇧ einrahmen"
+        Some(z) => trf!(
+            "Erst eine unsichere Stelle wählen (Nummer anklicken) oder {z} „einrahmen“, dann mit ⇧ einrahmen",
+            "First choose an unclear passage (click its number) or “frame” {z}, then frame it with ⇧"
         ),
-        None => "Erst eine unsichere Stelle wählen (Nummer anklicken), dann mit ⇧ einrahmen".into(),
+        None => tr!(
+            "Erst eine unsichere Stelle wählen (Nummer anklicken), dann mit ⇧ einrahmen",
+            "First choose an unclear passage (click its number), then frame it with ⇧"
+        )
+        .into(),
     }
 }
 
@@ -756,6 +788,63 @@ pub fn ansicht(tab: &ProjektTab, skalierung: f32) -> Element<'_, Message> {
     let Some(o) = &tab.offen else {
         return keine_seite(tab);
     };
+    // Task 25g: Spiegelseite oder Liste (eine im Feld bearbeitete Zeile steht bis
+    // Task 25h in der Liste).
+    let rechts = if crate::abschreiben::spiegel_aktiv(tab) && o.editor.is_none() {
+        container(crate::spiegelseite::ansicht(tab, o))
+            .style(stil::foto_feld)
+            .clip(true)
+            .into()
+    } else {
+        crate::abschrift::ansicht(tab, o, skalierung)
+    };
+    let inhalt = if o.ohne_foto() {
+        row![container(rechts).width(Length::Fill).height(Length::Fill)]
+    } else {
+        let promille = foto_promille(tab);
+        let abschrift = container(rechts)
+            .width(Length::FillPortion(1000 - promille))
+            .height(Length::Fill);
+        row![foto_flaeche(tab, o, skalierung), teiler(), abschrift]
+    };
+    // Task 25o: die Fußleiste liegt als obere Schicht unter beiden (ein Klick darauf nimmt der
+    // Spiegelseite den Fokus nicht).
+    let links = stack![
+        container(inhalt.height(Length::Fill))
+            .padding(iced::Padding::new(RAND).bottom(RAND + crate::fussleiste::HOEHE)),
+        column![
+            space().height(Length::Fill),
+            crate::fussleiste::ansicht(tab, o)
+        ],
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill);
+    // Task 27: der Inspektor rechts (in Prüfen immer, in Abschreiben mit Ansicht › Inspektor).
+    let inspektor: Element<'_, Message> = if crate::inspektor::sichtbar(tab) {
+        container(crate::inspektor::ansicht(tab, o))
+            .padding(
+                iced::Padding::ZERO
+                    .top(RAND)
+                    .bottom(RAND)
+                    .right(INSPEKTOR_ABSTAND),
+            )
+            .into()
+    } else {
+        space().into()
+    };
+    row![links, inspektor].height(Length::Fill).into()
+}
+
+fn foto_promille(tab: &ProjektTab) -> u16 {
+    (tab.foto_anteil * 1000.0).round() as u16
+}
+
+/// Das Foto mit seinen Markierungen, Meldungen und Werkzeugen.
+fn foto_flaeche<'a>(
+    tab: &'a ProjektTab,
+    o: &'a OffeneSeite,
+    skalierung: f32,
+) -> Element<'a, Message> {
     // Zwei Canvas übereinander: Ein Stack zeichnet jede weitere Schicht in eine eigene
     // Ebene, so liegen die Markierungen über dem Foto (siehe `foto::FotoGrund`).
     let mut ebenen: Vec<Element<'_, Message>> = vec![
@@ -784,7 +873,9 @@ pub fn ansicht(tab: &ProjektTab, skalierung: f32) -> Element<'_, Message> {
                 .max_width(460)
                 .style(stil::meldung(true))
                 .into(),
-            None => t("Foto wird geladen …").color(stil::LINIE).into(),
+            None => t(tr!("Foto wird geladen …", "Loading photo …"))
+                .color(stil::LINIE)
+                .into(),
         };
         ebenen.push(center(innen).into());
     }
@@ -810,51 +901,12 @@ pub fn ansicht(tab: &ProjektTab, skalierung: f32) -> Element<'_, Message> {
     if let Some(menue) = crate::felder_werkzeug::kontextmenue(tab, o) {
         ebenen.push(menue);
     }
-    let promille = (tab.foto_anteil * 1000.0).round() as u16;
-    let foto_feld = container(stack(ebenen))
+    container(stack(ebenen))
         .style(stil::foto_feld)
-        .width(Length::FillPortion(promille))
+        .width(Length::FillPortion(foto_promille(tab)))
         .height(Length::Fill)
-        .clip(true);
-    // Task 25g: Spiegelseite oder Liste (eine im Feld bearbeitete Zeile steht bis
-    // Task 25h in der Liste).
-    let rechts = if crate::abschreiben::spiegel_aktiv(tab) && o.editor.is_none() {
-        container(crate::spiegelseite::ansicht(tab, o))
-            .style(stil::foto_feld)
-            .clip(true)
-            .into()
-    } else {
-        crate::abschrift::ansicht(tab, o, skalierung)
-    };
-    let abschrift = container(rechts)
-        .width(Length::FillPortion(1000 - promille))
-        .height(Length::Fill);
-    // Task 25o: die Fußleiste liegt als obere Schicht unter beiden (ein Klick darauf nimmt der
-    // Spiegelseite den Fokus nicht).
-    let links = stack![
-        container(row![foto_feld, teiler(), abschrift].height(Length::Fill))
-            .padding(iced::Padding::new(RAND).bottom(RAND + crate::fussleiste::HOEHE)),
-        column![
-            space().height(Length::Fill),
-            crate::fussleiste::ansicht(tab, o)
-        ],
-    ]
-    .width(Length::Fill)
-    .height(Length::Fill);
-    // Task 27: der Inspektor rechts (in Prüfen immer, in Abschreiben mit Ansicht › Inspektor).
-    let inspektor: Element<'_, Message> = if crate::inspektor::sichtbar(tab) {
-        container(crate::inspektor::ansicht(tab, o))
-            .padding(
-                iced::Padding::ZERO
-                    .top(RAND)
-                    .bottom(RAND)
-                    .right(INSPEKTOR_ABSTAND),
-            )
-            .into()
-    } else {
-        space().into()
-    };
-    row![links, inspektor].height(Length::Fill).into()
+        .clip(true)
+        .into()
 }
 
 /// Mitte der Fuge zwischen Foto und Abschrift, wenn beide (samt Rändern) `breite` Punkte
@@ -907,7 +959,10 @@ fn teiler<'a>() -> Element<'a, Message> {
         mouse_area(griff)
             .on_press(Message::TeilerGreifen)
             .interaction(iced::mouse::Interaction::ResizingHorizontally),
-        "Ziehen: mehr Platz für Foto oder Abschrift",
+        tr!(
+            "Ziehen: mehr Platz für Foto oder Abschrift",
+            "Drag: more room for photo or transcription"
+        ),
     ))
     .id(TEILER)
     .into()
@@ -916,12 +971,14 @@ fn teiler<'a>() -> Element<'a, Message> {
 /// Ohne offene Seite: „Seite wird geladen …“ oder der Weg zur Seitenübersicht.
 fn keine_seite(tab: &ProjektTab) -> Element<'_, Message> {
     let inhalt: Element<'_, Message> = if tab.oeffnet.is_some() {
-        t("Seite wird geladen …").style(stil::text2).into()
+        t(tr!("Seite wird geladen …", "Loading page …"))
+            .style(stil::text2)
+            .into()
     } else {
         column![
             symbol(tab.workspace.pfad(), 40.0, stil::LINIE),
-            halbfett("Keine Seite offen", 16),
-            button(t("Seiten"))
+            halbfett(tr!("Keine Seite offen", "No page open"), 16),
+            button(t(tr!("Seiten", "Pages")))
                 .padding([7, 16])
                 .style(stil::knopf)
                 .on_press(Message::WorkspaceWaehlen(Workspace::Seiten)),

@@ -211,11 +211,17 @@ fn seiten_laden<T: DeserializeOwned>(
         let pfad = ordner.join(rel);
         let (vor, n) = rel.split_at(rel.rfind('/').map_or(0, |i| i + 1));
         if ist_konflikt_mit(n, rechnername(), |o| namen.contains(&format!("{vor}{o}"))) {
-            fehler.push(Lesefehler::Io(pfad, "Konfliktkopie, bitte prüfen".into()));
+            fehler.push(Lesefehler::Io(
+                pfad,
+                tr!("Konfliktkopie, bitte prüfen", "Conflict copy, please check").into(),
+            ));
             continue;
         }
         if !ist_seite(p, rel) {
-            fehler.push(Lesefehler::Io(pfad, "gehört zu keiner Seite".into()));
+            fehler.push(Lesefehler::Io(
+                pfad,
+                tr!("gehört zu keiner Seite", "belongs to no page").into(),
+            ));
             continue;
         }
         match lesen_als(&pfad, frist) {
@@ -226,8 +232,9 @@ fn seiten_laden<T: DeserializeOwned>(
                 if rest > 0 {
                     fehler.push(Lesefehler::Io(
                         ordner.clone(),
-                        format!(
-                            "{rest} weitere Dateien nicht gelesen, der Speicherort antwortet nicht"
+                        trf!(
+                            "{rest} weitere Dateien nicht gelesen, der Speicherort antwortet nicht",
+                            "{rest} more files not read, the storage location does not respond"
                         ),
                     ));
                 }

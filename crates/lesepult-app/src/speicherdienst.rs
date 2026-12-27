@@ -89,29 +89,49 @@ pub const TAKT: Duration = Duration::from_millis(250);
 pub const SPEICHER_FRIST_ZUSATZ: Duration = Duration::from_secs(25);
 
 /// Meldung bei der ersten Änderung einer nicht begonnenen Seite (pruefen.html:1013).
-pub const IN_BEARBEITUNG: &str = "Seite ist jetzt „in Bearbeitung“";
+pub const IN_BEARBEITUNG: sprache::Wort = sprache::Wort::neu(
+    "Seite ist jetzt „in Bearbeitung“",
+    "Page is now “in progress”",
+);
 
 /// Status, wenn der Schreiber über die Frist hinaus nicht zurück ist (R44, R47).
-pub const HAENGT: &str = "Speichern dauert … (der Speicherort antwortet nicht)";
+pub const HAENGT: sprache::Wort = sprache::Wort::neu(
+    "Speichern dauert … (der Speicherort antwortet nicht)",
+    "Saving takes a while … (the storage location is not responding)",
+);
 
 /// Meldung, solange vor dem Schließen gespeichert wird.
-pub const VOR_DEM_SCHLIESSEN: &str = "Wird vor dem Schließen gespeichert …";
+pub const VOR_DEM_SCHLIESSEN: sprache::Wort = sprache::Wort::neu(
+    "Wird vor dem Schließen gespeichert …",
+    "Saving before closing …",
+);
 
 /// R45: Meldung, wenn eine Änderung abgelehnt wird, weil über die Notfassung der Seite noch
 /// nicht entschieden ist.
-pub const NOTFASSUNG_OFFEN: &str =
-    "Für diese Seite liegt eine Notfassung vor – erst wiederherstellen oder verwerfen";
+pub const NOTFASSUNG_OFFEN: sprache::Wort = sprache::Wort::neu(
+    "Für diese Seite liegt eine Notfassung vor – erst wiederherstellen oder verwerfen",
+    "There is an emergency copy of this page – restore or discard it first",
+);
 
 /// R49: Status und Meldung, solange ein früherer Schreiber derselben Seite läuft.
-pub const FRUEHER_LAEUFT: &str = "Ein früherer Speichervorgang dieser Seite läuft noch …";
+pub const FRUEHER_LAEUFT: sprache::Wort = sprache::Wort::neu(
+    "Ein früherer Speichervorgang dieser Seite läuft noch …",
+    "An earlier save of this page is still running …",
+);
 
 /// R50: Meldung, wenn eine Änderung abgelehnt wird, weil die Notablage beim Start noch
 /// gelesen wird.
-pub const NOTABLAGE_LIEST: &str = "Die Notablage wird noch gelesen …";
+pub const NOTABLAGE_LIEST: sprache::Wort = sprache::Wort::neu(
+    "Die Notablage wird noch gelesen …",
+    "The emergency storage is still being read …",
+);
 
 /// Klein b (Runde 3): Meldung, wenn das Lesen der Notablage beim Start die Frist
 /// überschreitet.
-pub const NOTABLAGE_HAENGT: &str = "Die Notablage ist gerade nicht lesbar (der Speicherort antwortet nicht) – Änderungen werden angenommen; Notfassungen werden angeboten, sobald sie lesbar ist";
+pub const NOTABLAGE_HAENGT: sprache::Wort = sprache::Wort::neu(
+    "Die Notablage ist gerade nicht lesbar (der Speicherort antwortet nicht) – Änderungen werden angenommen; Notfassungen werden angeboten, sobald sie lesbar ist",
+    "The emergency storage cannot be read right now (the storage location is not responding) – changes are accepted; emergency copies are offered as soon as it can be read",
+);
 
 /// R49: Ein laufender Schreiber, geführt in der App mit dem Schlüssel (daten-Pfad, `rel`),
 /// unabhängig von Tab und offener Seite. Solange er läuft, startet für denselben Schlüssel
@@ -142,14 +162,22 @@ pub struct FremderSchreiber {
 }
 
 /// D-C1: Titel des Dialogs, wenn Schließen über die Frist auf Hintergrundarbeit wartet.
-pub const NOTABLAGE_ANTWORTET_NICHT: &str = "Die Notablage antwortet nicht – trotzdem schließen?";
+pub const NOTABLAGE_ANTWORTET_NICHT: sprache::Wort = sprache::Wort::neu(
+    "Die Notablage antwortet nicht – trotzdem schließen?",
+    "The emergency storage is not responding – close anyway?",
+);
 
 /// D-C2: Meldung, wenn ein Eintrag im Nachschlagen ohne Stichwort das Schließen aufhält.
-pub const NACHSCHLAG_OHNE_STICHWORT: &str = "Ein Eintrag im Nachschlagen ist nicht gespeichert (ohne Stichwort) – erst ein Stichwort eingeben oder verwerfen.";
+pub const NACHSCHLAG_OHNE_STICHWORT: sprache::Wort = sprache::Wort::neu(
+    "Ein Eintrag im Nachschlagen ist nicht gespeichert (ohne Stichwort) – erst ein Stichwort eingeben oder verwerfen.",
+    "An entry in the reference is not saved (no headword) – enter a headword first or discard it.",
+);
 
 /// D-C2: Meldung, wenn das Speichern eines Eintrags im Nachschlagen beim Schließen scheitert.
-pub const NACHSCHLAG_NICHT_GESPEICHERT: &str =
-    "Ein Eintrag im Nachschlagen ließ sich nicht speichern – das Schließen ist abgebrochen.";
+pub const NACHSCHLAG_NICHT_GESPEICHERT: sprache::Wort = sprache::Wort::neu(
+    "Ein Eintrag im Nachschlagen ließ sich nicht speichern – das Schließen ist abgebrochen.",
+    "An entry in the reference could not be saved – closing was cancelled.",
+);
 
 /// Zustand des Speicherns einer offenen Seite.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,12 +210,16 @@ impl SpeicherStatus {
     pub fn text(&self) -> Option<String> {
         match self {
             SpeicherStatus::Sauber => None,
-            SpeicherStatus::Offen | SpeicherStatus::Laeuft => Some("Änderungen offen".into()),
-            SpeicherStatus::Gespeichert(z) => Some(format!("Gespeichert {z}")),
-            SpeicherStatus::Fehler { text, .. } => Some(format!("Nicht gespeichert: {text}")),
-            SpeicherStatus::Haengt => Some(HAENGT.into()),
-            SpeicherStatus::FrueherLaeuft => Some(FRUEHER_LAEUFT.into()),
-            SpeicherStatus::Konflikt => Some("Konflikt".into()),
+            SpeicherStatus::Offen | SpeicherStatus::Laeuft => {
+                Some(tr!("Änderungen offen", "Unsaved changes").into())
+            }
+            SpeicherStatus::Gespeichert(z) => Some(trf!("Gespeichert {z}", "Saved {z}")),
+            SpeicherStatus::Fehler { text, .. } => {
+                Some(trf!("Nicht gespeichert: {text}", "Not saved: {text}"))
+            }
+            SpeicherStatus::Haengt => Some(HAENGT.t().into()),
+            SpeicherStatus::FrueherLaeuft => Some(FRUEHER_LAEUFT.t().into()),
+            SpeicherStatus::Konflikt => Some(tr!("Konflikt", "Conflict").into()),
         }
     }
 
@@ -255,7 +287,7 @@ pub fn zeit_text(zeit: SystemTime) -> String {
     jiff::Timestamp::try_from(zeit)
         .map(|ts| {
             ts.to_zoned_datetime(jiff::tz::TimeZone::system())
-                .strftime("%d.%m.%Y %H:%M")
+                .strftime(tr!("%d.%m.%Y %H:%M", "%Y-%m-%d %H:%M"))
                 .to_string()
         })
         .unwrap_or_default()
@@ -946,10 +978,16 @@ fn frist_ms(frist: Duration) -> u64 {
 pub fn nicht_gespeichert_text(was: &Schliessen) -> &'static str {
     match was {
         Schliessen::Wechseln { .. } => {
-            "Nicht gespeichert – trotzdem wechseln? Die Änderungen bleiben in der Notablage."
+            tr!(
+                "Nicht gespeichert – trotzdem wechseln? Die Änderungen bleiben in der Notablage.",
+                "Not saved – switch anyway? The changes stay in the emergency storage."
+            )
         }
         Schliessen::Fenster | Schliessen::Tab(_) => {
-            "Nicht gespeichert – trotzdem schließen? Die Änderungen bleiben in der Notablage."
+            tr!(
+                "Nicht gespeichert – trotzdem schließen? Die Änderungen bleiben in der Notablage.",
+                "Not saved – close anyway? The changes stay in the emergency storage."
+            )
         }
     }
 }
@@ -957,17 +995,23 @@ pub fn nicht_gespeichert_text(was: &Schliessen) -> &'static str {
 /// Aufschrift des bestätigenden Knopfs (R41: ausdrücklich verwerfen).
 pub fn verwerfen_knopf(was: &Schliessen) -> &'static str {
     match was {
-        Schliessen::Wechseln { .. } => "Verwerfen und wechseln",
-        Schliessen::Fenster | Schliessen::Tab(_) => "Verwerfen und schließen",
+        Schliessen::Wechseln { .. } => tr!("Verwerfen und wechseln", "Discard and switch"),
+        Schliessen::Fenster | Schliessen::Tab(_) => {
+            tr!("Verwerfen und schließen", "Discard and close")
+        }
     }
 }
 
 /// Meldung, wenn ein neuer Wunsch einen wartenden ersetzt (Klein f).
-pub const ERSETZT_SCHLIESSEN: &str =
-    "Der vorige Wunsch ist ersetzt – wird vor dem Schließen gespeichert …";
+pub const ERSETZT_SCHLIESSEN: sprache::Wort = sprache::Wort::neu(
+    "Der vorige Wunsch ist ersetzt – wird vor dem Schließen gespeichert …",
+    "The previous request was replaced – saving before closing …",
+);
 /// Wie [`ERSETZT_SCHLIESSEN`], beim Wechseln.
-pub const ERSETZT_WECHSELN: &str =
-    "Der vorige Wunsch ist ersetzt – wird vor dem Wechseln gespeichert …";
+pub const ERSETZT_WECHSELN: sprache::Wort = sprache::Wort::neu(
+    "Der vorige Wunsch ist ersetzt – wird vor dem Wechseln gespeichert …",
+    "The previous request was replaced – saving before switching …",
+);
 
 /// Gilt `was` für den Tab `id`?
 fn gemeint(was: &Schliessen, id: u64) -> bool {
@@ -1008,7 +1052,7 @@ impl App {
         if abgelehnt {
             self.notfassung_melden();
         } else if wechsel && melden_frei {
-            self.melden(IN_BEARBEITUNG, false, None);
+            self.melden(IN_BEARBEITUNG.t(), false, None);
         }
         let Some(dienst) = &self.notablage else {
             return Task::none();
@@ -1112,7 +1156,7 @@ impl App {
                 .iter()
                 .any(|id| self.schreiber_haengt(*id))
         {
-            self.nicht_gespeichert(was, HAENGT.to_string());
+            self.nicht_gespeichert(was, HAENGT.t().to_string());
         }
         let faellig: Vec<u64> = self
             .tabs
@@ -1525,9 +1569,9 @@ impl App {
                             self.aktiv = i;
                         }
                         self.melden(
-                            NACHSCHLAG_OHNE_STICHWORT,
+                            NACHSCHLAG_OHNE_STICHWORT.t(),
                             false,
-                            Some(("Verwerfen", Message::NachschlagAbbrechen)),
+                            Some((tr!("Verwerfen", "Discard"), Message::NachschlagAbbrechen)),
                         );
                         return Task::batch(nachschlag);
                     }
@@ -1542,9 +1586,9 @@ impl App {
         if self.warten.is_some() || self.nach_notablage.is_some() {
             let schliessen = !matches!(was, Schliessen::Wechseln { .. });
             let text = match (ersetzt, schliessen) {
-                (true, true) => Some(ERSETZT_SCHLIESSEN),
-                (true, false) => Some(ERSETZT_WECHSELN),
-                (false, true) => Some(VOR_DEM_SCHLIESSEN),
+                (true, true) => Some(ERSETZT_SCHLIESSEN.t()),
+                (true, false) => Some(ERSETZT_WECHSELN.t()),
+                (false, true) => Some(VOR_DEM_SCHLIESSEN.t()),
                 (false, false) => None,
             };
             if let Some(text) = text {
@@ -1557,7 +1601,12 @@ impl App {
     /// Nimmt eine Wartemeldung weg (nicht eine andere Meldung).
     fn wartemeldung_weg(&mut self) {
         if self.meldung.as_ref().is_some_and(|m| {
-            [VOR_DEM_SCHLIESSEN, ERSETZT_SCHLIESSEN, ERSETZT_WECHSELN].contains(&m.text.as_str())
+            [
+                VOR_DEM_SCHLIESSEN.t(),
+                ERSETZT_SCHLIESSEN.t(),
+                ERSETZT_WECHSELN.t(),
+            ]
+            .contains(&m.text.as_str())
         }) {
             self.meldung = None;
         }
@@ -1592,11 +1641,11 @@ impl App {
                     return Task::batch(tasks);
                 }
                 Some(SpeicherStatus::Haengt) => {
-                    self.nicht_gespeichert(was, HAENGT.to_string());
+                    self.nicht_gespeichert(was, HAENGT.t().to_string());
                     return Task::batch(tasks);
                 }
                 _ if self.schreiber_haengt(id) => {
-                    self.nicht_gespeichert(was, HAENGT.to_string());
+                    self.nicht_gespeichert(was, HAENGT.t().to_string());
                     return Task::batch(tasks);
                 }
                 _ => tasks.push(self.speichern_starten(id)),
@@ -1636,7 +1685,10 @@ impl App {
                 if matches!(was, Schliessen::Fenster) || projekte.iter().any(|(_, n)| *n == projekt)
                 {
                     let name = self.zuletzt_name(std::path::Path::new(&projekt));
-                    aus.push(format!("Notablage: {name} · {rel}"));
+                    aus.push(trf!(
+                        "Notablage: {name} · {rel}",
+                        "Emergency storage: {name} · {rel}"
+                    ));
                 }
             }
         }
@@ -1648,11 +1700,18 @@ impl App {
                 .count()
                 + usize::from(self.fund_laeuft.as_ref().is_some_and(|l| l.tab == *id));
             if fund > 0 {
-                aus.push(format!("Fundstellen: {fund} Änderung(en) anderer Seiten"));
+                aus.push(trf!(
+                    "Fundstellen: {fund} Änderung(en) anderer Seiten",
+                    "Places: {fund} change(s) on other pages"
+                ));
             }
             for f in self.fremde_schreiber.iter().filter(|f| f.tab == *id) {
                 if !self.fund_laeuft.as_ref().is_some_and(|l| l.tab == *id) {
-                    aus.push(format!("Seite {} wird geschrieben", f.schluessel.1));
+                    aus.push(trf!(
+                        "Seite {} wird geschrieben",
+                        "Writing page {}",
+                        f.schluessel.1
+                    ));
                 }
             }
             if let Some(t) = self.tabs.iter().find_map(|t| match t {
@@ -1660,17 +1719,17 @@ impl App {
                 _ => None,
             }) && let Some(w) = t.nachschlagen.ausstehend()
             {
-                aus.push(format!("Nachschlagen: {w}"));
+                aus.push(trf!("Nachschlagen: {w}", "Reference: {w}"));
             }
             if let Some(t) = self.tabs.iter().find_map(|t| match t {
                 Tab::Projekt(p) if p.id == *id => Some(p),
                 _ => None,
             }) && let Some(w) = t.aufbereiten.ausstehend()
             {
-                aus.push(format!("Aufbereiten: {w}"));
+                aus.push(trf!("Aufbereiten: {w}", "Prepare entries: {w}"));
             }
             if let Some(w) = self.tab_ref(*id).and_then(|t| t.aufbereiten.uebergibt()) {
-                aus.push(format!("Aufbereiten: {w}"));
+                aus.push(trf!("Aufbereiten: {w}", "Prepare entries: {w}"));
             }
         }
         aus
@@ -1685,7 +1744,7 @@ impl App {
             }
             self.nach_notablage = Some(was);
             if self.meldung.is_none() {
-                self.melden(VOR_DEM_SCHLIESSEN, false, None);
+                self.melden(VOR_DEM_SCHLIESSEN.t(), false, None);
             }
             return self.schliessen_frist_stellen();
         }
@@ -1797,7 +1856,7 @@ impl App {
             if matches!(self.dialog, Some(Dialog::Haengt { .. })) {
                 self.dialog = None;
             }
-            self.melden(NACHSCHLAG_NICHT_GESPEICHERT, true, None);
+            self.melden(NACHSCHLAG_NICHT_GESPEICHERT.t(), true, None);
             return Task::none();
         }
         // Eine Antwort, die sich nicht speichern ließ: bleiben und fragen.
@@ -1812,10 +1871,10 @@ impl App {
             }
             self.aktiv = i;
             self.melden(
-                crate::aufbereiten::ANTWORT_NICHT_GESPEICHERT,
+                crate::aufbereiten::ANTWORT_NICHT_GESPEICHERT.t(),
                 true,
                 Some((
-                    "Verwerfen",
+                    tr!("Verwerfen", "Discard"),
                     Message::Aufbereiten(crate::aufbereiten::AufbereitenNachricht::Verwerfen),
                 )),
             );
@@ -1853,7 +1912,14 @@ impl App {
             }
         }
         if let Err(e) = ergebnis {
-            self.melden(format!("Notablage nicht geschrieben: {e}"), true, None);
+            self.melden(
+                trf!(
+                    "Notablage nicht geschrieben: {e}",
+                    "Emergency storage not written: {e}"
+                ),
+                true,
+                None,
+            );
         }
         let weiter = match self.nach_notablage.take() {
             Some(was) => self.ausfuehren(was),
@@ -2015,7 +2081,7 @@ impl App {
                     .and_then(|t| t.offen.as_ref())
                     .is_some_and(|o| o.speicher == SpeicherStatus::FrueherLaeuft);
                 if frueher {
-                    self.melden(FRUEHER_LAEUFT, false, None);
+                    self.melden(FRUEHER_LAEUFT.t(), false, None);
                 }
                 task
             }
@@ -2042,7 +2108,7 @@ impl App {
             SeitenStand::Geprueft
         });
         if o.stand_aendern(st) {
-            self.melden(format!("Seite: {}", st.name()), false, None);
+            self.melden(trf!("Seite: {}", "Page: {}", st.name()), false, None);
         }
     }
 
@@ -2100,7 +2166,7 @@ impl App {
                 o.notablage_offen = false;
             }
         }
-        self.melden(NOTABLAGE_HAENGT, true, None);
+        self.melden(NOTABLAGE_HAENGT.t(), true, None);
     }
 
     /// Notfassungen gelesen: anbieten, wenn welche da sind (auch unlesbare Dateien). Eine
@@ -2142,7 +2208,14 @@ impl App {
                     self.dialog_einreihen(Dialog::Notablage);
                 }
             }
-            Err(e) => self.melden(format!("Notablage nicht lesbar: {e}"), true, None),
+            Err(e) => self.melden(
+                trf!(
+                    "Notablage nicht lesbar: {e}",
+                    "Emergency storage not readable: {e}"
+                ),
+                true,
+                None,
+            ),
         }
     }
 
@@ -2250,7 +2323,7 @@ impl App {
         let schluessel = (e.projekt.clone(), e.rel.clone());
         if self.schreiber_laeuft(&schluessel) {
             // R49: erst, wenn der frühere Schreiber dieser Seite fertig ist.
-            self.melden(FRUEHER_LAEUFT, false, None);
+            self.melden(FRUEHER_LAEUFT.t(), false, None);
             return Task::none();
         }
         if self.dialog == Some(Dialog::Notablage) {
@@ -2326,7 +2399,9 @@ impl App {
         };
         o.notfassung = false;
         o.stand = e.erwartet.clone();
-        o.aendern_als("Wiederhergestellt", |s| *s = e.seite.clone());
+        o.aendern_als(tr!("Wiederhergestellt", "Restored"), |s| {
+            *s = e.seite.clone()
+        });
         if e.erwartet.is_none() {
             // Ohne erwarteten `stand` nie ungeprüft schreiben: gleich ein Konflikt, die
             // Nutzer entscheiden (Klein b).
@@ -2337,16 +2412,20 @@ impl App {
                 bestaetigen: false,
             });
         }
-        let text = format!(
+        let text = trf!(
             "Ungespeicherte Änderungen von {} wiederhergestellt",
+            "Unsaved changes from {} restored",
             zeit_text(e.zeit)
         );
         let weitere = self.notablage_angebot.len();
         if weitere > 0 {
             self.melden(
-                format!("{text} – {weitere} weitere in der Notablage"),
+                trf!(
+                    "{text} – {weitere} weitere in der Notablage",
+                    "{text} – {weitere} more in the emergency storage"
+                ),
                 false,
-                Some(("Zeigen", Message::NotablageZeigen)),
+                Some((tr!("Zeigen", "Show"), Message::NotablageZeigen)),
             );
         } else {
             self.melden(text, false, None);
@@ -2367,11 +2446,11 @@ pub fn nicht_gespeichert_dialog<'a>(
     }
     inhalt = inhalt.push(klein(fehler).style(stil::gedaempft));
     gestalt::dialog(
-        "Nicht gespeichert",
+        tr!("Nicht gespeichert", "Not saved"),
         None,
         inhalt.into(),
         vec![
-            button(t("Abbrechen"))
+            button(t(tr!("Abbrechen", "Cancel")))
                 .padding([7, 14])
                 .style(stil::flach)
                 .on_press(Message::MenueSchliessen)
@@ -2395,16 +2474,19 @@ pub fn haengt_dialog<'a>(app: &'a App, was: &'a Schliessen) -> Element<'a, Messa
         inhalt = inhalt.push(t(zeile).font(stil::SANS_HALBFETT));
     }
     gestalt::dialog(
-        NOTABLAGE_ANTWORTET_NICHT,
-        Some("Was hier steht, ist noch nicht geschrieben; schließt die App jetzt, fehlt es."),
+        NOTABLAGE_ANTWORTET_NICHT.t(),
+        Some(tr!(
+            "Was hier steht, ist noch nicht geschrieben; schließt die App jetzt, fehlt es.",
+            "What is listed here has not been written yet; if the app closes now, it is lost."
+        )),
         inhalt.into(),
         vec![
-            button(t("Weiter warten"))
+            button(t(tr!("Weiter warten", "Keep waiting")))
                 .padding([7, 14])
                 .style(stil::flach)
                 .on_press(Message::SchliessenWeiterWarten)
                 .into(),
-            button(t("Trotzdem schließen"))
+            button(t(tr!("Trotzdem schließen", "Close anyway")))
                 .padding([7, 14])
                 .style(stil::knopf)
                 .on_press(Message::SchliessenTrotzdem(was.clone()))
@@ -2425,12 +2507,17 @@ pub fn notablage_dialog(app: &App) -> Element<'_, Message> {
             .iter()
             .any(|a| a.projekt == e.projekt && a.rel == e.rel);
         let zeile = if aelter {
-            format!(
+            trf!(
                 "{projekt} · von {} · ältere Notfassung dieser Seite",
+                "{projekt} · from {} · older emergency copy of this page",
                 zeit_text(e.zeit)
             )
         } else {
-            format!("{projekt} · von {}", zeit_text(e.zeit))
+            trf!(
+                "{projekt} · von {}",
+                "{projekt} · from {}",
+                zeit_text(e.zeit)
+            )
         };
         liste = liste.push(
             row![
@@ -2440,11 +2527,11 @@ pub fn notablage_dialog(app: &App) -> Element<'_, Message> {
                 ]
                 .spacing(2)
                 .width(Length::Fill),
-                button(t("Verwerfen"))
+                button(t(tr!("Verwerfen", "Discard")))
                     .padding([6, 12])
                     .style(stil::flach)
                     .on_press(Message::NotablageVerwerfen(i)),
-                button(t("Wiederherstellen"))
+                button(t(tr!("Wiederherstellen", "Restore")))
                     .padding([6, 12])
                     .style(stil::knopf)
                     .on_press(Message::NotablageWiederherstellen(i)),
@@ -2462,12 +2549,15 @@ pub fn notablage_dialog(app: &App) -> Element<'_, Message> {
             row![
                 column![
                     t(name).font(stil::SANS_HALBFETT),
-                    klein("Unlesbare Notfassung – lässt sich nicht wiederherstellen")
-                        .style(stil::gedaempft),
+                    klein(tr!(
+                        "Unlesbare Notfassung – lässt sich nicht wiederherstellen",
+                        "Unreadable emergency copy – cannot be restored"
+                    ))
+                    .style(stil::gedaempft),
                 ]
                 .spacing(2)
                 .width(Length::Fill),
-                button(t("Verwerfen"))
+                button(t(tr!("Verwerfen", "Discard")))
                     .padding([6, 12])
                     .style(stil::flach)
                     .on_press(Message::NotablageUnlesbarVerwerfen(i)),
@@ -2477,13 +2567,14 @@ pub fn notablage_dialog(app: &App) -> Element<'_, Message> {
         );
     }
     gestalt::dialog(
-        "Ungespeicherte Änderungen",
-        Some(
+        tr!("Ungespeicherte Änderungen", "Unsaved changes"),
+        Some(tr!(
             "Diese Seiten wurden nicht gespeichert (Absturz, Sperre, Konflikt). Wiederherstellen öffnet die Seite und speichert sie mit Konfliktprüfung; Verwerfen entfernt nur die Notfassung, nie die Seite.",
-        ),
+            "These pages were not saved (crash, lock, conflict). Restoring opens the page and saves it with a conflict check; discarding only removes the emergency copy, never the page."
+        )),
         liste.into(),
         vec![
-            button(t("Später"))
+            button(t(tr!("Später", "Later")))
                 .padding([7, 14])
                 .style(stil::flach)
                 .on_press(Message::MenueSchliessen)

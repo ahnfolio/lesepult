@@ -186,8 +186,8 @@ fn suche_findet_ohne_auszeichnung() {
     assert!(u.find("1 Zeile").is_ok());
     assert!(u.find("ersetzen durch").is_ok());
     assert!(u.find("in ausgewählten Zeilen ersetzen").is_ok());
-    for tipp in suche::TIPPS {
-        assert!(u.find(*tipp).is_err(), "nur Tooltip: {tipp}");
+    for tipp in suche::TIPPS.iter().map(|w| w.t()) {
+        assert!(u.find(tipp).is_err(), "nur Tooltip: {tipp}");
     }
 }
 
@@ -390,7 +390,10 @@ fn ersetzen_ausgewaehlte() {
     // Ohne Ersatz ist nichts vorausgewählt.
     assert!(liste(&app).reihen.iter().all(|r| !r.gewaehlt));
     senden(&mut app, Message::ErsetzenAusgewaehlt);
-    assert_eq!(app.meldung.as_ref().unwrap().text, suche::KEINE_AUSGEWAEHLT);
+    assert_eq!(
+        app.meldung.as_ref().unwrap().text,
+        suche::KEINE_AUSGEWAEHLT.t()
+    );
     assert!(app.dialog.is_none());
     senden(&mut app, Message::TrefferAlle(true));
     let gewaehlt: Vec<bool> = liste(&app).reihen.iter().map(|r| r.gewaehlt).collect();

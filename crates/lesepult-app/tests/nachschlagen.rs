@@ -288,7 +288,7 @@ fn strg_l_uebernimmt_auswahl() {
     assert_eq!(dateien(&ordner).len(), 1);
     assert_eq!(
         a.app.meldung.as_ref().map(|m| m.text.as_str()),
-        Some(ns::STICHWORT_FEHLT)
+        Some(ns::STICHWORT_FEHLT.t())
     );
 }
 
@@ -367,8 +367,8 @@ fn ohne_gemeinsamen_ordner_hinweis() {
     senden(&mut a.app, Message::NachschlagenZeigen);
     {
         let mut v = ui(&a.app);
-        assert!(v.find(OHNE_ORDNER).is_ok());
-        assert!(v.find(ORDNER_WAEHLEN).is_ok());
+        assert!(v.find(OHNE_ORDNER.t()).is_ok());
+        assert!(v.find(ORDNER_WAEHLEN.t()).is_ok());
         assert!(v.find("Pfarrhof").is_ok(), "Projekt bleibt nutzbar");
     }
     // Ein Ordner, den es nicht lesen kann (eintraege ist eine Datei): Fehler nur dort.
@@ -755,7 +755,7 @@ fn eintrag_vor_dem_schliessen_gespeichert() {
     assert_eq!(a.app.tabs.len(), 2, "Tab bleibt offen");
     assert_eq!(
         a.app.meldung.as_ref().map(|m| m.text.as_str()),
-        Some(lesepult_app::speicherdienst::NACHSCHLAG_OHNE_STICHWORT)
+        Some(lesepult_app::speicherdienst::NACHSCHLAG_OHNE_STICHWORT.t())
     );
     // Mit Stichwort: erst geschrieben, dann geschlossen.
     senden(

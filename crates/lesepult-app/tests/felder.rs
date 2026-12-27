@@ -599,7 +599,7 @@ fn feld_mit_text_loeschen_fragt() {
     );
     assert_eq!(*seite(&app), vorher);
     let mut ui = gemeinsam::ui(&app);
-    assert!(ui.find(FELD_LOESCHEN_FRAGE).is_ok());
+    assert!(ui.find(FELD_LOESCHEN_FRAGE.t()).is_ok());
     assert!(ui.find("Übernehmen").is_ok());
     assert!(ui.find("Abbrechen").is_ok());
     drop(ui);
@@ -685,7 +685,7 @@ fn gesperrt_kein_knopf() {
     ));
     {
         let mut ui = gemeinsam::ui(&app);
-        ui.click(ERKENNEN_KURZ).unwrap();
+        ui.click(ERKENNEN_KURZ.t()).unwrap();
         let n: Vec<_> = ui.into_messages().collect();
         assert!(
             n.iter()
@@ -697,7 +697,7 @@ fn gesperrt_kein_knopf() {
     offen_mut(&mut app).notfassung = true;
     {
         let mut ui = gemeinsam::ui(&app);
-        ui.click(ERKENNEN_KURZ).unwrap();
+        ui.click(ERKENNEN_KURZ.t()).unwrap();
         let n: Vec<_> = ui.into_messages().collect();
         assert!(n.is_empty(), "Knopf aus: {n:?}");
     }
@@ -717,7 +717,7 @@ fn gesperrt_kein_knopf() {
         let name = format!("{m:?}");
         senden(&mut app, m);
         assert_eq!(*seite(&app), vorher, "{name}");
-        assert_eq!(meldung(&app), NOTFASSUNG_OFFEN, "{name}");
+        assert_eq!(meldung(&app), NOTFASSUNG_OFFEN.t(), "{name}");
         assert!(app.dialog.is_none(), "{name}");
         assert!(offen(&app).erkennung.is_none(), "{name}");
     }
@@ -760,7 +760,7 @@ fn gesperrt_kein_knopf() {
     app.meldung = None;
     senden(&mut app, vorschau(VorschauNachricht::Uebernehmen));
     assert_eq!(*seite(&app), vorher);
-    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN);
+    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN.t());
     assert!(offen(&app).felder_vorschau.is_some(), "die Vorschau bleibt");
 }
 
@@ -802,15 +802,15 @@ fn zuschnitt_uebernehmen_ein_schritt() {
     senden(&mut app, feld(FeldNachricht::Umschalten));
     {
         let mut ui = gemeinsam::ui(&app);
-        assert!(ui.find(ZUSCHNITT_TEXT).is_ok());
-        assert!(ui.find(RAHMEN_TEXT).is_ok());
+        assert!(ui.find(ZUSCHNITT_TEXT.t()).is_ok());
+        assert!(ui.find(RAHMEN_TEXT.t()).is_ok());
     }
     let vorher = seite(&app).zu_bytes();
     senden(&mut app, feld(FeldNachricht::ZuschnittBeginnen));
     assert_eq!(offen(&app).zuschnitt_entwurf, Some([0.0, 0.0, 1.0, 1.0]));
     {
         let mut ui = gemeinsam::ui(&app);
-        assert!(ui.find(FOLGENDE_TEXT).is_ok());
+        assert!(ui.find(FOLGENDE_TEXT.t()).is_ok());
         assert!(ui.find("Übernehmen").is_ok());
     }
     // Anfasser oben links von (0, 0) nach (0,1 / 0,05)
@@ -840,7 +840,7 @@ fn zuschnitt_uebernehmen_ein_schritt() {
     assert!(offen(&app).zuschnitt_entwurf.is_none());
     assert_eq!(
         app.projekt().unwrap().rueckgaengig_text(),
-        Some(ZUSCHNITT_SCHRITT)
+        Some(ZUSCHNITT_SCHRITT.t())
     );
     senden(&mut app, Message::Rueckgaengig);
     assert_eq!(seite(&app).zu_bytes(), vorher);
@@ -974,7 +974,7 @@ fn zuschnitt_fuer_folgende_seiten() {
     senden(&mut app, nochmal);
     assert_eq!(
         meldung(&app),
-        lesepult_app::felder_werkzeug::ZUSCHNITT_TAB_ZU
+        lesepult_app::felder_werkzeug::ZUSCHNITT_TAB_ZU.t()
     );
     assert_eq!(
         zuschnitt(
@@ -1029,7 +1029,7 @@ fn rahmen_ersetzen_rueckgaengig() {
     );
     assert_eq!(
         app.projekt().unwrap().rueckgaengig_text(),
-        Some(RAHMEN_SCHRITT)
+        Some(RAHMEN_SCHRITT.t())
     );
     let s = seite(&app);
     let ids: Vec<Option<String>> = felder(s).into_iter().map(|f| f.id).collect();
@@ -1134,7 +1134,7 @@ fn rahmen_ergebnis_nach_tabwechsel_verworfen() {
     ausfuehren(&mut app, laufend);
     assert_eq!(seite(&app).zu_bytes(), seite_b, "fremde Seite unverändert");
     assert_eq!(schritte(&app), schritte_b);
-    assert_eq!(meldung(&app), RAHMEN_ANDERE_SEITE);
+    assert_eq!(meldung(&app), RAHMEN_ANDERE_SEITE.t());
     senden(&mut app, Message::TabWaehlen(tab_a));
     assert_eq!(seite(&app).zu_bytes(), seite_a, "alte Seite unverändert");
     assert!(offen(&app).rahmen_erkennung.is_none());
@@ -1151,7 +1151,7 @@ fn zeile_nachzeichnen_legt_zeile_an() {
     senden(&mut app, feld(FeldNachricht::Umschalten));
     {
         let mut ui = gemeinsam::ui(&app);
-        for t in [NACHZEICHNEN_TEXT, LOESCHEN_TEXT, DREHEN_TEXT] {
+        for t in [NACHZEICHNEN_TEXT.t(), LOESCHEN_TEXT.t(), DREHEN_TEXT.t()] {
             assert!(ui.find(t).is_ok(), "{t}");
         }
     }
@@ -1184,7 +1184,7 @@ fn zeile_nachzeichnen_legt_zeile_an() {
     );
     assert_eq!(
         app.projekt().unwrap().rueckgaengig_text(),
-        Some(NACHZEICHNEN_SCHRITT)
+        Some(NACHZEICHNEN_SCHRITT.t())
     );
     let s = seite(&app);
     let z = s.zeile(4).unwrap();
@@ -1258,7 +1258,7 @@ fn zeile_loeschen_mit_text_bleibt_ohne_lage() {
     offen_mut(&mut app).zeile_waehlen(None);
     let vorher = seite(&app).zu_bytes();
     senden(&mut app, feld(FeldNachricht::Entfernen));
-    assert_eq!(meldung(&app), NICHTS_GEWAEHLT);
+    assert_eq!(meldung(&app), NICHTS_GEWAEHLT.t());
     assert_eq!(seite(&app).zu_bytes(), vorher);
     offen_mut(&mut app).zeile_waehlen(Some(0));
     let n = schritte(&app);
@@ -1323,7 +1323,7 @@ fn foto_drehen_dreht_lagen() {
     senden(&mut app, feld(FeldNachricht::DrehenZeigen));
     {
         let mut ui = gemeinsam::ui(&app);
-        for t in ["↻ 90°", "180°", "↺ 90°", FOLGENDE_TEXT, "Fertig"] {
+        for t in ["↻ 90°", "180°", "↺ 90°", FOLGENDE_TEXT.t(), "Fertig"] {
             assert!(ui.find(t).is_ok(), "{t}");
         }
     }
@@ -1332,7 +1332,7 @@ fn foto_drehen_dreht_lagen() {
     assert_eq!(schritte(&app), n + 1, "ein Rückgängig-Schritt");
     assert_eq!(
         app.projekt().unwrap().rueckgaengig_text(),
-        Some(DREHEN_SCHRITT)
+        Some(DREHEN_SCHRITT.t())
     );
     let s = seite(&app);
     assert_eq!(s.doc()["drehung"], json!(180));
@@ -1571,7 +1571,7 @@ fn ungeprueftes_foto_sperrt_lagen() {
     senden(&mut app, feld(FeldNachricht::Umschalten));
     {
         let mut ui = gemeinsam::ui(&app);
-        assert!(ui.find(UNGEPRUEFT_WARNUNG).is_ok());
+        assert!(ui.find(UNGEPRUEFT_WARNUNG.t()).is_ok());
         assert!(ui.find("Erneut versuchen").is_ok());
     }
     let vorher = seite(&app).zu_bytes();
@@ -1603,7 +1603,7 @@ fn ungeprueftes_foto_sperrt_lagen() {
         app.meldung = None;
         let name = format!("{m:?}");
         senden(&mut app, m);
-        assert_eq!(meldung(&app), FOTO_UNGEPRUEFT, "{name}");
+        assert_eq!(meldung(&app), FOTO_UNGEPRUEFT.t(), "{name}");
         assert_eq!(seite(&app).zu_bytes(), vorher, "{name}");
         let o = offen(&app);
         assert!(
@@ -1622,7 +1622,7 @@ fn ungeprueftes_foto_sperrt_lagen() {
     assert_eq!(offen(&app).foto_ungeprueft, None);
     assert!(merk.exists());
     assert!(
-        gemeinsam::ui(&app).find(UNGEPRUEFT_WARNUNG).is_err(),
+        gemeinsam::ui(&app).find(UNGEPRUEFT_WARNUNG.t()).is_err(),
         "Warnung weg"
     );
     senden(&mut app, feld(FeldNachricht::RahmenModus));

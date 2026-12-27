@@ -100,7 +100,13 @@ fn arbeiten(ablage: &Path, neue: &Receiver<Lauf>) {
         }));
         melden(Meldung::Aus(match ergebnis {
             Ok(r) => r.err(),
-            Err(_) => Some("Die Spracherkennung ist abgestürzt.".into()),
+            Err(_) => Some(
+                tr!(
+                    "Die Spracherkennung ist abgestürzt.",
+                    "Speech recognition crashed."
+                )
+                .into(),
+            ),
         }));
     }
 }

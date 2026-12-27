@@ -237,3 +237,39 @@ pub fn von_ki(c: &rusqlite::Connection, quelle: &str, status: &str) {
         .unwrap();
     assert!(n > 0, "{quelle}");
 }
+
+/// Stellt eine Datei mit Schema 5 auf Schema 8 um, in die Einträge aus dem Lesepult übernommen
+/// sind. Nur die Tabellen und Spalten, die hier gelesen werden.
+pub fn auf_schema_8(pfad: &std::path::Path) -> rusqlite::Connection {
+    let c = auf_schema_7(pfad);
+    c.execute_batch(
+        "PRAGMA user_version = 8;
+         UPDATE projekt_angaben SET lesbar_ab = 8;
+         CREATE TABLE lesepult_eintraege (kennung TEXT PRIMARY KEY, citation_id INTEGER UNIQUE);
+         CREATE TABLE lesepult_nennungen (kennung TEXT PRIMARY KEY, event_id INTEGER UNIQUE,
+             vater_gesetzt INTEGER NOT NULL DEFAULT 0, mutter_gesetzt INTEGER NOT NULL DEFAULT 0);
+         CREATE VIEW lesepult_fundstellen AS
+             SELECT citation_id AS id FROM lesepult_eintraege WHERE citation_id IS NOT NULL;",
+    )
+    .unwrap();
+    c
+}
+
+/// Die Fundstellen dieser Quelle und ihre Nennungen kommen aus dem Lesepult.
+pub fn aus_lesepult(c: &rusqlite::Connection, quelle: &str) {
+    let n = c
+        .execute(
+            "INSERT INTO lesepult_eintraege SELECT 'e' || c.id, c.id FROM citations c
+             JOIN sources s ON s.id = c.source_id WHERE s.titel = ?1",
+            [quelle],
+        )
+        .unwrap();
+    assert!(n > 0, "{quelle}");
+    c.execute(
+        "INSERT INTO lesepult_nennungen (kennung, event_id)
+         SELECT 'n' || ec.event_id, ec.event_id FROM event_citations ec
+         JOIN lesepult_eintraege l ON l.citation_id = ec.citation_id",
+        [],
+    )
+    .unwrap();
+}

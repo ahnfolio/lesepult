@@ -56,7 +56,8 @@ use crate::projekt::ProjektTab;
 use crate::seiten::{anzahl, passt_suche, seiten_titel};
 
 /// Platzhalter des Suchfelds.
-pub const PLATZHALTER: &str = "Suchen und nachschlagen";
+pub const PLATZHALTER: sprache::Wort =
+    sprache::Wort::neu("Suchen und nachschlagen", "Search and look up");
 /// Die Karte mit den Ergebnissen unter dem Suchfeld (Task 25o).
 pub const ERGEBNISSE: Id = Id::new("suche-ergebnisse");
 /// So viele Einträge, Seiten und Zeilen stehen in den Ergebnissen; „alle n Treffer zeigen …“
@@ -75,28 +76,52 @@ pub const GRENZE: usize = 400;
 /// Höchstens so viele passende Seiten über den Zeilen.
 pub const GRENZE_SEITEN: usize = 50;
 /// Meldung, wenn ein Eintrag gezeigt werden soll, aber keine Seite da ist.
-pub const ERST_SEITE_OEFFNEN: &str = "Erst eine Seite öffnen – der Eintrag steht dann rechts.";
+pub const ERST_SEITE_OEFFNEN: sprache::Wort = sprache::Wort::neu(
+    "Erst eine Seite öffnen – der Eintrag steht dann rechts.",
+    "Open a page first – the entry then appears on the right.",
+);
 /// Meldung ohne angekreuzte Zeile.
-pub const KEINE_AUSGEWAEHLT: &str = "Keine Zeile ausgewählt";
+pub const KEINE_AUSGEWAEHLT: sprache::Wort =
+    sprache::Wort::neu("Keine Zeile ausgewählt", "No line selected");
 /// Meldung, wenn der Ersatz derselbe Text ist (es gäbe nichts zu ändern).
-pub const GLEICHER_ERSATZ: &str = "Der Ersatz ist derselbe Text – nichts zu ersetzen.";
+pub const GLEICHER_ERSATZ: sprache::Wort = sprache::Wort::neu(
+    "Der Ersatz ist derselbe Text – nichts zu ersetzen.",
+    "The replacement is the same text – nothing to replace.",
+);
 
 /// Tooltip des Suchfelds.
-pub const SUCHFELD_TIPP: &str = "Enter sucht im Nachschlagewerk und in allen Seiten (Taste: /), ohne Auszeichnung; Kurzschrift (∿) wird nicht durchsucht";
+pub const SUCHFELD_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Enter sucht im Nachschlagewerk und in allen Seiten (Taste: /), ohne Auszeichnung; Kurzschrift (∿) wird nicht durchsucht",
+    "Enter searches the reference and all pages (key: /), without markup; shorthand (∿) is not searched",
+);
 /// Tooltip ⓘ der Trefferliste.
-pub const LISTE_TIPP: &str = "Klick auf eine Zeile öffnet sie. Ersetzt wird nur, wo der Suchtext genau so als ganzes Wort steht, nie in Kurzschrift (∿); geprüfte Seiten (✓) sind nicht vorausgewählt.";
+pub const LISTE_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Klick auf eine Zeile öffnet sie. Ersetzt wird nur, wo der Suchtext genau so als ganzes Wort steht, nie in Kurzschrift (∿); geprüfte Seiten (✓) sind nicht vorausgewählt.",
+    "Clicking a line opens it. Text is replaced only where the search text stands exactly like this as a whole word, never in shorthand (∿); reviewed pages (✓) are not preselected.",
+);
 /// Tooltip von „in ausgewählten Zeilen ersetzen“.
-pub const ERSETZEN_TIPP: &str = "Nach einer Rückfrage in den angekreuzten Zeilen ersetzen; von jeder geänderten Seite wird vorher eine Sicherung angelegt";
+pub const ERSETZEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Nach einer Rückfrage in den angekreuzten Zeilen ersetzen; von jeder geänderten Seite wird vorher eine Sicherung angelegt",
+    "After asking, replaces in the ticked lines; every changed page is backed up first",
+);
 /// Tooltip eines Kästchens, das nicht wählbar ist.
-pub const NICHT_WAEHLBAR_TIPP: &str =
-    "Hier steht der Suchtext nicht genau so als ganzes Wort (oder nur in Kurzschrift)";
+pub const NICHT_WAEHLBAR_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Hier steht der Suchtext nicht genau so als ganzes Wort (oder nur in Kurzschrift)",
+    "The search text does not stand here exactly as a whole word (or only in shorthand)",
+);
 /// Tooltip ⓘ der Rückfrage.
-pub const RUECKFRAGE_TIPP: &str = "Ersetzt wird nur, wo der Suchtext genau so als ganzes Wort steht, nie in Kurzschrift (∿). Von jeder geänderten Seite wird vorher eine Sicherung der vorigen Fassung angelegt; das Feld „Fundstellen“ zeigt danach jede Zeile.";
+pub const RUECKFRAGE_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Ersetzt wird nur, wo der Suchtext genau so als ganzes Wort steht, nie in Kurzschrift (∿). Von jeder geänderten Seite wird vorher eine Sicherung der vorigen Fassung angelegt; das Feld „Fundstellen“ zeigt danach jede Zeile.",
+    "Text is replaced only where the search text stands exactly like this as a whole word, never in shorthand (∿). The previous version of every changed page is backed up first; the “Places” window then shows every line.",
+);
 /// Tooltip von „erneut versuchen“.
-pub const ERNEUT_TIPP: &str = "Die nicht lesbaren Seiten noch einmal lesen; danach neu suchen";
+pub const ERNEUT_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Die nicht lesbaren Seiten noch einmal lesen; danach neu suchen",
+    "Read the unreadable pages once more; then search again",
+);
 
 /// Alle Tooltips (nie dauerhaft sichtbar).
-pub const TIPPS: &[&str] = &[
+pub const TIPPS: &[sprache::Wort] = &[
     SUCHFELD_TIPP,
     LISTE_TIPP,
     ERSETZEN_TIPP,
@@ -320,7 +345,7 @@ impl App {
             return self.nachschlag_zeigen(e);
         }
         let Some(rel) = t.gewaehlt.clone() else {
-            self.melden(ERST_SEITE_OEFFNEN, false, None);
+            self.melden(ERST_SEITE_OEFFNEN.t(), false, None);
             return Task::none();
         };
         t.eintrag_nach_oeffnen = Some((rel.clone(), e));
@@ -364,18 +389,24 @@ impl App {
             .collect();
         let (tab, alt, neu) = (t.id, l.q.clone(), t.suche.ersatz.clone());
         if ziele.is_empty() {
-            self.melden(KEINE_AUSGEWAEHLT, false, None);
+            self.melden(KEINE_AUSGEWAEHLT.t(), false, None);
             return;
         }
         if alt == neu {
-            self.melden(GLEICHER_ERSATZ, false, None);
+            self.melden(GLEICHER_ERSATZ.t(), false, None);
             return;
         }
-        let zeilen = anzahl(ziele.len(), "Zeile", "Zeilen");
+        let zeilen = anzahl(ziele.len(), tr!("Zeile", "line"), tr!("Zeilen", "lines"));
         let frage = if neu.is_empty() {
-            format!("„{alt}“ in {zeilen} entfernen?")
+            trf!(
+                "„{alt}“ in {zeilen} entfernen?",
+                "Remove “{alt}” in {zeilen}?"
+            )
         } else {
-            format!("„{alt}“ in {zeilen} durch „{neu}“ ersetzen?")
+            trf!(
+                "„{alt}“ in {zeilen} durch „{neu}“ ersetzen?",
+                "Replace “{alt}” with “{neu}” in {zeilen}?"
+            )
         };
         self.dialog = Some(Dialog::Ersetzen {
             tab,
@@ -480,15 +511,15 @@ fn trefferliste(t: &ProjektTab, q: String) -> Trefferliste {
 
 /// Größte Breite des Suchfelds der Titelzeile (im schmalen Fenster wird es schmaler, siehe
 /// `titel::plan`).
-pub const SUCHFELD_BREITE: f32 = 232.0;
+pub use gestalt::titelzeile::SUCHFELD_BREITE;
 
 /// Das Suchfeld der Titelzeile, `breite` Punkte breit.
 pub fn suchfeld(p: &ProjektTab, breite: f32) -> Element<'_, Message> {
     // Im schmalen Feld ein kurzer Platzhalter statt eines abgeschnittenen.
-    let platzhalter = if crate::band::wortbreite(PLATZHALTER, 14.0) + 44.0 <= breite {
-        PLATZHALTER
+    let platzhalter = if crate::band::wortbreite(PLATZHALTER.t(), 14.0) + 44.0 <= breite {
+        PLATZHALTER.t()
     } else {
-        "Suchen …"
+        tr!("Suchen …", "Searching …")
     };
     let feld = text_input(platzhalter, &p.suche.eingabe)
         .id(SUCHFELD)
@@ -508,7 +539,7 @@ pub fn suchfeld(p: &ProjektTab, breite: f32) -> Element<'_, Message> {
         innen: feld.into(),
         esc,
     });
-    hinweis(stack![feld, lupe], SUCHFELD_TIPP)
+    hinweis(stack![feld, lupe], SUCHFELD_TIPP.t())
 }
 
 /// Text mit dem Suchtext hervorgehoben (ohne Groß/Klein, wo das die Länge nicht ändert).
@@ -548,8 +579,9 @@ fn markiert<'a>(satz: &'a str, q: &str) -> Element<'a, Message> {
 /// Kurzschrift schon als `∿`); steht der Suchtext weit hinten, beginnt er davor mit „…“.
 pub fn ergebnis_text(r: &SuchReihe, q: &str) -> String {
     let seite = r.treffer.pfad.trim_end_matches(".json");
-    format!(
+    trf!(
         "{seite}, Zeile {}: {}",
+        "{seite}, line {}: {}",
         r.treffer.n,
         auszug(&ohne_auszeichnung(&r.text), q)
     )
@@ -641,7 +673,7 @@ pub fn ergebnisse(app: &App) -> Option<Element<'_, Message>> {
     let mut karte = Column::new()
         .push(
             container(
-                text(format!("„{}“", l.q))
+                text(trf!("„{}“", "“{}”", l.q))
                     .size(13)
                     .color(stil::GEDAEMPFT)
                     .wrapping(text::Wrapping::None),
@@ -651,7 +683,11 @@ pub fn ergebnisse(app: &App) -> Option<Element<'_, Message>> {
         )
         .push(kopf(
             symbole::BUCH,
-            format!("Im Nachschlagewerk · {}", l.eintraege.len()),
+            trf!(
+                "Im Nachschlagewerk · {}",
+                "In the reference · {}",
+                l.eintraege.len()
+            ),
         ));
     for (i, e) in l.eintraege.iter().take(KURZ_EINTRAEGE).enumerate() {
         karte = karte.push(zeile(
@@ -667,15 +703,19 @@ pub fn ergebnisse(app: &App) -> Option<Element<'_, Message>> {
         ));
     }
     if l.eintraege.is_empty() {
-        karte = karte.push(nichts("kein Eintrag"));
+        karte = karte.push(nichts(tr!("kein Eintrag", "no entry")));
     } else if l.eintraege.len() > KURZ_EINTRAEGE {
         // Alle Einträge zeigt der Reiter; der erste Klick dorthin genügt.
-        karte = karte.push(nichts("weitere im Reiter „Nachschlagen“"));
+        karte = karte.push(nichts(tr!(
+            "weitere im Reiter „Nachschlagen“",
+            "more in the “Reference” tab"
+        )));
     }
     karte = karte.push(container(linie()).padding([6, 0])).push(kopf(
         symbole::LUPE,
-        format!(
+        trf!(
             "In den Seiten · {}{}",
+            "In the pages · {}{}",
             l.in_seiten(),
             if l.voll { "+" } else { "" }
         ),
@@ -683,9 +723,14 @@ pub fn ergebnisse(app: &App) -> Option<Element<'_, Message>> {
     if l.nicht_durchsucht > 0 {
         let mut warnung = row![
             symbol(pfad::WARN, 13.0, stil::BERNSTEIN),
-            text(format!(
+            text(trf!(
                 "{} nicht durchsucht",
-                anzahl(l.nicht_durchsucht, "Seite", "Seiten")
+                "{} not searched",
+                anzahl(
+                    l.nicht_durchsucht,
+                    tr!("Seite", "page"),
+                    tr!("Seiten", "pages")
+                )
             ))
             .size(12)
             .color(stil::BERNSTEIN)
@@ -695,11 +740,11 @@ pub fn ergebnisse(app: &App) -> Option<Element<'_, Message>> {
         .align_y(Alignment::Center);
         if !t.ladefehler.is_empty() {
             warnung = warnung.push(hinweis(
-                button(text("erneut versuchen").size(12))
+                button(text(tr!("erneut versuchen", "try again")).size(12))
                     .padding([2, 8])
                     .style(stil::knopf)
                     .on_press(Message::ErneutLesen),
-                ERNEUT_TIPP,
+                ERNEUT_TIPP.t(),
             ));
         }
         karte = karte.push(container(warnung).padding(iced::Padding::new(3.0).left(37).right(14)));
@@ -707,7 +752,7 @@ pub fn ergebnisse(app: &App) -> Option<Element<'_, Message>> {
     for (i, (_, titel)) in l.seiten.iter().take(KURZ_SEITEN).enumerate() {
         karte = karte.push(zeile(
             format!("suche-seite-{i}"),
-            text(format!("Seite {titel}"))
+            text(trf!("Seite {titel}", "Page {titel}"))
                 .size(13)
                 .wrapping(text::Wrapping::None)
                 .into(),
@@ -724,12 +769,13 @@ pub fn ergebnisse(app: &App) -> Option<Element<'_, Message>> {
         ));
     }
     if l.in_seiten() == 0 {
-        karte = karte.push(nichts("kein Treffer"));
+        karte = karte.push(nichts(tr!("kein Treffer", "no match")));
     } else {
         karte = karte.push(zeile(
             "suche-alle".into(),
-            text(format!(
+            text(trf!(
                 "alle {}{} Treffer zeigen …",
+                "show all {}{} matches …",
                 l.in_seiten(),
                 if l.voll { "+" } else { "" }
             ))
@@ -774,16 +820,20 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
         return space().height(0).into();
     };
     let zahl = if l.voll {
-        format!("{} Zeilen (die ersten {GRENZE})", l.reihen.len())
+        trf!(
+            "{} Zeilen (die ersten {GRENZE})",
+            "{} lines (the first {GRENZE})",
+            l.reihen.len()
+        )
     } else {
-        anzahl(l.reihen.len(), "Zeile", "Zeilen")
+        anzahl(l.reihen.len(), tr!("Zeile", "line"), tr!("Zeilen", "lines"))
     };
     let kopf = row![
-        text(format!("Suche „{}“", l.q))
+        text(trf!("Suche „{}“", "Search “{}”", l.q))
             .size(16)
             .font(stil::SANS_HALBFETT),
         text(zahl).size(13).color(stil::GEDAEMPFT),
-        info(LISTE_TIPP),
+        info(LISTE_TIPP.t()),
         space().width(Length::Fill),
         button(text("✕").size(13))
             .padding([2, 8])
@@ -796,9 +846,14 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
     if l.nicht_durchsucht > 0 {
         let mut warnung = row![
             symbol(pfad::WARN, 14.0, stil::BERNSTEIN),
-            text(format!(
+            text(trf!(
                 "{} nicht durchsucht",
-                anzahl(l.nicht_durchsucht, "Seite", "Seiten")
+                "{} not searched",
+                anzahl(
+                    l.nicht_durchsucht,
+                    tr!("Seite", "page"),
+                    tr!("Seiten", "pages")
+                )
             ))
             .size(13)
             .color(stil::BERNSTEIN),
@@ -808,11 +863,11 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::Center);
         if !t.ladefehler.is_empty() {
             warnung = warnung.push(hinweis(
-                button(text("erneut versuchen").size(13))
+                button(text(tr!("erneut versuchen", "try again")).size(13))
                     .padding([3, 10])
                     .style(stil::knopf)
                     .on_press(Message::ErneutLesen),
-                ERNEUT_TIPP,
+                ERNEUT_TIPP.t(),
             ));
         }
         karte = karte.push(
@@ -832,14 +887,20 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
         .style(stil::feld);
     karte = karte.push(
         row![
-            text("ersetzen durch").size(13),
+            text(tr!("ersetzen durch", "replace with")).size(13),
             tasten_fangen(ersatz),
             hinweis(
-                button(text("in ausgewählten Zeilen ersetzen").size(13))
-                    .padding([5, 12])
-                    .style(stil::knopf)
-                    .on_press(Message::ErsetzenAusgewaehlt),
-                ERSETZEN_TIPP,
+                button(
+                    text(tr!(
+                        "in ausgewählten Zeilen ersetzen",
+                        "replace in selected lines"
+                    ))
+                    .size(13)
+                )
+                .padding([5, 12])
+                .style(stil::knopf)
+                .on_press(Message::ErsetzenAusgewaehlt),
+                ERSETZEN_TIPP.t(),
             ),
             space().width(Length::Fill),
             checkbox(l.alle)
@@ -888,7 +949,7 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
         let kaestchen: Element<'_, Message> = if r.ersetzbar {
             kaestchen.into()
         } else {
-            hinweis(kaestchen, NICHT_WAEHLBAR_TIPP)
+            hinweis(kaestchen, NICHT_WAEHLBAR_TIPP.t())
         };
         let ort = if r.treffer.geprueft {
             format!("✓ {}", r.ort)
@@ -947,11 +1008,16 @@ pub fn rueckfrage(frage: &str) -> Element<'_, Message> {
     };
     gestalt::dialog(
         frage,
-        Some(RUECKFRAGE_TIPP),
+        Some(RUECKFRAGE_TIPP.t()),
         column![].into(),
         vec![
-            knopf("Abbrechen", Message::MenueSchliessen, false).into(),
-            knopf("Ersetzen", Message::ErsetzenBestaetigt, true).into(),
+            knopf(tr!("Abbrechen", "Cancel"), Message::MenueSchliessen, false).into(),
+            knopf(
+                tr!("Ersetzen", "Replace"),
+                Message::ErsetzenBestaetigt,
+                true,
+            )
+            .into(),
         ],
         480.0,
         Message::MenueSchliessen,

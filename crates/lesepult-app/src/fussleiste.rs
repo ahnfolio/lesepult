@@ -87,7 +87,12 @@ const STUFEN: [FussStufe; 4] = [
 fn links_breite(s: FussStufe) -> f32 {
     let lupen = 2.0 * LUPE_BREITE + PROZENT_BREITE + 4.0 * ABSTAND;
     match s {
-        FussStufe::Voll => lupen + wort("Anpassen", 13.0) + wort("Kontrast", 13.0) + 4.0 * 9.0,
+        FussStufe::Voll => {
+            lupen
+                + wort(tr!("Anpassen", "Fit"), 13.0)
+                + wort(tr!("Kontrast", "Contrast"), 13.0)
+                + 4.0 * 9.0
+        }
         FussStufe::Kurz | FussStufe::Eng => lupen + 2.0 * LUPE_BREITE,
         FussStufe::Knapp => PROZENT_BREITE + 12.0,
     }
@@ -96,16 +101,21 @@ fn links_breite(s: FussStufe) -> f32 {
 /// Text des Knopfs „Ansicht: Spiegelseite · gekoppelt“.
 fn ansicht_text(tab: &ProjektTab, s: FussStufe) -> Option<String> {
     match s {
-        FussStufe::Voll => Some(format!(
+        FussStufe::Voll => Some(trf!(
             "Ansicht: {}{}",
+            "View: {}{}",
             if spiegel_aktiv(tab) {
-                "Spiegelseite"
+                tr!("Spiegelseite", "Facing page")
             } else {
-                "Liste"
+                tr!("Liste", "List")
             },
-            if tab.gekoppelt { " · gekoppelt" } else { "" }
+            if tab.gekoppelt && !tab.offen.as_ref().is_some_and(OffeneSeite::ohne_foto) {
+                tr!(" · gekoppelt", " · linked")
+            } else {
+                ""
+            }
         )),
-        FussStufe::Kurz => Some("Ansicht".into()),
+        FussStufe::Kurz => Some(tr!("Ansicht", "View").into()),
         FussStufe::Eng | FussStufe::Knapp => None,
     }
 }
@@ -113,8 +123,17 @@ fn ansicht_text(tab: &ProjektTab, s: FussStufe) -> Option<String> {
 /// Breite des Knopfs „Ansicht“ (für den längsten Text, damit er nicht springt).
 fn ansicht_breite(s: FussStufe) -> f32 {
     let text = match s {
-        FussStufe::Voll => wort("Ansicht: Spiegelseite · gekoppelt", 13.5) + 6.0 + 7.0,
-        FussStufe::Kurz => wort("Ansicht", 13.5) + 4.0 + 7.0,
+        FussStufe::Voll => {
+            wort(
+                tr!(
+                    "Ansicht: Spiegelseite · gekoppelt",
+                    "View: facing page · linked"
+                ),
+                13.5,
+            ) + 6.0
+                + 7.0
+        }
+        FussStufe::Kurz => wort(tr!("Ansicht", "View"), 13.5) + 4.0 + 7.0,
         FussStufe::Eng | FussStufe::Knapp => 4.0,
     };
     20.0 + 16.0 + 12.0 + text
@@ -162,11 +181,11 @@ pub fn rechts_stufe(platz: f32) -> FussStufe {
 fn stelle(tab: &ProjektTab, rel: &str, kurz: bool) -> (String, f32) {
     let liste = abschrift::blaetter_liste(tab);
     let m = liste.len();
-    let vor = if kurz { "" } else { "Seite " };
+    let vor = if kurz { "" } else { tr!("Seite ", "Page ") };
     let text = match liste.iter().position(|r| *r == rel) {
         Some(i) => format!("{vor}{} / {m}", i + 1),
         None if kurz => format!("– / {m}"),
-        None => format!("{m} Seiten"),
+        None => trf!("{m} Seiten", "{m} pages"),
     };
     let ziffern = "8".repeat(m.to_string().len());
     let breite = wort(&format!("{vor}{ziffern} / {ziffern}"), 15.0) * 1.06 + 8.0;
@@ -184,7 +203,11 @@ struct Aufteilung {
 }
 
 fn aufteilen(tab: &ProjektTab, o: &OffeneSeite, breite: f32) -> Aufteilung {
-    let fuge = pruefen::fuge_x(breite, tab.foto_anteil);
+    let fuge = if o.ohne_foto() {
+        breite / 2.0
+    } else {
+        pruefen::fuge_x(breite, tab.foto_anteil)
+    };
     let bei = |kurz: bool| {
         let (text, text_breite) = stelle(tab, &o.rel, kurz);
         let ganz = text_breite + 2.0 * RUND;
@@ -232,14 +255,20 @@ fn lupen<'a>(o: &OffeneSeite) -> [Element<'a, Message>; 2] {
         lupe(
             pfad::LUPE_MINUS,
             1.0 / LUPE_SCHRITT,
-            "Verkleinern, auch mit dem Mausrad",
-            hilfe::KLEINER,
+            tr!(
+                "Verkleinern, auch mit dem Mausrad",
+                "Zoom out, also with the mouse wheel"
+            ),
+            hilfe::KLEINER.t(),
         ),
         lupe(
             pfad::LUPE_PLUS,
             LUPE_SCHRITT,
-            "Vergrößern, auch mit dem Mausrad",
-            hilfe::GROESSER,
+            tr!(
+                "Vergrößern, auch mit dem Mausrad",
+                "Zoom in, also with the mouse wheel"
+            ),
+            hilfe::GROESSER.t(),
         ),
     ]
 }
@@ -248,10 +277,19 @@ fn prozent(o: &OffeneSeite) -> String {
     format!("{} %", (o.ansicht.s * 100.0).round())
 }
 
-const ANPASSEN_TIPP: &str = "Auf die Breite einpassen, oben die erste Zeile";
-const KONTRAST_TIPP: &str = "Helligkeit strecken, damit blasse Schrift dunkler wird";
+const ANPASSEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Auf die Breite einpassen, oben die erste Zeile",
+    "Fit to width, with the first line at the top",
+);
+const KONTRAST_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Helligkeit strecken, damit blasse Schrift dunkler wird",
+    "Stretch the brightness so that faint writing gets darker",
+);
 
 fn zoom<'a>(o: &OffeneSeite, s: FussStufe) -> Element<'a, Message> {
+    if o.ohne_foto() {
+        return space().into();
+    }
     let mit_bild = o.bild.is_some();
     if s == FussStufe::Knapp {
         return hinweis(
@@ -271,7 +309,10 @@ fn zoom<'a>(o: &OffeneSeite, s: FussStufe) -> Element<'a, Message> {
             .width(links_breite(s))
             .style(stil::knopf)
             .on_press(Message::MenueUmschalten(Menue::Zoom)),
-            "Zoomstufe des Fotos: vergrößern, verkleinern, anpassen, Kontrast",
+            tr!(
+                "Zoomstufe des Fotos: vergrößern, verkleinern, anpassen, Kontrast",
+                "Zoom level of the photo: zoom in, zoom out, fit, contrast"
+            ),
         );
     }
     let [kleiner, groesser] = lupen(o);
@@ -299,21 +340,24 @@ fn zoom<'a>(o: &OffeneSeite, s: FussStufe) -> Element<'a, Message> {
                 .center_x(PROZENT_BREITE)
                 .center_y(KNOPF)
                 .style(stil::anzeige),
-            "Zoomstufe: Bildschirmpunkte je Pixel der Arbeitskopie",
+            tr!(
+                "Zoomstufe: Bildschirmpunkte je Pixel der Arbeitskopie",
+                "Zoom level: screen points per pixel of the working copy"
+            ),
         ),
         knopf(
-            "Anpassen",
+            tr!("Anpassen", "Fit"),
             pfad::GANZ,
             false,
             Message::FotoEinpassen,
-            hilfe::mit_taste(ANPASSEN_TIPP, hilfe::EINPASSEN),
+            hilfe::mit_taste(ANPASSEN_TIPP.t(), hilfe::EINPASSEN.t()),
         ),
         knopf(
-            "Kontrast",
+            tr!("Kontrast", "Contrast"),
             symbole::KONTRAST,
             o.kontrast,
             Message::KontrastUmschalten,
-            KONTRAST_TIPP,
+            KONTRAST_TIPP.t(),
         ),
     ]
     .spacing(ABSTAND)
@@ -342,7 +386,11 @@ fn blaettern<'a>(tab: &ProjektTab, o: &OffeneSeite, a: &Aufteilung) -> Element<'
             ZURUECK,
             pfad::ZURUECK,
             -1,
-            hilfe::mit_taste_nr("Vorige Seite im Filter", hilfe::BLAETTERN, 0)
+            hilfe::mit_taste_nr(
+                tr!("Vorige Seite im Filter", "Previous page within the filter"),
+                hilfe::BLAETTERN.t(),
+                0
+            )
         ),
         container(halbfett(a.text.clone(), 15).wrapping(text::Wrapping::None))
             .center_x(a.text_breite),
@@ -350,7 +398,11 @@ fn blaettern<'a>(tab: &ProjektTab, o: &OffeneSeite, a: &Aufteilung) -> Element<'
             WEITER,
             pfad::WEITER,
             1,
-            hilfe::mit_taste_nr("Nächste Seite im Filter", hilfe::BLAETTERN, 1)
+            hilfe::mit_taste_nr(
+                tr!("Nächste Seite im Filter", "Next page within the filter"),
+                hilfe::BLAETTERN.t(),
+                1
+            )
         ),
     ]
     .align_y(Alignment::Center)
@@ -387,7 +439,10 @@ fn rechts<'a>(tab: &ProjektTab, o: &OffeneSeite, s: FussStufe) -> Element<'a, Me
             .width(ansicht_breite(s))
             .style(stil::knopf)
             .on_press(Message::MenueUmschalten(Menue::AnsichtFuss)),
-        "Was rechts neben dem Foto steht und was im Foto zu sehen ist",
+        tr!(
+            "Was rechts neben dem Foto steht und was im Foto zu sehen ist",
+            "What is shown to the right of the photo and what is visible in the photo"
+        ),
     );
     let st = o.seite.stand_der_seite();
     let fertig = st == SeitenStand::Geprueft;
@@ -412,10 +467,11 @@ fn rechts<'a>(tab: &ProjektTab, o: &OffeneSeite, s: FussStufe) -> Element<'a, Me
             .height(KNOPF)
             .style(stil::filter(fertig))
             .on_press(Message::StandUmschalten),
-        format!(
+        trf!(
             "Stand der Seite: {} – Klick: geprüft ↔ in Bearbeitung ({})",
+            "Status of the page: {} – click: reviewed ↔ in progress ({})",
             st.name(),
-            hilfe::taste(hilfe::STAND)
+            hilfe::taste(hilfe::STAND.t())
         ),
     );
     row![container(ansicht).id(ANSICHT), container(stand).id(STAND)]
@@ -548,12 +604,12 @@ fn ansicht_menue<'a>(tab: &'a ProjektTab) -> Element<'a, Message> {
     let umschalten = Message::Spiegel(SpiegelNachricht::Umschalten);
     let mut liste = Column::new()
         .spacing(1)
-        .push(container(klein("Rechte Seite")).padding([2, 8]))
+        .push(container(klein(tr!("Rechte Seite", "Right-hand page"))).padding([2, 8]))
         .push(wahl(
             spiegel,
             symbole::SPIEGELSEITE,
-            "Spiegelseite",
-            "Die Abschrift an ihrer Stelle neben dem Foto, mit Formatierung statt Klammern",
+            tr!("Spiegelseite", "Facing page"),
+            tr!("Die Abschrift an ihrer Stelle neben dem Foto, mit Formatierung statt Klammern", "The transcription in its place next to the photo, with formatting instead of brackets"),
             Some(if spiegel {
                 Message::MenueSchliessen
             } else {
@@ -563,50 +619,58 @@ fn ansicht_menue<'a>(tab: &'a ProjektTab) -> Element<'a, Message> {
         .push(wahl(
             !spiegel,
             symbole::LISTE,
-            "Liste",
+            tr!("Liste", "List"),
             if abschreiben {
-                "Die Liste gibt es nur in „Prüfen“; in „Abschreiben“ steht immer die Spiegelseite da"
+                tr!("Die Liste gibt es nur in „Prüfen“; in „Abschreiben“ steht immer die Spiegelseite da", "The list is only available in “Review”; “Transcribe” always shows the facing page")
             } else if spiegel {
-                "Die Abschrift als Zeilenliste mit Auszeichnung"
+                tr!("Die Abschrift als Zeilenliste mit Auszeichnung", "The transcription as a list of lines with markup")
             } else {
-                "Klick: zurück zur Spiegelseite"
+                tr!("Klick: zurück zur Spiegelseite", "Click: back to the facing page")
             },
             (!abschreiben).then_some(umschalten),
-        ))
+        ));
+    // Alles Übrige betrifft das Foto.
+    if !o.ohne_foto() {
+        liste = liste
         .push(container(linie()).padding([4, 0]))
         .push(haken(
             tab.gekoppelt,
             pfad::KOPPLUNG,
-            "Foto und Text gekoppelt",
-            "Foto und Abschrift folgen einander: Zoom zeigt dieselben Zeilen, Scrollen verschiebt das Foto".into(),
+            tr!("Foto und Text gekoppelt", "Photo and text linked"),
+            tr!("Foto und Abschrift folgen einander: Zoom zeigt dieselben Zeilen, Scrollen verschiebt das Foto", "Photo and transcription follow each other: zooming shows the same lines, scrolling moves the photo").into(),
             Message::KopplungUmschalten,
         ));
-    if spiegel {
+        if spiegel {
+            liste = liste.push(haken(
+                crate::spiegelseite::durchscheinen_an(tab, o),
+                symbole::DURCHSCHEINEN,
+                tr!("Foto durchscheinen", "Show photo through text"),
+                tr!(
+                    "Das Foto blass hinter der Spiegelseite: so sieht man, wo die Schrift steht",
+                    "The photo faintly behind the facing page: this shows where the writing is"
+                )
+                .into(),
+                Message::Spiegel(SpiegelNachricht::Durchscheinen),
+            ));
+        }
         liste = liste.push(haken(
-            crate::spiegelseite::durchscheinen_an(tab, o),
-            symbole::DURCHSCHEINEN,
-            "Foto durchscheinen",
-            "Das Foto blass hinter der Spiegelseite: so sieht man, wo die Schrift steht".into(),
-            Message::Spiegel(SpiegelNachricht::Durchscheinen),
-        ));
-    }
-    liste = liste.push(haken(
         tab.felder_zeigen,
         symbole::FELDER,
-        "Felder und Zeilen im Foto zeigen",
-        format!(
-            "Bleibt an, auch ohne Werkzeug. {}: Felder anfassen (Klick wählt, Ziehen ändert die Lage, Alt+Ziehen legt an, Rechtsklick: Reihenfolge und Löschen). {}: Zeilen anfassen (Alt+Ziehen legt an, Cmd/Strg+Klick teilt)",
-            hilfe::taste(hilfe::FELDER),
-            hilfe::taste(hilfe::LAGE)
+        tr!("Felder und Zeilen im Foto zeigen", "Show regions and lines in the photo"),
+        trf!(
+            "Bleibt an, auch ohne Werkzeug. {}: Felder anfassen (Klick wählt, Ziehen ändert die Lage, Alt+Ziehen legt an, Rechtsklick: Reihenfolge und Löschen). {}: Zeilen anfassen (Alt+Ziehen legt an, Cmd/Strg+Klick teilt)", "Stays on, even without a tool. {}: handle regions (click selects, dragging changes the position, Alt+drag creates one, right-click: order and delete). {}: handle lines (Alt+drag creates one, Cmd/Ctrl+click splits)",
+            hilfe::taste(hilfe::FELDER.t()),
+            hilfe::taste(hilfe::LAGE.t())
         ),
         Message::Feld(FeldNachricht::ZeigenUmschalten),
     ));
+    }
     if abschreiben {
         liste = liste.push(haken(
             tab.inspektor_an,
             symbole::RECHTE_SPALTE,
-            "Inspektor",
-            crate::inspektor::WERKZEUG_TIPP.into(),
+            tr!("Inspektor", "Inspector"),
+            crate::inspektor::WERKZEUG_TIPP.t().into(),
             Message::Inspektor(InspektorNachricht::Umschalten),
         ));
     }
@@ -644,29 +708,35 @@ fn zoom_menue<'a>(o: &OffeneSeite) -> Element<'a, Message> {
             column![
                 eintrag(
                     pfad::LUPE_PLUS,
-                    "Vergrößern",
-                    hilfe::mit_taste("Auch mit dem Mausrad", hilfe::GROESSER),
+                    tr!("Vergrößern", "Zoom in"),
+                    hilfe::mit_taste(
+                        tr!("Auch mit dem Mausrad", "Also with the mouse wheel"),
+                        hilfe::GROESSER.t()
+                    ),
                     false,
                     mitte(o).then_some(Message::Lupe(LUPE_SCHRITT))
                 ),
                 eintrag(
                     pfad::LUPE_MINUS,
-                    "Verkleinern",
-                    hilfe::mit_taste("Auch mit dem Mausrad", hilfe::KLEINER),
+                    tr!("Verkleinern", "Zoom out"),
+                    hilfe::mit_taste(
+                        tr!("Auch mit dem Mausrad", "Also with the mouse wheel"),
+                        hilfe::KLEINER.t()
+                    ),
                     false,
                     mitte(o).then_some(Message::Lupe(1.0 / LUPE_SCHRITT))
                 ),
                 eintrag(
                     pfad::GANZ,
-                    "Anpassen",
-                    hilfe::mit_taste(ANPASSEN_TIPP, hilfe::EINPASSEN),
+                    tr!("Anpassen", "Fit"),
+                    hilfe::mit_taste(ANPASSEN_TIPP.t(), hilfe::EINPASSEN.t()),
                     false,
                     mit_bild.then_some(Message::FotoEinpassen)
                 ),
                 eintrag(
                     symbole::KONTRAST,
-                    "Kontrast",
-                    KONTRAST_TIPP,
+                    tr!("Kontrast", "Contrast"),
+                    KONTRAST_TIPP.t(),
                     o.kontrast,
                     mit_bild.then_some(Message::KontrastUmschalten)
                 ),

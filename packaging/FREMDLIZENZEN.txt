@@ -4158,9 +4158,9 @@ GNU General Public License v3.0 only
 
 Gilt für:
   gestalt 0.3.0
-  lesepult-app 0.3.0
-  lesepult-diktat 0.3.0
-  lesepult-kern 0.3.0
+  lesepult-app 0.7.0
+  lesepult-diktat 0.7.0
+  lesepult-kern 0.7.0
 
 GNU GENERAL PUBLIC LICENSE
 Version 3, 29 June 2007

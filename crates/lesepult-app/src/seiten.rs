@@ -41,11 +41,11 @@ impl SeitenFilter {
 
     pub fn name(self) -> &'static str {
         match self {
-            SeitenFilter::Alle => "Alle",
-            SeitenFilter::Offen => "Offen",
-            SeitenFilter::Bearbeitung => "In Bearbeitung",
-            SeitenFilter::Geprueft => "Geprüft",
-            SeitenFilter::MitHinweis => "Mit Hinweis",
+            SeitenFilter::Alle => tr!("Alle", "All"),
+            SeitenFilter::Offen => tr!("Offen", "Open"),
+            SeitenFilter::Bearbeitung => tr!("In Bearbeitung", "In progress"),
+            SeitenFilter::Geprueft => tr!("Geprüft", "Reviewed"),
+            SeitenFilter::MitHinweis => tr!("Mit Hinweis", "With remark"),
         }
     }
 
@@ -216,10 +216,15 @@ pub fn gruppen_folge(gruppe: &str) -> (u32, String) {
     (roemisch(gruppe).unwrap_or(u32::MAX), gruppe.to_string())
 }
 
+/// Ist die Gruppe ein nummerierter Band („VI“)?
+pub fn ist_band(gruppe: &str) -> bool {
+    roemisch(gruppe).is_some()
+}
+
 /// Überschrift einer Gruppe: „Band VI“ für einen Band, sonst der Ordnername.
 pub fn gruppen_titel(gruppe: &str) -> String {
     match roemisch(gruppe) {
-        Some(_) => format!("Band {gruppe}"),
+        Some(_) => trf!("Band {gruppe}", "Volume {gruppe}"),
         None => gruppe.to_string(),
     }
 }
@@ -285,7 +290,11 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, bilder: &'a Bildspeicher) -> Element<'a,
     if let Some((fertig, gesamt)) = tab.laedt {
         links = links.push(
             row![
-                t(format!("Seiten werden gelesen: {fertig} von {gesamt}")).style(stil::text2),
+                t(trf!(
+                    "Seiten werden gelesen: {fertig} von {gesamt}",
+                    "Reading pages: {fertig} of {gesamt}"
+                ))
+                .style(stil::text2),
                 progress_bar(0.0..=gesamt.max(1) as f32, fertig as f32)
                     .style(stil::fortschritt)
                     .length(220)
@@ -323,7 +332,13 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, bilder: &'a Bildspeicher) -> Element<'a,
         );
     }
     if sichtbar.is_empty() && tab.laedt.is_none() && !tab.seiten.is_empty() {
-        links = links.push(t("Keine Seite passt zu Filter und Suche.").style(stil::text2));
+        links = links.push(
+            t(tr!(
+                "Keine Seite passt zu Filter und Suche.",
+                "No page matches filter and search."
+            ))
+            .style(stil::text2),
+        );
     }
     let links = scrollable(container(links).padding(Padding {
         top: 28.0,
@@ -356,7 +371,7 @@ fn kopf(tab: &ProjektTab) -> Element<'_, Message> {
         .map_or(tab.seiten.len(), |(_, g)| g.max(tab.seiten.len()));
     let titel = column![
         halbfett(tab.projekt.titel.as_str(), 28),
-        t(anzahl(gesamt, "Seite", "Seiten")).style(stil::text2),
+        t(anzahl(gesamt, tr!("Seite", "page"), tr!("Seiten", "pages"))).style(stil::text2),
     ]
     .spacing(6)
     .width(Length::Fill);
@@ -385,41 +400,50 @@ fn kopf(tab: &ProjektTab) -> Element<'_, Message> {
         );
     }
     chips = chips.push(info(
-        "Punkt: Hinweis (unsichere Stellen oder Fragen). Haken: geprüft. Warnzeichen: Seite nicht lesbar. Doppelklick öffnet die Seite.",
+        tr!("Punkt: Hinweis (unsichere Stellen oder Fragen). Haken: geprüft. Warnzeichen: Seite nicht lesbar. Doppelklick öffnet die Seite.", "Dot: remark (unclear passages or questions). Check mark: reviewed. Warning sign: page not readable. Double-click opens the page."),
     ));
-    let suche = text_input("Bild, Überschrift oder Jahr", &tab.seiten_suche)
-        .on_input(Message::SeitenSuche)
-        .padding([7, 10])
-        .size(14)
-        .font(stil::SANS)
-        .width(280)
-        .style(stil::suchfeld);
+    let suche = text_input(
+        tr!("Bild, Überschrift oder Jahr", "Image, heading or year"),
+        &tab.seiten_suche,
+    )
+    .on_input(Message::SeitenSuche)
+    .padding([7, 10])
+    .size(14)
+    .font(stil::SANS)
+    .width(280)
+    .style(stil::suchfeld);
     let umschalter = row![
         hinweis(
-            button(t("Kacheln"))
+            button(t(tr!("Kacheln", "Tiles")))
                 .padding([6, 14])
                 .style(stil::filter(!tab.karten))
                 .on_press(Message::SeitenKarten(false)),
-            "Kleine Kacheln mit Fotonummer",
+            tr!(
+                "Kleine Kacheln mit Fotonummer",
+                "Small tiles with photo number"
+            ),
         ),
         hinweis(
-            button(t("Karten"))
+            button(t(tr!("Karten", "Cards")))
                 .padding([6, 14])
                 .style(stil::filter(tab.karten))
                 .on_press(Message::SeitenKarten(true)),
-            "Karten mit Vorschaubild, Überschrift und Zahlen",
+            tr!(
+                "Karten mit Vorschaubild, Überschrift und Zahlen",
+                "Cards with preview image, heading and numbers"
+            ),
         ),
     ]
     .spacing(4);
     let fotos: Option<Element<'_, Message>> = match &tab.projekt.fotos {
         None => Some((
-            "Fotoordner wählen …",
-            "Lesepult kennt den Ordner mit den Fotos dieses Projekts auf diesem Rechner noch nicht",
+            tr!("Fotoordner wählen …", "Choose photo folder …"),
+            tr!("Lesepult kennt den Ordner mit den Fotos dieses Projekts auf diesem Rechner noch nicht", "Lesepult does not yet know the folder with this project’s photos on this computer"),
             NeuNachricht::OrdnerWaehlen,
         )),
         Some(_) => Some((
-            "Neue Fotos einlesen",
-            "Legt für Fotos ohne Seite eine an; vorhandene Seiten bleiben unverändert",
+            tr!("Neue Fotos einlesen", "Import new photos"),
+            tr!("Legt für Fotos ohne Seite eine an; vorhandene Seiten bleiben unverändert", "Creates a page for photos without one; existing pages stay unchanged"),
             NeuNachricht::Einlesen,
         )),
     }
@@ -447,9 +471,16 @@ fn kopf(tab: &ProjektTab) -> Element<'_, Message> {
 /// Warnung „n Seiten nicht lesbar“ mit „erneut versuchen“; die Fehler im Tooltip.
 fn ladefehler_band(tab: &ProjektTab) -> Element<'_, Message> {
     let n = tab.ladefehler.len();
-    let mut text = format!("{} nicht lesbar", anzahl(n, "Seite", "Seiten"));
-    if tab.ladefehler.iter().any(|(_, f)| f == NICHT_GELESEN) {
-        text.push_str(" – der Speicherort antwortet nicht");
+    let mut text = trf!(
+        "{} nicht lesbar",
+        "{} not readable",
+        anzahl(n, tr!("Seite", "page"), tr!("Seiten", "pages"))
+    );
+    if tab.ladefehler.iter().any(|(_, f)| f == NICHT_GELESEN.t()) {
+        text.push_str(tr!(
+            " – der Speicherort antwortet nicht",
+            " – the storage location is not responding"
+        ));
     }
     let mut einzeln: Vec<String> = tab
         .ladefehler
@@ -458,13 +489,13 @@ fn ladefehler_band(tab: &ProjektTab) -> Element<'_, Message> {
         .map(|(r, f)| format!("{r}: {f}"))
         .collect();
     if n > 6 {
-        einzeln.push(format!("… und {} weitere", n - 6));
+        einzeln.push(trf!("… und {} weitere", "… and {} more", n - 6));
     }
     band(
         true,
         text,
         einzeln.join("\n"),
-        ("erneut versuchen", Message::ErneutLesen),
+        (tr!("erneut versuchen", "try again"), Message::ErneutLesen),
     )
 }
 
@@ -483,12 +514,24 @@ fn konflikt_band(tab: &ProjektTab) -> Element<'_, Message> {
     };
     band(
         false,
-        format!("{} gefunden", anzahl(n, "Konfliktkopie", "Konfliktkopien")),
-        format!(
+        trf!(
+            "{} gefunden",
+            "{} found",
+            anzahl(
+                n,
+                tr!("Konfliktkopie", "conflicting copy"),
+                tr!("Konfliktkopien", "conflicting copies")
+            )
+        ),
+        trf!(
             "Werden nie als Seite geladen. Vergleichen und von Hand zusammenführen:\n{}",
+            "Never loaded as pages. Compare and merge them by hand:\n{}",
             tab.konfliktkopien.join("\n")
         ),
-        ("Im Ordner zeigen", Message::ImOrdnerZeigen(ziel)),
+        (
+            tr!("Im Ordner zeigen", "Show in folder"),
+            Message::ImOrdnerZeigen(ziel),
+        ),
     )
 }
 
@@ -641,14 +684,21 @@ fn zusatz_zahlen(tab: &ProjektTab, seite: Option<&Seite>) -> Vec<SeitenZahl> {
 
 /// Zahlenzeile: Zeilen, unsichere Stellen, Zahlen der Zusätze.
 fn zahlen_zeile<'a>(tab: &'a ProjektTab, k: &'a SeiteKurz) -> Element<'a, Message> {
-    let mut zeile = Row::new()
-        .spacing(12)
-        .align_y(Alignment::Center)
-        .push(t(anzahl(k.zeilen as usize, "Zeile", "Zeilen")).style(stil::text2));
+    let mut zeile = Row::new().spacing(12).align_y(Alignment::Center).push(
+        t(anzahl(
+            k.zeilen as usize,
+            tr!("Zeile", "line"),
+            tr!("Zeilen", "lines"),
+        ))
+        .style(stil::text2),
+    );
     if k.unsicher > 0 {
         zeile = zeile.push(hinweis(
-            t(format!("{} unsicher", k.unsicher)).style(stil::bernstein),
-            "Offene unsichere Stellen (ohne Kurzschrift)",
+            t(trf!("{} unsicher", "{} unclear", k.unsicher)).style(stil::bernstein),
+            tr!(
+                "Offene unsichere Stellen (ohne Kurzschrift)",
+                "Open unclear passages (without shorthand)"
+            ),
         ));
     }
     for z in zusatz_zahlen(tab, tab.bestand.get(&k.pfad)) {
@@ -713,7 +763,7 @@ fn karte<'a>(
     match &k.fehler {
         Some(f) => {
             spalte = spalte.push(hinweis(
-                t("nicht lesbar").color(stil::FEHLER_TEXT),
+                t(tr!("nicht lesbar", "not readable")).color(stil::FEHLER_TEXT),
                 f.as_str(),
             ))
         }
@@ -758,14 +808,16 @@ fn vorschau_karte<'a>(tab: &'a ProjektTab, bilder: &'a Bildspeicher) -> Element<
                 .get(&k.pfad)
                 .map(String::as_str)
                 .or_else(|| {
-                    tab.vorschau_gedrosselt
-                        .contains(&k.pfad)
-                        .then_some("Der Speicherort antwortet nicht")
+                    tab.vorschau_gedrosselt.contains(&k.pfad).then_some(tr!(
+                        "Der Speicherort antwortet nicht",
+                        "The storage location is not responding"
+                    ))
                 })
                 .or_else(|| {
-                    tab.vorschau_dauert
-                        .contains(&k.pfad)
-                        .then_some("Das Foto wird noch geholt …")
+                    tab.vorschau_dauert.contains(&k.pfad).then_some(tr!(
+                        "Das Foto wird noch geholt …",
+                        "The photo is still being fetched …"
+                    ))
                 });
             let innen: Element<'_, Message> = match fehler {
                 Some(f) => column![symbol(pfad::DOKUMENT, 28.0, stil::RAND), klein(f).center(),]
@@ -795,7 +847,7 @@ fn vorschau_karte<'a>(tab: &'a ProjektTab, bilder: &'a Bildspeicher) -> Element<
                         .style(stil::meldung(true)),
                 )
                 .push(
-                    button(t("erneut versuchen"))
+                    button(t(tr!("erneut versuchen", "try again")))
                         .padding([7, 16])
                         .style(stil::knopf)
                         .on_press(Message::ErneutLesen),
@@ -821,16 +873,26 @@ fn vorschau_karte<'a>(tab: &'a ProjektTab, bilder: &'a Bildspeicher) -> Element<
             let leer = seite.is_none_or(seite_leer);
             spalte = spalte.push(
                 row![
-                    button(t(if leer { "Abschreiben" } else { "Prüfen" }))
-                        .padding([8, 16])
-                        .style(stil::knopf_primaer)
-                        .on_press(Message::SeiteOeffnen(k.pfad.clone())),
+                    button(t(if leer {
+                        tr!("Abschreiben", "Transcribe")
+                    } else {
+                        tr!("Prüfen", "Review")
+                    }))
+                    .padding([8, 16])
+                    .style(stil::knopf_primaer)
+                    .on_press(Message::SeiteOeffnen(k.pfad.clone())),
                     hinweis(
-                        button(t("Foto öffnen"))
+                        button(t(tr!("Foto öffnen", "Open photo")))
                             .padding([8, 16])
                             .style(stil::knopf)
-                            .on_press(Message::FotoOeffnen(k.pfad.clone())),
-                        "Originalfoto im Bildprogramm des Systems",
+                            .on_press_maybe(
+                                (!seite.is_some_and(lesepult_kern::bilder::ohne_foto))
+                                    .then(|| Message::FotoOeffnen(k.pfad.clone())),
+                            ),
+                        tr!(
+                            "Originalfoto im Bildprogramm des Systems",
+                            "Original photo in the system’s image viewer"
+                        ),
                     ),
                 ]
                 .spacing(8),

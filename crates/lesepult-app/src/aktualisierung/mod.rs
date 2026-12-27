@@ -28,7 +28,10 @@ use gestalt::{halbfett, stil, t};
 /// Die laufende Fassung.
 pub const EIGENE: &str = env!("CARGO_PKG_VERSION");
 
-const FEHLT_FUER_SYSTEM: &str = "Für diesen Rechner gibt es keine fertige Fassung zum Laden.";
+const FEHLT_FUER_SYSTEM: sprache::Wort = sprache::Wort::neu(
+    "Für diesen Rechner gibt es keine fertige Fassung zum Laden.",
+    "There is no ready-made version to download for this computer.",
+);
 
 #[derive(Debug, Clone)]
 pub enum AktualisierungNachricht {
@@ -228,13 +231,23 @@ impl App {
         match n {
             N::Suchen => match quelle::DATEI {
                 Some(datei) => {
-                    self.melden("Suche nach einer neuen Fassung …", false, None);
+                    self.melden(
+                        tr!(
+                            "Suche nach einer neuen Fassung …",
+                            "Checking for a new version …"
+                        ),
+                        false,
+                        None,
+                    );
                     return suchen(true, datei);
                 }
                 None => self.melden(
-                    FEHLT_FUER_SYSTEM,
+                    FEHLT_FUER_SYSTEM.t(),
                     false,
-                    Some(("Zur Download-Seite", nachricht(N::Seite))),
+                    Some((
+                        tr!("Zur Download-Seite", "Go to download page"),
+                        nachricht(N::Seite),
+                    )),
                 ),
             },
             N::Gefunden {
@@ -257,7 +270,14 @@ impl App {
                         self.meldung = None;
                         self.aktualisierungsdialog_zeigen();
                     } else {
-                        self.melden(format!("Lesepult ist aktuell ({EIGENE})."), false, None);
+                        self.melden(
+                            trf!(
+                                "Lesepult ist aktuell ({EIGENE}).",
+                                "Lesepult is up to date ({EIGENE})."
+                            ),
+                            false,
+                            None,
+                        );
                     }
                 }
                 return self.einstellungen_speichern();
@@ -267,9 +287,15 @@ impl App {
             N::Gefunden {
                 ergebnis: Err(e), ..
             } => self.melden(
-                format!("Ob es eine neue Fassung gibt, lässt sich gerade nicht feststellen ({e})."),
+                trf!(
+                    "Ob es eine neue Fassung gibt, lässt sich gerade nicht feststellen ({e}).",
+                    "Cannot check for a new version right now ({e})."
+                ),
                 true,
-                Some(("Zur Download-Seite", nachricht(N::Seite))),
+                Some((
+                    tr!("Zur Download-Seite", "Go to download page"),
+                    nachricht(N::Seite),
+                )),
             ),
             N::Zeigen => self.aktualisierungsdialog_zeigen(),
             N::Spaeter => {
@@ -322,8 +348,9 @@ impl App {
             }
             N::SeiteOffen(Ok(())) => {}
             N::SeiteOffen(Err(e)) => self.melden(
-                format!(
+                trf!(
                     "Der Browser öffnet sich nicht ({e}). Die Seite: {}",
+                    "The browser does not open ({e}). The page: {}",
                     quelle::SEITE
                 ),
                 true,
@@ -336,15 +363,24 @@ impl App {
             N::Neugestartet(None) => {}
             N::Neugestartet(Some(v)) if v == EIGENE => {
                 self.melden(
-                    format!("Lesepult ist jetzt auf dem neuesten Stand ({v})."),
+                    trf!(
+                        "Lesepult ist jetzt auf dem neuesten Stand ({v}).",
+                        "Lesepult is now up to date ({v})."
+                    ),
                     false,
                     None,
                 );
             }
             N::Neugestartet(Some(v)) => self.melden(
-                format!("Die Aktualisierung auf {v} hat nicht geklappt. Es läuft weiter {EIGENE}."),
+                trf!(
+                    "Die Aktualisierung auf {v} hat nicht geklappt. Es läuft weiter {EIGENE}.",
+                    "The update to {v} did not work. You are still running {EIGENE}."
+                ),
                 true,
-                Some(("Zur Download-Seite", nachricht(N::Seite))),
+                Some((
+                    tr!("Zur Download-Seite", "Go to download page"),
+                    nachricht(N::Seite),
+                )),
             ),
         }
         Task::none()
@@ -410,66 +446,72 @@ pub fn dialog(app: &App) -> Element<'_, Message> {
     let groesse = f.map_or(1, |f| f.groesse.max(1));
     let kopf = Column::new()
         .spacing(10)
-        .push(halbfett(format!("Lesepult {version} ist da"), 16))
-        .push(t(format!("Du hast {EIGENE}.")));
+        .push(halbfett(
+            trf!(
+                "Lesepult {version} ist da",
+                "Lesepult {version} is available"
+            ),
+            16,
+        ))
+        .push(t(trf!("Du hast {EIGENE}.", "You have {EIGENE}.")));
     let (inhalt, knoepfe) = match &app.aktualisierung.phase {
         Phase::Ruhe => (
-            kopf.push(t(format!(
-                "Lesepult speichert, schließt sich kurz und startet neu. Dafür werden {} MB geladen.",
+            kopf.push(t(trf!(
+                "Lesepult speichert, schließt sich kurz und startet neu. Dafür werden {} MB geladen.", "Lesepult saves, closes briefly and restarts. This downloads {} MB.",
                 mb(groesse)
             ))),
             vec![
-                knopf("Was ist neu?", N::Seite, false),
-                knopf("Später", N::Spaeter, false),
-                knopf("Jetzt aktualisieren", N::Jetzt, true),
+                knopf(tr!("Was ist neu?", "What’s new?"), N::Seite, false),
+                knopf(tr!("Später", "Later"), N::Spaeter, false),
+                knopf(tr!("Jetzt aktualisieren", "Update now"), N::Jetzt, true),
             ],
         ),
         Phase::Unmoeglich(grund) => (
             kopf.push(t(grund)).push(t(
-                "Du kannst die neue Fassung selbst von der Download-Seite laden.",
+                tr!("Du kannst die neue Fassung selbst von der Download-Seite laden.", "You can download the new version yourself from the download page."),
             )),
             vec![
-                knopf("Später", N::Spaeter, false),
-                knopf("Zur Download-Seite", N::Seite, true),
+                knopf(tr!("Später", "Later"), N::Spaeter, false),
+                knopf(tr!("Zur Download-Seite", "Go to download page"), N::Seite, true),
             ],
         ),
         Phase::Laedt { bytes, .. } => (
             kopf.push(t(if *bytes >= groesse {
-                "Geladen, wird geprüft …".to_owned()
+                tr!("Geladen, wird geprüft …", "Downloaded, checking …").to_owned()
             } else {
-                format!("{} von {} MB geladen", bytes / 1_000_000, mb(groesse))
+                trf!("{} von {} MB geladen", "{} of {} MB downloaded", bytes / 1_000_000, mb(groesse))
             }))
             .push(
                 progress_bar(0.0..=groesse as f32, *bytes as f32)
                     .style(stil::fortschritt)
                     .girth(6),
             )
-            .push(t("Danach speichert Lesepult und startet neu.")),
-            vec![knopf("Abbrechen", N::Abbrechen, false)],
+            .push(t(tr!("Danach speichert Lesepult und startet neu.", "Lesepult then saves and restarts."))),
+            vec![knopf(tr!("Abbrechen", "Cancel"), N::Abbrechen, false)],
         ),
         Phase::Fehler(grund) => (
-            kopf.push(t(format!("Das hat nicht geklappt: {grund}")))
+            kopf.push(t(trf!("Das hat nicht geklappt: {grund}", "That did not work: {grund}")))
                 .push(t(
-                    "Deine Fassung ist unverändert. Du kannst die neue auch selbst von der Download-Seite laden.",
+                    tr!("Deine Fassung ist unverändert. Du kannst die neue auch selbst von der Download-Seite laden.", "Your version is unchanged. You can also download the new one yourself from the download page."),
                 )),
             vec![
-                knopf("Später", N::Spaeter, false),
-                knopf("Noch einmal versuchen", N::Jetzt, false),
-                knopf("Zur Download-Seite", N::Seite, true),
+                knopf(tr!("Später", "Later"), N::Spaeter, false),
+                knopf(tr!("Noch einmal versuchen", "Try again"), N::Jetzt, false),
+                knopf(tr!("Zur Download-Seite", "Go to download page"), N::Seite, true),
             ],
         ),
         Phase::Bereit(_) => (
             kopf.push(t(
-                "Die neue Fassung ist geladen. Lesepult speichert, schließt sich kurz und startet neu.",
+                tr!("Die neue Fassung ist geladen. Lesepult speichert, schließt sich kurz und startet neu.", "The new version has been downloaded. Lesepult saves, closes briefly and restarts."),
             )),
             vec![
-                knopf("Später", N::Spaeter, false),
-                knopf("Jetzt neu starten", N::Jetzt, true),
+                knopf(tr!("Später", "Later"), N::Spaeter, false),
+                knopf(tr!("Jetzt neu starten", "Restart now"), N::Jetzt, true),
             ],
         ),
     };
     gestalt::dialog(
-        "Neue Fassung",
+        tr!("Neue Fassung", "New version"),
         None,
         inhalt.into(),
         knoepfe,

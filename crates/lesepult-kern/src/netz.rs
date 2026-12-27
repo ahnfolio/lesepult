@@ -28,10 +28,10 @@ pub enum NetzFehler {
 /// Zu Linux gehört curl nicht immer.
 fn curl_fehlt(e: &io::Error) -> String {
     if e.kind() == io::ErrorKind::NotFound {
-        "das Hilfsprogramm „curl“ fehlt; unter Ubuntu, Debian und Linux Mint: sudo apt install curl"
+        tr!("das Hilfsprogramm „curl“ fehlt; unter Ubuntu, Debian und Linux Mint: sudo apt install curl", "the helper program “curl” is missing; on Ubuntu, Debian and Linux Mint: sudo apt install curl")
             .into()
     } else {
-        format!("curl startet nicht: {e}")
+        trf!("curl startet nicht: {e}", "curl does not start: {e}")
     }
 }
 

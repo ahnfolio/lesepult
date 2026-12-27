@@ -16,6 +16,7 @@ use lesepult_kern::aufbereiten::regelwerk::{
 };
 use lesepult_kern::aufbereiten::vergleich::{Angaben, FallArt, angaben};
 
+use super::anzeige;
 use super::fragen::{Stelle, datum_lang, zahlwort};
 use super::regeln::{RegelNachricht, Regelfenster, Seite};
 use super::{Ansicht, Umfang};
@@ -145,6 +146,7 @@ pub struct Vergleich {
     pub frage: String,
     /// Was die Verschiedenen unterscheidet, je Satz.
     pub hinweis: Vec<String>,
+    /// Deutsch; gezeigt wird [`anzeige::feld`].
     pub felder: Vec<&'static str>,
     pub spalten: Vec<Spalte>,
     /// So viele Personen der Abschrift heißen so.
@@ -222,7 +224,7 @@ fn gewaehlter_name(m: &Mensch, n: &[Nennung]) -> Option<(String, String)> {
 }
 
 fn name_von(m: &Mensch, n: &[Nennung]) -> String {
-    gewaehlter_name(m, n).map_or_else(|| "Ohne Namen".into(), |n| zusammen(&n))
+    gewaehlter_name(m, n).map_or_else(|| tr!("Ohne Namen", "No name").into(), |n| zusammen(&n))
 }
 
 fn einmal<T: PartialEq>(werte: impl IntoIterator<Item = T>) -> Vec<T> {
@@ -256,18 +258,18 @@ fn wo_genannt(n: &[Nennung]) -> String {
     let arten = einmal(n.iter().map(|(e, _)| e.geschrieben.art.as_str()));
     let viele = n.len() != 1;
     let art = match (arten.as_slice(), viele) {
-        (["Taufe"], false) => "Taufe",
-        (["Taufe"], true) => "Taufen",
-        (["Trauung"], false) => "Trauung",
-        (["Trauung"], true) => "Trauungen",
-        (["Tod"], false) => "Sterbeeintrag",
-        (["Tod"], true) => "Sterbeeinträgen",
-        (_, false) => "Eintrag",
-        (_, true) => "Einträgen",
+        (["Taufe"], false) => tr!("Taufe", "baptism"),
+        (["Taufe"], true) => tr!("Taufen", "baptisms"),
+        (["Trauung"], false) => tr!("Trauung", "marriage"),
+        (["Trauung"], true) => tr!("Trauungen", "marriages"),
+        (["Tod"], false) => tr!("Sterbeeintrag", "death entry"),
+        (["Tod"], true) => tr!("Sterbeeinträgen", "death entries"),
+        (_, false) => tr!("Eintrag", "entry"),
+        (_, true) => tr!("Einträgen", "entries"),
     };
     match rollen.as_slice() {
-        [r] => format!("{r} in {} {art}", n.len()),
-        _ => format!("in {} {art}", n.len()),
+        [r] => format!("{} in {} {art}", anzeige::rolle(r), n.len()),
+        _ => trf!("in {} {art}", "in {} {art}", n.len()),
     }
 }
 
@@ -281,9 +283,9 @@ fn kennzeichen(n: &[Nennung]) -> String {
     let beruf = a.iter().find_map(|a| a.beruf.clone());
     let haus = a.iter().find_map(|a| a.haus.clone()).map(|h| h.0);
     match (beruf, haus) {
-        (Some(b), Some(h)) => format!("{b} in Haus {h}"),
+        (Some(b), Some(h)) => trf!("{b} in Haus {h}", "{b} in house {h}"),
         (Some(b), None) => b,
-        (None, Some(h)) => format!("Haus {h}"),
+        (None, Some(h)) => trf!("Haus {h}", "House {h}"),
         (None, None) => zeitraum(jahre(n)).map_or_else(|| wo_genannt(n), zeit_text),
     }
 }
@@ -312,9 +314,14 @@ pub(super) fn karten(f: &Fassung) -> Vec<Karte> {
                     .flat_map(|(m, _)| m.moeglich.iter().copied().chain(m.hausperson))
                     .collect();
                 let dazu = match haus.len() {
-                    0 => fall.gruende.first().cloned(),
-                    1 => Some("1 Person der Hausgeschichte".into()),
-                    n => Some(format!("{n} Personen der Hausgeschichte")),
+                    0 => fall.gruende.first().map(|g| anzeige::grund_text(g)),
+                    1 => Some(
+                        tr!("1 Person der Hausgeschichte", "1 person in Hausgeschichte").into(),
+                    ),
+                    n => Some(trf!(
+                        "{n} Personen der Hausgeschichte",
+                        "{n} persons in Hausgeschichte"
+                    )),
                 };
                 let unter = [Some(wo_genannt(&alle)), dazu];
                 (
@@ -324,7 +331,7 @@ pub(super) fn karten(f: &Fassung) -> Vec<Karte> {
             } else if mehrere {
                 let je: Vec<String> = menschen.iter().map(|(_, n)| kennzeichen(n)).collect();
                 (
-                    format!("{name}, {} Personen", menschen.len()),
+                    trf!("{name}, {} Personen", "{name}, {} persons", menschen.len()),
                     je.join(", "),
                 )
             } else {
@@ -335,7 +342,7 @@ pub(super) fn karten(f: &Fassung) -> Vec<Karte> {
                             && p.ort.rolle.to_lowercase().contains("verstorb")
                     })
                     .and_then(|(e, p)| angaben(e, p).jahr)
-                    .map(|j| format!("gestorben {j}"));
+                    .map(|j| trf!("gestorben {j}", "died {j}"));
                 let wann = tot.or_else(|| zeitraum(jahre(&alle)).map(zeit_text));
                 let unter = [Some(wo_genannt(&alle)), wann];
                 (
@@ -564,8 +571,8 @@ fn zeichen(i: usize, n: usize, passt: impl Fn(usize) -> Option<bool>) -> Zeichen
 fn kinder_text(k: &[String]) -> String {
     match k {
         [] => String::new(),
-        [eins] => format!("Kind {eins}"),
-        viele => format!("Kinder {}", viele.join(", ")),
+        [eins] => trf!("Kind {eins}", "Child {eins}"),
+        viele => trf!("Kinder {}", "Children {}", viele.join(", ")),
     }
 }
 
@@ -609,17 +616,17 @@ fn spalte_nennungen(n: &[Nennung]) -> Option<(Spalte, Merkmale)> {
     let beruf = alle.iter().find_map(|a| a.beruf.clone());
     let name = s.namen.first().map(zusammen);
     s.person = name.into_iter().chain(beruf).collect::<Vec<_>>().join(", ");
-    let art = e.geschrieben.art.as_str();
+    let art = anzeige::art(&e.geschrieben.art);
     let zeit = zeitraum(alle.iter().filter_map(|a| a.jahr));
     if n.len() == 1 {
         s.titel = match &alle[0].kind {
-            Some(k) => format!("{} von {k}", p.ort.rolle),
-            None => p.ort.rolle.clone(),
+            Some(k) => trf!("{} von {k}", "{} of {k}", anzeige::rolle(&p.ort.rolle)),
+            None => anzeige::rolle(&p.ort.rolle).to_owned(),
         };
         s.unter = match e.datum.wert.as_deref() {
-            Some(d) if d.len() > 7 => format!("{art} am {}", datum_lang(d)),
+            Some(d) if d.len() > 7 => trf!("{art} am {}", "{art} on {}", datum_lang(d)),
             Some(d) => format!("{art} {}", datum_lang(d)),
-            None => format!("{art} ohne Datum"),
+            None => trf!("{art} ohne Datum", "{art}, no date"),
         };
     } else {
         s.titel = wo_genannt(n);
@@ -673,8 +680,13 @@ fn spalte_haus(b: &Besitzerbestand, id: i64) -> Option<(Spalte, Merkmale)> {
     let p = b.person(id)?;
     let mut s = leere_spalte(Wer::Haus(b.verweis(p)));
     s.titel = match p.nennungen.first() {
-        Some(n) => format!("{} von Haus {}", n.rolle, n.nummer),
-        None => "Ohne Haus".into(),
+        Some(n) => trf!(
+            "{} von Haus {}",
+            "{} of house {}",
+            anzeige::rolle(&n.rolle),
+            n.nummer
+        ),
+        None => tr!("Ohne Haus", "No house").into(),
     };
     s.unter = p.name();
     s.person = hausperson_titel(p);
@@ -715,14 +727,14 @@ fn hauskarte(b: &Besitzerbestand, id: i64, zugeordnet: bool) -> Option<Hauskarte
     let mut zeilen = einmal(
         p.nennungen
             .iter()
-            .map(|n| format!("Haus {}: {}", n.nummer, quelle_text(n))),
+            .map(|n| trf!("Haus {}: {}", "House {}: {}", n.nummer, quelle_text(n))),
     );
     if let Some(v) = p.vater.and_then(|v| b.person(v)) {
-        zeilen.push(format!("Vater: {}", v.name()));
+        zeilen.push(trf!("Vater: {}", "Father: {}", v.name()));
     }
     let kinder = kindernamen(b, p);
     if !kinder.is_empty() {
-        zeilen.push(format!("Kinder: {}", kinder.join(", ")));
+        zeilen.push(trf!("Kinder: {}", "Children: {}", kinder.join(", ")));
     }
     Some(Hauskarte {
         id,
@@ -738,9 +750,9 @@ fn felder_fuellen(spalten: &mut [(Spalte, Merkmale)], frau: bool, regeln: &Regel
     for (i, (s, m)) in spalten.iter().enumerate() {
         let andere = |j: usize| &spalten[j].1;
         let nichts = if m.haus {
-            "dort nicht erfasst"
+            tr!("dort nicht erfasst", "not recorded there")
         } else {
-            "nicht genannt"
+            tr!("nicht genannt", "not named")
         };
         let feld = |werte: Vec<String>, z: Zeichen, warnung: &str| {
             let leer = werte.is_empty();
@@ -781,9 +793,21 @@ fn felder_fuellen(spalten: &mut [(Spalte, Merkmale)], frau: bool, regeln: &Regel
         // Abstand zur ersten Spalte.
         if let (Some(a), Some(b), false) = (spalten[0].1.zeit, m.zeit, m.haus || i == 0) {
             let j = luecke(a, b);
-            let wort = if j == 1 { "Jahr" } else { "Jahre" };
-            let wann = if b.0 > a.1 { "später" } else { "früher" };
-            let gut = if j > GENERATION { "" } else { ", das passt" };
+            let wort = if j == 1 {
+                tr!("Jahr", "year")
+            } else {
+                tr!("Jahre", "years")
+            };
+            let wann = if b.0 > a.1 {
+                tr!("später", "later")
+            } else {
+                tr!("früher", "earlier")
+            };
+            let gut = if j > GENERATION {
+                ""
+            } else {
+                tr!(", das passt", ", which fits")
+            };
             if j > 0 {
                 genannt.dazu = format!("{j} {wort} {wann}{gut}");
             }
@@ -810,7 +834,7 @@ fn felder_fuellen(spalten: &mut [(Spalte, Merkmale)], frau: bool, regeln: &Regel
                 .flat_map(|s| &s.1.kinder_jahre)
                 .find(|(k, _)| m.kinder.contains(k));
             if let Some((_, j)) = jahr {
-                familie.dazu = format!("passt zur Taufe {j}");
+                familie.dazu = trf!("passt zur Taufe {j}", "fits the baptism {j}");
             }
         }
         alle.push(vec![
@@ -818,24 +842,28 @@ fn felder_fuellen(spalten: &mut [(Spalte, Merkmale)], frau: bool, regeln: &Regel
                 s.geschrieben.clone(),
                 zeichen(i, n, namen),
                 if aehnlich {
-                    "andere Schreibweise"
+                    tr!("andere Schreibweise", "different spelling")
                 } else {
-                    "anderer Name"
+                    tr!("anderer Name", "different name")
                 },
             ),
             feld(
                 einmal(m.haeuser.iter().map(|h| h.0.clone())),
                 zeichen(i, n, |j| haus_passt(m, andere(j))),
-                "anderes Haus",
+                tr!("anderes Haus", "different house"),
             ),
-            feld(m.berufe.clone(), zeichen(i, n, berufe), "anderer Beruf"),
+            feld(
+                m.berufe.clone(),
+                zeichen(i, n, berufe),
+                tr!("anderer Beruf", "different occupation"),
+            ),
             feld(
                 partner.collect(),
                 zeichen(i, n, |j| partner_passt(m, andere(j))),
                 if frau {
-                    "anderer Ehemann"
+                    tr!("anderer Ehemann", "different husband")
                 } else {
-                    "andere Ehefrau"
+                    tr!("andere Ehefrau", "different wife")
                 },
             ),
             genannt,
@@ -865,15 +893,34 @@ fn getrennt(a: &Wer, b: &Wer, regeln: &Regelwerk) -> bool {
 fn frage(spalten: &[(Spalte, Merkmale)], rollen: &[&str]) -> String {
     let n = spalten.iter().filter(|s| !s.1.haus).count();
     if n < 2 {
-        return "Kennt die Hausgeschichte diese Person?".into();
+        return tr!(
+            "Kennt die Hausgeschichte diese Person?",
+            "Does Hausgeschichte know this person?"
+        )
+        .into();
     }
-    let oft = if n == 2 { "beide Male" } else { "jedes Mal" };
+    let oft = if n == 2 {
+        tr!("beide Male", "both times")
+    } else {
+        tr!("jedes Mal", "every time")
+    };
     match rollen {
         [r] => {
-            let der = if ist_frau(r) { "die" } else { "der" };
-            format!("Ist {der} {r} {oft} dieselbe Person?")
+            let der = if ist_frau(r) {
+                tr!("die", "the")
+            } else {
+                tr!("der", "the")
+            };
+            let r = anzeige::rolle_im_satz(r);
+            trf!(
+                "Ist {der} {r} {oft} dieselbe Person?",
+                "Is {der} {r} the same person {oft}?"
+            )
         }
-        _ => format!("Ist das {oft} dieselbe Person?"),
+        _ => trf!(
+            "Ist das {oft} dieselbe Person?",
+            "Is this the same person {oft}?"
+        ),
     }
 }
 
@@ -981,7 +1028,7 @@ fn vergleichen(
             .get_mut(1)
             .filter(|f| f.zeichen == Zeichen::Warnung)
         {
-            f.dazu = "umgezogen?".into();
+            f.dazu = tr!("umgezogen?", "moved?").into();
         }
     }
 
@@ -998,7 +1045,14 @@ fn vergleichen(
     let mut hinweis = Vec::new();
     let frage = if nebeneinander {
         if !gruende.is_empty() {
-            hinweis.push(format!("{}.", gruende.join(", ")));
+            hinweis.push(format!(
+                "{}.",
+                gruende
+                    .iter()
+                    .map(|g| anzeige::grund_text(g))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
         }
         let dort: Vec<i64> = spalten
             .iter()
@@ -1006,12 +1060,22 @@ fn vergleichen(
             .map(|h| h.id)
             .collect();
         if dort.len() == menschen.len() && einmal(dort).len() == menschen.len() {
-            hinweis.push(format!("Auch die Hausgeschichte kennt {wort}."));
+            hinweis.push(trf!(
+                "Auch die Hausgeschichte kennt {wort}.",
+                "Hausgeschichte also knows {wort}."
+            ));
         }
-        format!("Gleicher Name, {wort} verschiedene Personen")
+        trf!(
+            "Gleicher Name, {wort} verschiedene Personen",
+            "Same name, {wort} different persons"
+        )
     } else if art == FallArt::Erledigt && !selbst && menschen.len() == 1 && je[0].len() > 1 {
         let name = name_von(menschen[0], &je[0]);
-        format!("{name}: eine Person in {} Einträgen", je[0].len())
+        trf!(
+            "{name}: eine Person in {} Einträgen",
+            "{name}: one person in {} entries",
+            je[0].len()
+        )
     } else {
         frage(&spalten, &rollen)
     };

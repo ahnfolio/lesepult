@@ -49,7 +49,7 @@ pub(super) fn lesezeit(gelesen: &str, jetzt: &str) -> Option<String> {
     let teil = |von: usize, bis: usize| gelesen.get(von..bis);
     let uhr = format!("{}:{}", teil(9, 11)?, teil(11, 13)?);
     let tag = if teil(0, 8) == jetzt.get(0..8) {
-        "heute".into()
+        tr!("heute", "today").into()
     } else {
         datum_lang(&format!("{}-{}-{}", teil(0, 4)?, teil(4, 6)?, teil(6, 8)?))
     };
@@ -64,7 +64,13 @@ fn lesen(
     Task::perform(
         blockierend_ergebnis(move || {
             mit_frist_ergebnis(frist, move || aus_projektdatei(&pfad))
-                .map_err(|_| "Der Speicherort antwortet nicht.".to_string())?
+                .map_err(|_| {
+                    tr!(
+                        "Der Speicherort antwortet nicht.",
+                        "The storage location does not respond."
+                    )
+                    .to_string()
+                })?
                 .map(Arc::new)
         }),
         move |r| senden(danach(r)),
@@ -93,8 +99,11 @@ impl App {
         Task::perform(
             async move {
                 let mut d = rfd::AsyncFileDialog::new()
-                    .set_title("Projektdatei der Hausgeschichte wählen")
-                    .add_filter("Hausgeschichte", &["hausgeschichte"]);
+                    .set_title(tr!(
+                        "Projektdatei der Hausgeschichte wählen",
+                        "Choose the Hausgeschichte project file"
+                    ))
+                    .add_filter(tr!("Hausgeschichte", "Hausgeschichte"), &["hausgeschichte"]);
                 if let Some(s) = start {
                     d = d.set_directory(s);
                 }
@@ -179,7 +188,7 @@ impl App {
                 }
                 if gewaehlt {
                     let name = pfad.file_name().unwrap_or_default().to_string_lossy();
-                    let text = format!("Hausgeschichte: {name}");
+                    let text = trf!("Hausgeschichte: {name}", "Hausgeschichte: {name}");
                     self.einstellungen.hausgeschichte_merken(&daten, Some(pfad));
                     if automatisch {
                         self.einstellungen
@@ -190,9 +199,15 @@ impl App {
                 }
             }
             Err(e) => self.melden(
-                format!("Die Hausgeschichte ist nicht geladen: {e}"),
+                trf!(
+                    "Die Hausgeschichte ist nicht geladen: {e}",
+                    "Hausgeschichte is not loaded: {e}"
+                ),
                 true,
-                Some(("Datei wählen …", senden(N::HausWaehlen))),
+                Some((
+                    tr!("Datei wählen …", "Choose file …"),
+                    senden(N::HausWaehlen),
+                )),
             ),
         }
         Task::none()

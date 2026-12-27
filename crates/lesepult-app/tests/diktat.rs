@@ -119,7 +119,11 @@ fn sprechen_schreibt_an_die_marke() {
             ""
         ]
     );
-    assert_eq!(schritte(&app), [diktat::SCHRITT; 3], "je Stück ein Schritt");
+    assert_eq!(
+        schritte(&app),
+        [diktat::SCHRITT.t(); 3],
+        "je Stück ein Schritt"
+    );
     dienst(&mut app, nr, Meldung::Aus(None));
     assert_eq!(stand(&app), Anzeige::Aus);
 }
@@ -157,7 +161,7 @@ fn rueckgaengig_nur_das_letzte_stueck() {
     assert_eq!(texte(&app), ["Anna Maria", ""], "Getipptes bleibt");
     assert_eq!(marke(&app), Marke { zeile: 0, pos: 10 });
     sagen(&mut app, nr, "rückgängig");
-    assert_eq!(meldung(&app), diktat::NICHTS_ZURUECK);
+    assert_eq!(meldung(&app), diktat::NICHTS_ZURUECK.t());
     assert_eq!(texte(&app)[0], "Anna Maria");
     // nur die Marke versetzt
     sagen(&mut app, nr, "neue Zeile");
@@ -169,7 +173,7 @@ fn rueckgaengig_nur_das_letzte_stueck() {
     tippen(&mut app, "s");
     sagen(&mut app, nr, "rückgängig");
     assert_eq!(texte(&app)[0], "Anna Maria Müllers");
-    assert_eq!(meldung(&app), diktat::SEITDEM_GEAENDERT);
+    assert_eq!(meldung(&app), diktat::SEITDEM_GEAENDERT.t());
 }
 
 /// Zwischen zwei Stücken getippt: Das zweite „rückgängig“ nimmt nichts Getipptes mit.
@@ -184,7 +188,7 @@ fn rueckgaengig_nie_getipptes() {
     assert_eq!(texte(&app), ["Johann GETIPPT"]);
     sagen(&mut app, nr, "rückgängig");
     assert_eq!(texte(&app), ["Johann GETIPPT"]);
-    assert_eq!(meldung(&app), diktat::SEITDEM_GEAENDERT);
+    assert_eq!(meldung(&app), diktat::SEITDEM_GEAENDERT.t());
 }
 
 /// Was nicht auf die Seite kann, hält das Schließen einmal auf und steht im Dialog.
@@ -306,7 +310,7 @@ fn seitenwechsel_wartet_auf_den_rest() {
     let (d, mut app) = app(&[""]);
     let nr = app.diktat_beginnen().unwrap();
     senden(&mut app, Message::SeiteOeffnen("S02.json".into()));
-    assert_eq!(meldung(&app), diktat::REST);
+    assert_eq!(meldung(&app), diktat::REST.t());
     let rel = |app: &App| app.projekt().unwrap().offen.as_ref().unwrap().rel.clone();
     assert_eq!(rel(&app), "S01.json");
     sagen(&mut app, nr, "Johann buchstabieren ha a");
@@ -385,19 +389,19 @@ fn knopf_nur_wo_er_hingehoert() {
     senden(&mut app, Message::MeldungSchliessen);
     assert!(da(&app).unwrap().gedrueckt);
     umschalten(&mut app);
-    assert_eq!(da(&app).unwrap().grund.as_deref(), Some(diktat::REST));
+    assert_eq!(da(&app).unwrap().grund.as_deref(), Some(diktat::REST.t()));
     dienst(&mut app, nr, Meldung::Aus(None));
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
     assert!(da(&app).is_none());
     umschalten(&mut app);
-    assert_eq!(meldung(&app), diktat::NUR_ABSCHREIBEN);
+    assert_eq!(meldung(&app), diktat::NUR_ABSCHREIBEN.t());
     // ohne den Zusatz
     let ohne = gemeinsam::freies_projekt(d.path(), "Ohne");
     senden(&mut app, Message::OeffnenGewaehlt(Some(ohne)));
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Abschreiben));
     assert!(da(&app).is_none());
     assert!(app.diktat_beginnen().is_none());
-    assert_eq!(meldung(&app), diktat::KEIN_ZUSATZ);
+    assert_eq!(meldung(&app), diktat::KEIN_ZUSATZ.t());
 }
 
 #[test]

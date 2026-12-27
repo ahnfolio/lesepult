@@ -131,9 +131,12 @@ impl Uebergabe {
 
     pub(super) fn ausstehend(&self) -> Option<&'static str> {
         if self.antworten > 0 {
-            Some("1 Antwort wird gespeichert")
+            Some(tr!("1 Antwort wird gespeichert", "1 answer is being saved"))
         } else if self.laeuft.is_some() || self.auftrag.is_some() {
-            Some("wird an die Hausgeschichte übergeben")
+            Some(tr!(
+                "wird an die Hausgeschichte übergeben",
+                "is being handed over to Hausgeschichte"
+            ))
         } else {
             None
         }
@@ -147,10 +150,15 @@ impl Uebergabe {
     /// Für die Fußzeile.
     pub(super) fn stand(&self) -> Option<String> {
         if self.laeuft.is_some() || self.auftrag.is_some() || self.wartet.is_some() {
-            Some("wird übergeben …".into())
+            Some(tr!("wird übergeben …", "handing over …").into())
         } else {
-            (self.automatisch && !self.zeit.is_empty())
-                .then(|| format!("An die Hausgeschichte übergeben: {}", self.zeit))
+            (self.automatisch && !self.zeit.is_empty()).then(|| {
+                trf!(
+                    "An die Hausgeschichte übergeben: {}",
+                    "Handed over to Hausgeschichte: {}",
+                    self.zeit
+                )
+            })
         }
     }
 
@@ -239,15 +247,27 @@ impl Aufbereiten {
     fn haelt_auf(&self, t: &ProjektTab) -> Option<&'static str> {
         let Some(ablage) = &self.ablage else {
             return Some(if self.ladefehler.is_some() {
-                "Die Antworten sind nicht geladen."
+                tr!(
+                    "Die Antworten sind nicht geladen.",
+                    "The answers are not loaded."
+                )
             } else {
-                "Die Abschrift wird noch gelesen …"
+                tr!(
+                    "Die Abschrift wird noch gelesen …",
+                    "The transcription is still being read …"
+                )
             });
         };
         if !ablage.fehler.is_empty() {
-            Some("Nicht alle Antworten sind geladen.")
+            Some(tr!(
+                "Nicht alle Antworten sind geladen.",
+                "Not all answers are loaded."
+            ))
         } else if self.schreibfehler.is_some() {
-            Some("Antworten sind nicht gespeichert.")
+            Some(tr!(
+                "Antworten sind nicht gespeichert.",
+                "Answers are not saved."
+            ))
         } else if t.laedt.is_some()
             || self.laedt
             || self.fassung.is_none()
@@ -255,9 +275,12 @@ impl Aufbereiten {
             || self.veraltet
             || self.bestand_nr != Some(t.bestand_nr())
         {
-            Some("Die Abschrift wird noch gelesen …")
+            Some(tr!(
+                "Die Abschrift wird noch gelesen …",
+                "The transcription is still being read …"
+            ))
         } else if self.ausstehend().is_some() || self.uebergabe.antworten > 0 {
-            Some("Antworten werden gespeichert …")
+            Some(tr!("Antworten werden gespeichert …", "Saving answers …"))
         } else {
             None
         }
@@ -294,19 +317,44 @@ impl Aufbereiten {
             .karten(FallArt::Vergleichen, &umfang)
             .count();
         [
-            (kuerzel, "Abkürzung", "Abkürzungen"),
-            (fragen.len(), "fehlende Angabe", "fehlende Angaben"),
-            (vergleiche, "Personenvergleich", "Personenvergleiche"),
-            (namen, "unsicherer Name", "unsichere Namen"),
+            (
+                kuerzel,
+                tr!("Abkürzung", "abbreviation"),
+                tr!("Abkürzungen", "abbreviations"),
+            ),
+            (
+                fragen.len(),
+                tr!("fehlende Angabe", "missing detail"),
+                tr!("fehlende Angaben", "missing details"),
+            ),
+            (
+                vergleiche,
+                tr!("Personenvergleich", "comparison of persons"),
+                tr!("Personenvergleiche", "comparisons of persons"),
+            ),
+            (
+                namen,
+                tr!("unsicherer Name", "uncertain name"),
+                tr!("unsichere Namen", "uncertain names"),
+            ),
             (
                 unlesbar,
-                "Eintrag mit Unlesbarem",
-                "Einträge mit Unlesbarem",
+                tr!("Eintrag mit Unlesbarem", "entry with something illegible"),
+                tr!(
+                    "Einträge mit Unlesbarem",
+                    "entries with something illegible"
+                ),
             ),
             (
                 kurzschrift,
-                "Eintrag mit ungelesener Kurzschrift",
-                "Einträge mit ungelesener Kurzschrift",
+                tr!(
+                    "Eintrag mit ungelesener Kurzschrift",
+                    "entry with unread shorthand"
+                ),
+                tr!(
+                    "Einträge mit ungelesener Kurzschrift",
+                    "entries with unread shorthand"
+                ),
             ),
         ]
         .into_iter()
@@ -410,9 +458,15 @@ impl App {
                 return Task::perform(
                     async move {
                         rfd::AsyncFileDialog::new()
-                            .set_title("Übergabedatei speichern")
+                            .set_title(tr!("Übergabedatei speichern", "Save handover file"))
                             .set_file_name(format!("{titel}{ENDUNG}"))
-                            .add_filter("Übergabe an die Hausgeschichte", &["json"])
+                            .add_filter(
+                                tr!(
+                                    "Übergabe an die Hausgeschichte",
+                                    "Handover to Hausgeschichte"
+                                ),
+                                &["json"],
+                            )
                             .save_file()
                             .await
                             .map(|h| h.path().to_path_buf())
@@ -467,7 +521,10 @@ impl App {
                 match ergebnis {
                     Ok(k) => a.uebergabe.kennungen = Some(k),
                     Err(e) => self.melden(
-                        format!("Deine Antwort ist nicht gespeichert: {e}"),
+                        trf!(
+                            "Deine Antwort ist nicht gespeichert: {e}",
+                            "Your answer is not saved: {e}"
+                        ),
                         true,
                         None,
                     ),
@@ -516,17 +573,26 @@ impl App {
                 }
                 let name = e.pfad.file_name().unwrap_or_default().to_string_lossy();
                 self.melden(
-                    format!("„{name}“ ist gespeichert. Lies die Datei in der Hausgeschichte ein."),
+                    trf!(
+                        "„{name}“ ist gespeichert. Lies die Datei in der Hausgeschichte ein.",
+                        "“{name}” is saved. Import the file in Hausgeschichte."
+                    ),
                     false,
-                    Some(("Im Ordner zeigen", Message::ImOrdnerZeigen(e.pfad.clone()))),
+                    Some((
+                        tr!("Im Ordner zeigen", "Show in folder"),
+                        Message::ImOrdnerZeigen(e.pfad.clone()),
+                    )),
                 );
             }
             Err(e) => {
                 let nochmal = senden(N::Uebergabe(UebergabeNachricht::Nochmal(tab)));
                 self.melden(
-                    format!("Nicht an die Hausgeschichte übergeben: {e}"),
+                    trf!(
+                        "Nicht an die Hausgeschichte übergeben: {e}",
+                        "Not handed over to Hausgeschichte: {e}"
+                    ),
                     true,
-                    automatisch.then_some(("Erneut versuchen", nochmal)),
+                    automatisch.then_some((tr!("Erneut versuchen", "Try again"), nochmal)),
                 );
             }
         }
@@ -634,8 +700,8 @@ impl App {
                     let (neu, gewaehlt) = mit_endung(&pfad);
                     if !gewaehlt && neu.exists() {
                         let name = neu.file_name().unwrap_or_default().to_string_lossy();
-                        return Err(format!(
-                            "„{name}“ gibt es schon. Wähle diese Datei aus, wenn sie ersetzt werden soll."
+                        return Err(trf!(
+                            "„{name}“ gibt es schon. Wähle diese Datei aus, wenn sie ersetzt werden soll.", "“{name}” already exists. Choose this file if it should be replaced."
                         ));
                     }
                     Ziel::Datei(neu)
@@ -691,8 +757,8 @@ struct Auswahl(Option<String>);
 impl std::fmt::Display for Auswahl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&match &self.0 {
-            None => "Ganzes Projekt".into(),
-            Some(o) if o.is_empty() => "Ohne Ordner".into(),
+            None => tr!("Ganzes Projekt", "Whole project").into(),
+            Some(o) if o.is_empty() => tr!("Ohne Ordner", "No folder").into(),
             Some(o) => crate::seiten::gruppen_titel(o),
         })
     }
@@ -708,24 +774,45 @@ fn zahlzeile<'a>(was: String, zahl: Option<usize>) -> Element<'a, Message> {
 fn zahlen_ansicht<'a>(z: Option<Zahlen>) -> Element<'a, Message> {
     let mit = |was: &str, n: usize, dazu: &str| {
         if n > 0 {
-            format!("{was}, davon {n} {dazu}")
+            trf!("{was}, davon {n} {dazu}", "{was}, of which {n} {dazu}")
         } else {
             was.to_owned()
         }
     };
     let w = z.unwrap_or_default();
     [
-        ("Einträge".to_owned(), w.eintraege),
+        (tr!("Einträge", "Entries").to_owned(), w.eintraege),
         (
-            mit("Personen", w.mehrfach, "in mehreren Einträgen erkannt"),
+            mit(
+                tr!("Personen", "Persons"),
+                w.mehrfach,
+                tr!(
+                    "in mehreren Einträgen erkannt",
+                    "recognized in several entries"
+                ),
+            ),
             w.personen,
         ),
         (
-            "Davon schon in der Hausgeschichte, von dir zugeordnet".into(),
+            tr!(
+                "Davon schon in der Hausgeschichte, von dir zugeordnet",
+                "Of these already in Hausgeschichte, assigned by you"
+            )
+            .into(),
             w.zugeordnet,
         ),
-        (mit("Häuser", w.haeuser_vermutet, "nur vermutet"), w.haeuser),
-        ("Als „zu prüfen“ gekennzeichnet".into(), w.pruefen),
+        (
+            mit(
+                tr!("Häuser", "Houses"),
+                w.haeuser_vermutet,
+                tr!("nur vermutet", "only assumed"),
+            ),
+            w.haeuser,
+        ),
+        (
+            tr!("Als „zu prüfen“ gekennzeichnet", "Marked as “needs review”").into(),
+            w.pruefen,
+        ),
     ]
     .into_iter()
     .fold(Column::new(), |c, (was, n)| {
@@ -749,17 +836,21 @@ fn kasten<'a>(inhalt: Element<'a, Message>, grund: iced::Color) -> Element<'a, M
 fn automatisch_ansicht<'a>(a: &Aufbereiten) -> Element<'a, Message> {
     let u = &a.uebergabe;
     let mut text = match (a.haus.name(), &a.haus.bestand) {
-        (None, _) => "Wähle einmal die Projektdatei der Hausgeschichte. Danach übergibt Lesepult jede Änderung von selbst.".to_owned(),
-        (Some(n), None) => format!("„{n}“ ist noch nicht gelesen."),
-        (Some(n), Some(b)) if b.projekt().is_none() => format!(
-            "„{n}“ stammt aus einer älteren Fassung der Hausgeschichte. Öffne die Datei einmal mit der neuen, dann geht es von selbst."
+        (None, _) => tr!("Wähle einmal die Projektdatei der Hausgeschichte. Danach übergibt Lesepult jede Änderung von selbst.", "Choose the Hausgeschichte project file once. After that, Lesepult hands over every change by itself.").to_owned(),
+        (Some(n), None) => trf!("„{n}“ ist noch nicht gelesen.", "“{n}” has not been read yet."),
+        (Some(n), Some(b)) if b.projekt().is_none() => trf!(
+            "„{n}“ stammt aus einer älteren Fassung der Hausgeschichte. Öffne die Datei einmal mit der neuen, dann geht es von selbst.", "“{n}” comes from an older version of Hausgeschichte. Open the file once with the new one, then it works by itself."
         ),
-        (Some(n), _) => format!(
-            "Nach jeder Änderung schreibt Lesepult die Übergabedatei neben „{n}“, immer mit dem ganzen Projekt."
+        (Some(n), _) => trf!(
+            "Nach jeder Änderung schreibt Lesepult die Übergabedatei neben „{n}“, immer mit dem ganzen Projekt.", "After every change, Lesepult writes the handover file next to “{n}”, always with the whole project."
         ),
     };
     if u.automatisch && !u.zeit.is_empty() {
-        text = format!("{text} Zuletzt übergeben: {}.", u.zeit);
+        text = trf!(
+            "{text} Zuletzt übergeben: {}.",
+            "{text} Last handed over: {}.",
+            u.zeit
+        );
     }
     let rechts: Element<'_, Message> = if a.haus.name().is_some() {
         toggler(u.automatisch)
@@ -769,15 +860,18 @@ fn automatisch_ansicht<'a>(a: &Aufbereiten) -> Element<'a, Message> {
             .into()
     } else {
         super::liste::knopf_text(
-            "Datei wählen …",
+            tr!("Datei wählen …", "Choose file …"),
             false,
             Some(N::Uebergabe(UebergabeNachricht::HausWaehlen)),
         )
     };
     let inhalt = row![
-        column![halbfett("Automatisch übergeben", 14), t(text)]
-            .spacing(3)
-            .width(Length::Fill),
+        column![
+            halbfett(tr!("Automatisch übergeben", "Hand over automatically"), 14),
+            t(text)
+        ]
+        .spacing(3)
+        .width(Length::Fill),
         rechts,
     ]
     .spacing(14)
@@ -800,7 +894,7 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
         }
     }
     let umfang = row![
-        t("Umfang").style(stil::text2),
+        t(tr!("Umfang", "Scope")).style(stil::text2),
         pick_list(ordner_liste, Some(Auswahl(u.band.clone())), |w| {
             m(UebergabeNachricht::Umfang(w.0))
         })
@@ -816,7 +910,7 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
         .map(|z| &z.1);
     let zahlen = gezaehlt.and_then(|z| z.as_ref().ok()).copied();
     let mut inhalt = column![
-        t("Lesepult schreibt eine Datei. In der Hausgeschichte liest du sie ein und siehst dort vorher, was dazukommt.")
+        t(tr!("Lesepult schreibt eine Datei. In der Hausgeschichte liest du sie ein und siehst dort vorher, was dazukommt.", "Lesepult writes a file. You import it in Hausgeschichte, which first shows you what will be added."))
             .style(stil::text2),
         automatisch_ansicht(a),
         umfang,
@@ -826,7 +920,10 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
 
     let mut warnungen = Vec::new();
     if let Some(Err(e)) = gezaehlt {
-        warnungen.push(format!("So lässt sich nicht übergeben: {e}"));
+        warnungen.push(trf!(
+            "So lässt sich nicht übergeben: {e}",
+            "It cannot be handed over like this: {e}"
+        ));
     }
     if haelt_auf.is_none() {
         let offen = a.noch_offen(band);
@@ -834,15 +931,15 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
             let liste = if davor.is_empty() {
                 letztes.clone()
             } else {
-                format!("{} und {letztes}", davor.join(", "))
+                trf!("{} und {letztes}", "{} and {letztes}", davor.join(", "))
             };
             let ist = if davor.is_empty() && letztes.starts_with("1 ") {
-                "ist"
+                tr!("ist", "is")
             } else {
-                "sind"
+                tr!("sind", "are")
             };
-            warnungen.push(format!(
-                "{liste} {ist} noch offen. Diese Stellen kommen als „zu prüfen“ mit. Du kannst später noch einmal übergeben."
+            warnungen.push(trf!(
+                "{liste} {ist} noch offen. Diese Stellen kommen als „zu prüfen“ mit. Du kannst später noch einmal übergeben.", "{liste} {ist} still open. These places come along marked “needs review”. You can hand over again later."
             ));
         }
     }
@@ -852,11 +949,11 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
     match fehlt {
         0 => {}
         1 => warnungen.push(
-            "1 Seite ist nicht lesbar und fehlt. Was die Hausgeschichte von ihr schon hat, bleibt dort."
+            tr!("1 Seite ist nicht lesbar und fehlt. Was die Hausgeschichte von ihr schon hat, bleibt dort.", "1 page cannot be read and is missing. What Hausgeschichte already has from it stays there.")
                 .into(),
         ),
-        n => warnungen.push(format!(
-            "{n} Seiten sind nicht lesbar und fehlen. Was die Hausgeschichte von ihnen schon hat, bleibt dort."
+        n => warnungen.push(trf!(
+            "{n} Seiten sind nicht lesbar und fehlen. Was die Hausgeschichte von ihnen schon hat, bleibt dort.", "{n} pages cannot be read and are missing. What Hausgeschichte already has from them stays there."
         )),
     }
     if !warnungen.is_empty() {
@@ -871,7 +968,7 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
         inhalt = inhalt.push(kasten(zeile.into(), stil::BERNSTEIN_GRUND));
     }
     inhalt = inhalt.push(
-        t("Nicht dabei: der Wortlaut der Abschrift, Fotos, Bemerkungen aus Dickert und ungelesene Kurzschrift.")
+        t(tr!("Nicht dabei: der Wortlaut der Abschrift, Fotos, Bemerkungen aus Dickert und ungelesene Kurzschrift.", "Not included: the wording of the transcription, photos, remarks from Dickert and unread shorthand."))
             .style(stil::text2),
     );
     if let Some(warum) = haelt_auf {
@@ -882,21 +979,24 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
         super::liste::knopf_text(text, primaer, u.map(N::Uebergabe))
     };
     gestalt::dialog(
-        "An die Hausgeschichte übergeben",
+        tr!(
+            "An die Hausgeschichte übergeben",
+            "Hand over to Hausgeschichte"
+        ),
         None,
         inhalt.into(),
         vec![
             knopf(
                 if u.automatisch {
-                    "Schließen"
+                    tr!("Schließen", "Close")
                 } else {
-                    "Abbrechen"
+                    tr!("Abbrechen", "Cancel")
                 },
                 false,
                 Some(UebergabeNachricht::Abbrechen),
             ),
             knopf(
-                "Datei speichern …",
+                tr!("Datei speichern …", "Save file …"),
                 true,
                 zahlen.map(|_| UebergabeNachricht::Speichern),
             ),
@@ -912,8 +1012,14 @@ pub(crate) fn knopf<'a>() -> Element<'a, Message> {
         Row::new()
             .push(symbol(pfad::PFEIL, 15.0, iced::Color::WHITE))
             .push(
-                halbfett("An die Hausgeschichte übergeben …", 13)
-                    .wrapping(iced::widget::text::Wrapping::None),
+                halbfett(
+                    tr!(
+                        "An die Hausgeschichte übergeben …",
+                        "Hand over to Hausgeschichte …"
+                    ),
+                    13,
+                )
+                .wrapping(iced::widget::text::Wrapping::None),
             )
             .spacing(8)
             .align_y(Alignment::Center),

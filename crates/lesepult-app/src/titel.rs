@@ -17,18 +17,17 @@ use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::aktualisierung::AktualisierungNachricht;
 use crate::app::{App, Menue, Message, Tab};
-use crate::band::wortbreite;
 use crate::projekt::ProjektTab;
 use crate::speicherdienst::SpeicherStatus;
-use crate::suche::SUCHFELD_BREITE;
 use crate::{hilfe, menueleiste};
+use gestalt::titelzeile::{
+    HALBFETT, RAND, TABS_MENUE, abstand, logo_breite, menue_knopf, menue_rand, verlauf_breite, wort,
+};
+pub use gestalt::titelzeile::{HOEHE, Masse, Plan, SUCHE_MIN, plan};
 use gestalt::{hinweis, linie, pfad, stil, symbol, tab_knopf_warnung, trenner};
 
 /// Logo des Lesepults (Pult, Strich `GRUEN`).
 const LOGO: &[u8] = include_bytes!("../../gestalt/assets/lesepult-logo.svg");
-
-/// Höhe der Titelzeile (Entwurf „Start“).
-pub(crate) const HOEHE: f32 = 48.0;
 
 /// Der aktive Tab samt ✕.
 pub const TAB_AKTIV: Id = Id::new("titel-tab-aktiv");
@@ -44,152 +43,41 @@ pub const ZU_PRUEFEN: Id = Id::new("titel-zu-pruefen");
 /// „Neue Fassung“.
 pub const NEUE_FASSUNG: Id = Id::new("titel-neue-fassung");
 
-/// Rand links und rechts.
-const RAND: f32 = 12.0;
-/// Abstand der Teile rechts
-/// (enger, wenn die Menüs zusammenrücken).
-fn abstand(eng: bool) -> f32 {
-    if eng { 6.0 } else { 10.0 }
-}
 /// Längster Text des Status; der ganze steht im Tooltip.
 const STATUS_MAX: f32 = 260.0;
 /// Status als Symbol.
 const STATUS_KURZ: f32 = 24.0;
-/// Halbfette Schrift ist etwas breiter als die gemessene normale.
-const HALBFETT: f32 = 1.07;
-/// Schmalste brauchbare Breite des Suchfelds.
-pub const SUCHE_MIN: f32 = 120.0;
-/// Auswahl aller Tabs.
-const AUSWAHL_BREITE: f32 = 24.0;
-/// Breite ihrer Liste.
-const TABS_MENUE: f32 = 260.0;
-
-const NEU_WORT: &str = "Neue Fassung";
-const JETZT_WORT: &str = "jetzt versuchen";
-const JETZT_TIPP: &str = "Gleich noch einmal speichern; sonst versucht es die App nach 5 s selbst";
-const KONFLIKT_TIPP: &str = "Die Seite wurde anderswo geändert; gespeichert wird erst nach einer Entscheidung – Klick: Konfliktdialog";
-
-// ---------- Plan ----------
-
-/// Gemessene Breiten der Teile.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Masse {
-    /// Logo, Menüs, Rückgängig: gewöhnlich und zusammengerückt.
-    pub links: f32,
-    pub links_eng: f32,
-    /// Alle Tabs; der aktive allein und sein Rahmen ohne den Namen.
-    pub tabs: f32,
-    pub tab: f32,
-    pub tab_rahmen: f32,
-    /// Gibt es rechts etwas (Projekt offen, keine Datei-Ansicht)?
-    pub rechts: bool,
-    pub status: f32,
-    pub status_kurz: f32,
-    pub marke: f32,
-    pub marke_kurz: f32,
-    /// „Neue Fassung“; kurz als Symbol, sobald auch der Status es ist.
-    pub neu: f32,
-    pub neu_kurz: f32,
-}
-
-/// Wie die Titelzeile bei einer Breite aussieht.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Plan {
-    pub status_kurz: bool,
-    pub nur_aktiver: bool,
-    pub marke_kurz: bool,
-    pub links_eng: bool,
-    /// Platz für „Neue Fassung“?
-    pub neu: bool,
-    /// Breite des aktiven Tabs (kleiner als sein Maß: der Name wird gekürzt).
-    pub tab: f32,
-    pub suche: f32,
-}
-
-/// Die erste Stufe, in der alles Platz hat (siehe Moduldoku).
-pub fn plan(breite: f32, m: &Masse) -> Plan {
-    let rest = |stufe: usize| {
-        let luecke = abstand(stufe >= 4);
-        let teil = |b: f32| if b > 0.0 { b + luecke } else { 0.0 };
-        let links = if stufe >= 4 { m.links_eng } else { m.links };
-        let tabs = if stufe >= 2 {
-            m.tab + AUSWAHL_BREITE
-        } else {
-            m.tabs
-        };
-        let status = if stufe >= 1 { m.status_kurz } else { m.status };
-        let marke = if stufe >= 3 { m.marke_kurz } else { m.marke };
-        let neu = if stufe >= 1 { m.neu_kurz } else { m.neu };
-        breite - 2.0 * RAND - links - tabs - teil(status) - teil(marke) - teil(neu) - luecke
-    };
-    // In den ersten Stufen soll das Suchfeld bequem sein, später genügt das Nötige.
-    let noetig = |stufe: usize| match (m.rechts, stufe) {
-        (false, _) => 0.0,
-        (true, 0) => 170.0,
-        (true, 1 | 2) => 140.0,
-        _ => SUCHE_MIN,
-    };
-    let stufe = (0..5).find(|&s| rest(s) >= noetig(s)).unwrap_or(5);
-    // „Neue Fassung“ ist hier das Unwichtigste.
-    if stufe == 5 && m.neu > 0.0 {
-        return plan(
-            breite,
-            &Masse {
-                neu: 0.0,
-                neu_kurz: 0.0,
-                ..*m
-            },
-        );
-    }
-    let platz = rest(stufe.min(4));
-    let zu_wenig = (noetig(4) - platz).max(0.0);
-    Plan {
-        status_kurz: stufe >= 1,
-        nur_aktiver: stufe >= 2,
-        marke_kurz: stufe >= 3,
-        links_eng: stufe >= 4,
-        neu: m.neu > 0.0,
-        tab: (m.tab - zu_wenig).max(m.tab_rahmen),
-        suche: platz.clamp(SUCHE_MIN, SUCHFELD_BREITE),
-    }
-}
+const NEU_WORT: sprache::Wort = sprache::Wort::neu("Neue Fassung", "New version");
+const JETZT_WORT: sprache::Wort = sprache::Wort::neu("jetzt versuchen", "try now");
+const JETZT_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Gleich noch einmal speichern; sonst versucht es die App nach 5 s selbst",
+    "Save again now; otherwise the app tries again by itself after 5 s",
+);
+const KONFLIKT_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Die Seite wurde anderswo geändert; gespeichert wird erst nach einer Entscheidung – Klick: Konfliktdialog",
+    "The page was changed elsewhere; nothing is saved until you decide – click: conflict dialog",
+);
 
 // ---------- Maße ----------
-
-fn wort(s: &str, groesse: f32) -> f32 {
-    wortbreite(s, groesse).ceil() + 1.0
-}
 
 /// Die Menüs im Fenster: Name, Nachricht, offen. Unter macOS stehen Bearbeiten, Ansicht und
 /// Hilfe in der Systemleiste.
 fn menues(app: &App) -> Vec<(&'static str, Message, bool)> {
-    let mut aus = vec![("Datei", Message::DateiAnsicht, app.datei_ansicht_sichtbar())];
+    let mut aus = vec![(
+        tr!("Datei", "File"),
+        Message::DateiAnsicht,
+        app.datei_ansicht_sichtbar(),
+    )];
     if !menueleiste::aktiv() {
         for (name, m) in [
-            ("Bearbeiten", Menue::Bearbeiten),
-            ("Ansicht", Menue::Ansicht),
-            ("Hilfe", Menue::Hilfe),
+            (tr!("Bearbeiten", "Edit"), Menue::Bearbeiten),
+            (tr!("Ansicht", "View"), Menue::Ansicht),
+            (tr!("Hilfe", "Help"), Menue::Hilfe),
         ] {
             aus.push((name, Message::MenueUmschalten(m), app.menue == Some(m)));
         }
     }
     aus
-}
-
-/// Innenabstand eines Menüknopfs und Breite des Logos samt Rand, gewöhnlich oder eng.
-fn menue_rand(eng: bool) -> f32 {
-    if eng { 5.0 } else { 10.0 }
-}
-fn logo_breite(eng: bool) -> f32 {
-    if eng { 28.0 } else { 36.0 }
-}
-/// Rückgängig und Wiederholen samt Abständen.
-fn verlauf_breite(eng: bool) -> f32 {
-    if eng {
-        2.0 * 24.0 + 10.0
-    } else {
-        17.0 + 2.0 * 32.0 + 20.0
-    }
 }
 
 fn links_breite(app: &App, eng: bool) -> f32 {
@@ -205,7 +93,7 @@ fn links_breite(app: &App, eng: bool) -> f32 {
 /// aktive da, fehlt sein Warnzeichen – der Status daneben sagt dasselbe.
 fn tab_breite(t: &Tab, allein: bool) -> (f32, f32) {
     let (rahmen, name) = match t {
-        Tab::Start => (26.0, "Start"),
+        Tab::Start => (26.0, tr!("Start", "Start")),
         Tab::Projekt(p) => (
             26.0 + 24.0 + if p.warnung() && !allein { 21.0 } else { 0.0 },
             p.anzeigename(),
@@ -220,7 +108,7 @@ fn status_text(p: &ProjektTab) -> Option<(&SpeicherStatus, String)> {
 }
 
 fn jetzt_breite() -> f32 {
-    wort(JETZT_WORT, 13.0) + 20.0
+    wort(JETZT_WORT.t(), 13.0) + 20.0
 }
 
 /// Der Status mit Text und als Symbol. Ohne Status bleibt sein gewöhnlicher Platz frei, damit
@@ -229,7 +117,7 @@ fn status_breiten(p: &ProjektTab) -> (f32, f32) {
     if p.offen.is_none() {
         return (0.0, 0.0);
     }
-    let platz = wort("Gespeichert 00:00", 13.0);
+    let platz = wort(tr!("Gespeichert 00:00", "Saved 00:00"), 13.0);
     match status_text(p) {
         None => (platz, STATUS_KURZ),
         Some((s, t)) => {
@@ -250,7 +138,7 @@ fn marke_breite(n: u32, kurz: bool) -> f32 {
     let text = if kurz {
         n.to_string()
     } else {
-        format!("{n} zu prüfen")
+        trf!("{n} zu prüfen", "{n} to review")
     };
     20.0 + 16.0 + 6.0 + (wort(&text, 14.0) * HALBFETT).ceil()
 }
@@ -272,7 +160,7 @@ pub fn masse(app: &App) -> Masse {
         ..Masse::default()
     };
     if crate::aktualisierung::angebot(app).is_some() {
-        m.neu = 20.0 + 16.0 + 6.0 + wort(NEU_WORT, 14.0);
+        m.neu = 20.0 + 16.0 + 6.0 + wort(NEU_WORT.t(), 14.0);
         m.neu_kurz = 20.0 + 16.0;
     }
     if let Some(p) = app.projekt().filter(|_| !app.datei_offen) {
@@ -292,17 +180,7 @@ pub fn masse(app: &App) -> Masse {
 fn links_ansicht(app: &App, eng: bool) -> Element<'_, Message> {
     let mut knoepfe = Row::new().spacing(2).align_y(Alignment::Center);
     for (name, m, an) in menues(app) {
-        knoepfe = knoepfe.push(
-            button(
-                text(name)
-                    .size(15)
-                    .font(stil::SANS)
-                    .wrapping(text::Wrapping::None),
-            )
-            .padding([5.0, menue_rand(eng)])
-            .style(if an { stil::flach_aktiv } else { stil::flach })
-            .on_press(m),
-        );
+        knoepfe = knoepfe.push(menue_knopf(name, an, eng, m));
     }
     let verlauf = |p: &'static str, nachricht: Option<Message>, tipp: String| {
         let farbe = if nachricht.is_some() {
@@ -338,12 +216,20 @@ fn links_ansicht(app: &App, eng: bool) -> Element<'_, Message> {
     r.push(verlauf(
         pfad::RUECKGAENGIG,
         zurueck.map(|_| Message::Rueckgaengig),
-        verlauf_tipp("Rückgängig", zurueck, hilfe::taste(hilfe::RUECKGAENGIG)),
+        verlauf_tipp(
+            tr!("Rückgängig", "Undo"),
+            zurueck,
+            hilfe::taste(hilfe::RUECKGAENGIG.t()),
+        ),
     ))
     .push(verlauf(
         pfad::WIEDERHOLEN,
         vor.map(|_| Message::Wiederholen),
-        verlauf_tipp("Wiederholen", vor, hilfe::taste_nr(hilfe::WIEDERHOLEN, 0)),
+        verlauf_tipp(
+            tr!("Wiederholen", "Redo"),
+            vor,
+            hilfe::taste_nr(hilfe::WIEDERHOLEN.t(), 0),
+        ),
     ))
     .into()
 }
@@ -362,7 +248,7 @@ fn tab_ansicht<'a>(app: &'a App, i: usize, breite: Option<f32>) -> Element<'a, M
     let aktiv = i == app.aktiv;
     let t = &app.tabs[i];
     let (name, zu, warnung) = match t {
-        Tab::Start => ("Start", None, false),
+        Tab::Start => (tr!("Start", "Start"), None, false),
         Tab::Projekt(p) => (
             p.anzeigename(),
             Some(Message::TabSchliessen(i)),
@@ -400,7 +286,7 @@ fn tabs_ansicht<'a>(app: &'a App, plan: &Plan) -> Element<'a, Message> {
                         .padding([10, 5])
                         .style(stil::flach)
                         .on_press(Message::MenueUmschalten(Menue::Tabs)),
-                    "Alle offenen Projekte",
+                    tr!("Alle offenen Projekte", "All open projects"),
                 ))
                 .id(TAB_AUSWAHL),
             );
@@ -438,7 +324,7 @@ fn status_ansicht<'a>(p: &'a ProjektTab, kurz: bool) -> Option<Element<'a, Messa
                 .padding([4, 10])
                 .style(stil::flach)
                 .on_press(Message::KonfliktZeigen(p.id)),
-            KONFLIKT_TIPP,
+            KONFLIKT_TIPP.t(),
         )
     } else if kurz {
         let sym = match status {
@@ -461,11 +347,11 @@ fn status_ansicht<'a>(p: &'a ProjektTab, kurz: bool) -> Option<Element<'a, Messa
     let anzeige: Element<'a, Message> = container(anzeige).id(STATUS).into();
     Some(if let SpeicherStatus::Fehler { .. } = status {
         let jetzt = hinweis(
-            button(schrift(JETZT_WORT.to_owned(), stil::TINTE))
+            button(schrift(JETZT_WORT.t().to_owned(), stil::TINTE))
                 .padding([4, 10])
                 .style(stil::knopf)
                 .on_press(Message::JetztSpeichern),
-            JETZT_TIPP,
+            JETZT_TIPP.t(),
         );
         row![anzeige, container(jetzt).id(JETZT)]
             .spacing(6)
@@ -484,7 +370,7 @@ fn zu_pruefen_marke<'a>(offen: u32, seite_offen: bool, kurz: bool) -> Element<'a
             text(if kurz {
                 offen.to_string()
             } else {
-                format!("{offen} zu prüfen")
+                trf!("{offen} zu prüfen", "{offen} to review")
             })
             .size(14)
             .font(stil::SANS_HALBFETT)
@@ -505,10 +391,14 @@ fn zu_pruefen_marke<'a>(offen: u32, seite_offen: bool, kurz: bool) -> Element<'a
     } else {
         marke.into()
     };
-    let tipp = format!(
+    let tipp = trf!(
         "{offen} zu prüfen: offene unsichere Stellen auf ungeprüften Seiten{}",
+        "{offen} to review: open unclear passages on unreviewed pages{}",
         if seite_offen {
-            " – Klick: nächste Stelle, nach der letzten die nächste Seite"
+            tr!(
+                " – Klick: nächste Stelle, nach der letzten die nächste Seite",
+                " – click: next passage, after the last one the next page"
+            )
         } else {
             ""
         }
@@ -522,15 +412,21 @@ fn neue_fassung_knopf<'a>(version: &str, kurz: bool) -> Element<'a, Message> {
         .spacing(6)
         .align_y(Alignment::Center);
     if !kurz {
-        inhalt = inhalt.push(text(NEU_WORT).size(14).wrapping(text::Wrapping::None));
+        inhalt = inhalt.push(text(NEU_WORT.t()).size(14).wrapping(text::Wrapping::None));
     }
     let knopf = button(inhalt)
         .padding([5, 10])
         .style(stil::knopf)
         .on_press(Message::Aktualisierung(AktualisierungNachricht::Zeigen));
-    container(hinweis(knopf, format!("Lesepult {version} ist da")))
-        .id(NEUE_FASSUNG)
-        .into()
+    container(hinweis(
+        knopf,
+        trf!(
+            "Lesepult {version} ist da",
+            "Lesepult {version} is available"
+        ),
+    ))
+    .id(NEUE_FASSUNG)
+    .into()
 }
 
 /// Die Titelzeile.
@@ -599,7 +495,7 @@ pub fn tabs_menue(app: &App) -> Element<'_, Message> {
         let links = RAND + links_breite(app, p.links_eng);
         let liste = Column::with_children(app.tabs.iter().enumerate().map(|(i, t)| {
             let name = match t {
-                Tab::Start => "Start",
+                Tab::Start => tr!("Start", "Start"),
                 Tab::Projekt(p) => p.anzeigename(),
             };
             button(text(name).size(14))

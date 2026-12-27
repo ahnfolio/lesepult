@@ -86,16 +86,16 @@ impl Besitzerbestand {
 }
 
 /// Schemas der Projektdatei, die hier bekannt sind. Ein neueres sagt mit `lesbar_ab`, welchen
-/// Stand man dafür kennen muss: Es kann etwa Quellen enthalten, die aus dieser Abschrift
-/// übergeben wurden, und die dürfen nicht als Beleg für die eigenen Angaben zählen.
-const SCHEMA: std::ops::RangeInclusive<i64> = 5..=7;
+/// Stand man dafür kennen muss.
+const SCHEMA: std::ops::RangeInclusive<i64> = 5..=8;
 
 /// Liest die Projektdatei der Ortsgeschichte (`*.hausgeschichte`), ohne sie zu ändern. Blockiert:
 /// nie im Oberflächen-Thread aufrufen.
 pub fn aus_projektdatei(pfad: &Path) -> Result<Besitzerbestand, String> {
     let unlesbar = |e: rusqlite::Error| {
-        format!(
+        trf!(
             "{} ist keine lesbare Projektdatei der Hausgeschichte: {e}",
+            "{} is not a readable Hausgeschichte project file: {e}",
             pfad.display()
         )
     };
@@ -109,14 +109,16 @@ pub fn aus_projektdatei(pfad: &Path) -> Result<Besitzerbestand, String> {
         ab.is_ok_and(|ab: i64| ab <= *SCHEMA.end())
     };
     if stand > *SCHEMA.end() && !lesbar() {
-        return Err(format!(
+        return Err(trf!(
             "{} stammt aus einer neueren Hausgeschichte. Bitte Lesepult aktualisieren.",
+            "{} comes from a newer Hausgeschichte. Please update Lesepult.",
             pfad.display()
         ));
     }
     if (1..*SCHEMA.start()).contains(&stand) {
-        return Err(format!(
+        return Err(trf!(
             "{} hat einen älteren Stand. Bitte einmal öffnen, und zwar mit der aktuellen Hausgeschichte.",
+            "{} is an older version. Please open it once with the current Hausgeschichte.",
             pfad.display()
         ));
     }

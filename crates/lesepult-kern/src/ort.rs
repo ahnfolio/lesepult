@@ -5,8 +5,11 @@
 //! Rust-App liest die `einstellungen.json` der Python-App nur.
 
 use crate::datei::{FristFehler, mit_frist_ergebnis};
+use crate::eintragsarten::Arten;
 use crate::fehler::{Ergebnis, Fehler};
+use crate::format::{formatieren, stand_datei};
 use crate::layout::Doppelseiten;
+use crate::speichern::{SpeicherFehler, atomar_schreiben};
 use crate::zusatz::{ProjektZusaetze, ZusatzId};
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -66,6 +69,8 @@ pub struct Projekt {
     /// fehlt es oder ist es etwas anderes, [`Doppelseiten::Aus`]. Gilt für die Erkennung
     /// der Felder ([`crate::layout::layout`]).
     pub doppelseiten: Doppelseiten,
+    /// Welche Arten von Einträgen es gibt (`_eintraege/arten.json`).
+    pub arten: Arc<Arten>,
 }
 
 impl Projekt {
@@ -368,17 +373,63 @@ fn meldung(e: Fehler) -> String {
 /// `projekt.json` streng lesen: fehlt sie, ist das ein leeres Objekt (Standardwerte);
 /// ist sie vorhanden, aber kein lesbares JSON-Objekt, ein Fehler.
 fn projekt_json(daten: &Path) -> Ergebnis<Value> {
-    let nicht_lesbar =
-        |grund: String| Fehler::Ungueltig(format!("projekt.json nicht lesbar: {grund}"));
+    let nicht_lesbar = |grund: String| {
+        Fehler::Ungueltig(trf!(
+            "projekt.json nicht lesbar: {grund}",
+            "projekt.json not readable: {grund}"
+        ))
+    };
     match std::fs::read(daten.join("projekt.json")) {
         Ok(b) => match serde_json::from_slice::<Value>(&b) {
             Ok(v) if v.is_object() => Ok(v),
-            Ok(_) => Err(nicht_lesbar("kein JSON-Objekt".into())),
+            Ok(_) => Err(nicht_lesbar(
+                tr!("kein JSON-Objekt", "not a JSON object").into(),
+            )),
             Err(e) => Err(nicht_lesbar(e.to_string())),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Object(Map::new())),
         Err(e) => Err(nicht_lesbar(e.to_string())),
     }
+}
+
+/// Schaltet den Zusatz „Einträge“ in `projekt.json` ein oder aus und liefert die Namen in
+/// `zusaetze` danach. Alles andere in der Datei bleibt, auch die Einträge in den Seiten. Hat jemand
+/// die Datei inzwischen geändert, kommt [`SpeicherFehler::Konflikt`]. `zeit` ist `JJJJMMTT-HHMMSS`.
+pub fn eintraege_schalten(
+    p: &Projekt,
+    an: bool,
+    zeit: &str,
+) -> Result<Vec<String>, SpeicherFehler> {
+    let ziel = p.daten.join("projekt.json");
+    let stand = stand_datei(&ziel)?;
+    let mut j = projekt_json(&p.daten).map_err(|e| SpeicherFehler::Io(e.to_string()))?;
+    let mut namen: Vec<Value> = match j.get("zusaetze").and_then(Value::as_array) {
+        Some(a) => a.clone(),
+        None => p.zusaetze.iter().map(|z| Value::from(z.as_str())).collect(),
+    };
+    namen.retain(|n| {
+        n.as_str()
+            .is_none_or(|n| !ZusatzId::aus_name(n).contains(&ZusatzId::Eintraege))
+    });
+    if an {
+        namen.push(ZusatzId::Eintraege.id().into());
+    }
+    let danach = namen
+        .iter()
+        .filter_map(Value::as_str)
+        .map(String::from)
+        .collect();
+    j["zusaetze"] = Value::Array(namen);
+    atomar_schreiben(
+        &ziel,
+        &p.daten.join("_sicherung"),
+        &formatieren(&j),
+        Some(&stand),
+        zeit,
+        &mut |von, nach| std::fs::rename(von, nach),
+        &mut |d| std::thread::sleep(d),
+    )?;
+    Ok(danach)
 }
 
 /// Muster eines Projekts der Python-App, wenn `projekt.json` fehlt oder keins nennt
@@ -436,6 +487,7 @@ fn projekt_lesen(
             .get("doppelseiten")
             .and_then(Value::as_str)
             .map_or(Doppelseiten::Aus, Doppelseiten::aus_text),
+        arten: Arc::new(Arten::laden(daten)),
     }
 }
 

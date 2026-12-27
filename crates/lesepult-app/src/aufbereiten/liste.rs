@@ -19,6 +19,8 @@ use super::{
 use crate::app::Message;
 use crate::projekt::ProjektTab;
 use lesepult_kern::aufbereiten::vergleich::FallArt;
+use lesepult_kern::auszeichnung::ohne_auszeichnung;
+use lesepult_kern::bilder;
 
 /// Id der Tabelle (für `scroll_to`).
 pub(super) const TABELLE: &str = "aufbereiten-tabelle";
@@ -53,7 +55,7 @@ pub(super) fn zeilen_hoehe(z: &Zeile, breite: f32) -> f32 {
 
 pub(super) fn umfang_name(u: &Umfang) -> String {
     match u {
-        Umfang::Alles => "Ganzes Projekt".into(),
+        Umfang::Alles => tr!("Ganzes Projekt", "Whole project").into(),
         Umfang::Ordner(o) => crate::seiten::gruppen_titel(o),
         Umfang::Seite(s) => seite_name(s).into(),
     }
@@ -69,12 +71,19 @@ pub fn ansicht(tab: &ProjektTab, _skalierung: f32) -> Element<'_, Message> {
     let a = &tab.aufbereiten;
     let mitte: Element<'_, Message> = if let Some(e) = &a.ladefehler {
         leer(
-            "Die Antworten sind nicht geladen.",
+            tr!(
+                "Die Antworten sind nicht geladen.",
+                "The answers are not loaded."
+            ),
             Some(e.clone()),
-            Some(("Erneut versuchen", N::NochmalLaden)),
+            Some((tr!("Erneut versuchen", "Try again"), N::NochmalLaden)),
         )
     } else if a.wartet() {
-        leer("Einträge werden gelesen …", None, None)
+        leer(
+            tr!("Einträge werden gelesen …", "Reading entries …"),
+            None,
+            None,
+        )
     } else if a.ansicht() == Ansicht::Personen {
         personen_ansicht::ansicht(tab, a)
     } else if a.ansicht() == Ansicht::Abkuerzungen {
@@ -150,7 +159,7 @@ pub(super) fn reiter(a: &Aufbereiten) -> Element<'_, Message> {
                 halbfett(name, 14)
                     .color(farbe)
                     .wrapping(text::Wrapping::None),
-                t(format!("{offen} offen"))
+                t(trf!("{offen} offen", "{offen} open"))
                     .color(farbe)
                     .wrapping(text::Wrapping::None),
             ]
@@ -163,13 +172,17 @@ pub(super) fn reiter(a: &Aufbereiten) -> Element<'_, Message> {
     container(row![
         pille(
             Ansicht::Abkuerzungen,
-            "Abkürzungen",
+            tr!("Abkürzungen", "Abbreviations"),
             a.kurz.anzahl(Filter::Offen)
         ),
-        pille(Ansicht::Fehlt, "Fehlende Angaben", a.zahlen().0),
+        pille(
+            Ansicht::Fehlt,
+            tr!("Fehlende Angaben", "Missing details"),
+            a.zahlen().0
+        ),
         pille(
             Ansicht::Personen,
-            "Personen",
+            tr!("Personen", "Persons"),
             a.karten(FallArt::Vergleichen).len()
         ),
     ])
@@ -183,18 +196,29 @@ pub(super) fn reiter(a: &Aufbereiten) -> Element<'_, Message> {
 fn tabelle(a: &Aufbereiten) -> Element<'_, Message> {
     let (offen, alle) = a.zahlen();
     let wo = umfang_name(&a.umfang);
-    let wort = if alle == 1 { "Eintrag" } else { "Einträgen" };
+    let wort = if alle == 1 {
+        tr!("Eintrag", "Entry")
+    } else {
+        tr!("Einträgen", "entries")
+    };
     let kopf = column![
         row![
             reiter(a),
             space().width(Length::Fill),
-            t(format!("{wo}, {offen} von {alle} {wort}"))
-                .size(13)
-                .style(stil::gedaempft),
+            t(trf!(
+                "{wo}, {offen} von {alle} {wort}",
+                "{wo}, {offen} of {alle} {wort}"
+            ))
+            .size(13)
+            .style(stil::gedaempft),
         ]
         .spacing(16)
         .align_y(Alignment::Center),
-        t("Was die Hausgeschichte braucht, aber nicht in der Quelle steht.").style(stil::text2),
+        t(tr!(
+            "Was die Hausgeschichte braucht, aber nicht in der Quelle steht.",
+            "What Hausgeschichte needs but the source does not say."
+        ))
+        .style(stil::text2),
     ]
     .spacing(12);
 
@@ -202,21 +226,30 @@ fn tabelle(a: &Aufbereiten) -> Element<'_, Message> {
     if zeilen.is_empty() {
         let inhalt = if alle == 0 {
             leer(
-                "Hier gibt es noch keine Einträge",
-                Some("Einträge entstehen in „Prüfen“ und „Abschreiben“.".into()),
+                tr!(
+                    "Hier gibt es noch keine Einträge",
+                    "There are no entries here yet"
+                ),
+                Some(
+                    tr!(
+                        "Einträge entstehen in „Prüfen“ und „Abschreiben“.",
+                        "Entries are created in “Review” and “Transcribe”."
+                    )
+                    .into(),
+                ),
                 None,
             )
         } else {
-            leer("Alles geklärt", None, None)
+            leer(tr!("Alles geklärt", "Everything resolved"), None, None)
         };
         return column![kopf, inhalt].spacing(16).into();
     }
 
     let kopfwort = |s| halbfett(s, 13).color(stil::TEXT2).into();
     let titel = tabellenkopf(spalten(
-        kopfwort("Eintrag"),
-        kopfwort("steht da"),
-        kopfwort("fehlt"),
+        kopfwort(tr!("Eintrag", "Entry")),
+        kopfwort(tr!("steht da", "it says")),
+        kopfwort(tr!("fehlt", "missing")),
     ));
 
     let (von, bis) = a.im_fenster();
@@ -344,7 +377,7 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a Zeile) -> Element<'a, Message> {
 }
 
 pub(super) fn ki_marke<'a>() -> Element<'a, Message> {
-    container(halbfett("KI schlägt vor", 13).color(stil::VIOLETT))
+    container(halbfett(tr!("KI schlägt vor", "AI suggests"), 13).color(stil::VIOLETT))
         .padding([3, 8])
         .style(|_: &Theme| container::Style {
             background: Some(stil::VIOLETT_GRUND.into()),
@@ -357,7 +390,7 @@ pub(super) fn ki_marke<'a>() -> Element<'a, Message> {
 pub(super) fn ki_kasten<'a>(was: &str, grund: &'a str) -> Element<'a, Message> {
     container(
         column![
-            halbfett(format!("KI schlägt vor: {was}"), 15).color(stil::VIOLETT),
+            halbfett(trf!("KI schlägt vor: {was}", "AI suggests: {was}"), 15).color(stil::VIOLETT),
             t(grund),
         ]
         .spacing(6),
@@ -394,11 +427,21 @@ fn antwort_knopf<'a>(
 
 fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Message> {
     let Some((z, punkt)) = a.auswahl() else {
-        return container(t("Wähle links einen Eintrag.").style(stil::text2))
-            .center(Length::Fill)
-            .into();
+        return container(
+            t(tr!(
+                "Wähle links einen Eintrag.",
+                "Choose an entry on the left."
+            ))
+            .style(stil::text2),
+        )
+        .center(Length::Fill)
+        .into();
     };
-    let oeffnen = knopf_text("Seite öffnen", false, Some(N::SeiteOeffnen(z.ort.clone())));
+    let oeffnen = knopf_text(
+        tr!("Seite öffnen", "Open page"),
+        false,
+        Some(N::SeiteOeffnen(z.ort.clone())),
+    );
     let stellen = a.stellen();
     if let (Some(p), true) = (punkt, stellen.len() > 1) {
         // Passen alle Stellen, steht die Frage gleich darunter, sonst unten am Rand.
@@ -406,7 +449,11 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
         return responsive(move |platz| {
             let kopf = row![
                 halbfett(p.text.as_str(), 15).width(Length::Fill),
-                knopf_text("Seite öffnen", false, Some(N::SeiteOeffnen(z.ort.clone()))),
+                knopf_text(
+                    tr!("Seite öffnen", "Open page"),
+                    false,
+                    Some(N::SeiteOeffnen(z.ort.clone()))
+                ),
             ]
             .spacing(10)
             .align_y(Alignment::Center);
@@ -436,9 +483,9 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
         .map(|s| s.1.geschrieben.as_str())
         .filter(|s| !s.is_empty())
         .or(z.geschrieben.first().map(String::as_str))
-        .unwrap_or("Eintrag");
+        .unwrap_or(tr!("Eintrag", "Entry"));
     let wo = match n {
-        Some(n) => format!("{}, Zeile {n}", seite_name(&z.ort.rel)),
+        Some(n) => trf!("{}, Zeile {n}", "{}, line {n}", seite_name(&z.ort.rel)),
         None => seite_name(&z.ort.rel).to_owned(),
     };
     let art = z.unter.split(" · ").next().unwrap_or_default();
@@ -452,7 +499,7 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
         oeffnen,
     ]
     .spacing(10);
-    let bild = ausschnitt(a.bild(&z.ort.rel, y, true), 200.0);
+    let bild = stelle_zeigen(tab, a, &z.ort.rel, n, y, true);
     let mut c = column![kopf, bild].spacing(14);
     if punkt.is_some() {
         c = c.push(fragebereich(a, z, false));
@@ -470,31 +517,39 @@ fn warum_haus<'a>(
     let foto = |rel: &'a str, zeilen: &'a [i64], s: Option<&'a Stelle>, wann: &'a str| {
         let (n, lage) = zeile_im_foto(tab, rel, zeilen, s);
         let wo = match n {
-            Some(n) => format!("{}, Zeile {n} · {wann}", seite_name(rel)),
+            Some(n) => trf!(
+                "{}, Zeile {n} · {wann}",
+                "{}, line {n} · {wann}",
+                seite_name(rel)
+            ),
             None => format!("{} · {wann}", seite_name(rel)),
         };
         column![
             t(wo).size(13).style(stil::text2),
-            ausschnitt(a.bild(rel, lage, false), 70.0),
+            stelle_zeigen(tab, a, rel, n, lage, false),
         ]
         .spacing(6)
     };
     let mut haeuser: Vec<&str> = p.belege.iter().map(|b| b.0.as_str()).collect();
     haeuser.dedup();
     let titel = match haeuser.as_slice() {
-        [eines] => format!("Warum Haus {eines}?"),
+        [eines] => trf!("Warum Haus {eines}?", "Why house {eines}?"),
         _ => p.marke(),
     };
     let kopf = row![
         halbfett(titel, 16).width(Length::Fill),
-        knopf_text("Seite öffnen", false, Some(N::SeiteOeffnen(z.ort.clone()))),
+        knopf_text(
+            tr!("Seite öffnen", "Open page"),
+            false,
+            Some(N::SeiteOeffnen(z.ort.clone()))
+        ),
     ]
     .spacing(10)
     .align_y(Alignment::Center);
     let hier = a.stellen().first().map(|s| s.1);
     let mut c = column![
         kopf,
-        halbfett("Dieser Eintrag", 14),
+        halbfett(tr!("Dieser Eintrag", "This entry"), 14),
         foto(&z.ort.rel, &z.zeilen, hier, &z.titel),
     ]
     .spacing(12);
@@ -502,8 +557,8 @@ fn warum_haus<'a>(
     for (haus, s) in p.belege.iter().take(BELEGE_MAX) {
         if vorher != Some(haus) {
             let titel = match haeuser.len() {
-                1 => "Andere Einträge dazu".to_owned(),
-                _ => format!("Haus {haus} nennen"),
+                1 => tr!("Andere Einträge dazu", "Related entries").to_owned(),
+                _ => trf!("Haus {haus} nennen", "Naming house {haus}"),
             };
             c = c.push(halbfett(titel, 14));
             vorher = Some(haus);
@@ -512,13 +567,17 @@ fn warum_haus<'a>(
     }
     let mehr = p.belege.len().saturating_sub(BELEGE_MAX);
     if mehr > 0 {
-        let wort = if mehr == 1 { "weiterer" } else { "weitere" };
+        let wort = if mehr == 1 {
+            tr!("weiterer", "more")
+        } else {
+            tr!("weitere", "more")
+        };
         let zahl = if mehr == 1 {
-            "ein".into()
+            tr!("ein", "one").into()
         } else {
             zahlwort(mehr).to_lowercase()
         };
-        c = c.push(t(format!("und {zahl} {wort}")).style(stil::text2));
+        c = c.push(t(trf!("und {zahl} {wort}", "and {zahl} {wort}")).style(stil::text2));
     }
     scrollable(c.push(fragebereich(a, z, false))).into()
 }
@@ -575,7 +634,7 @@ fn stellen_liste<'a>(
         let nr = *nr;
         let (zeile, ort) = zeile_im_foto(tab, &s.eintrag.rel, &s.zeilen, Some(s));
         let wo = match zeile {
-            Some(n) => format!("{}, Zeile {n}", seite_name(&s.eintrag.rel)),
+            Some(n) => trf!("{}, Zeile {n}", "{}, line {n}", seite_name(&s.eintrag.rel)),
             None => seite_name(&s.eintrag.rel).to_owned(),
         };
         let gewaehlt = s.eintrag == z.ort;
@@ -588,7 +647,7 @@ fn stellen_liste<'a>(
                 .font(stil::SANS)
                 .style(stil::kaestchen)
                 .on_toggle(move |an| senden(N::Stelle { nr, an })),
-            container(ausschnitt(a.bild(&s.eintrag.rel, ort, false), 70.0))
+            container(stelle_zeigen(tab, a, &s.eintrag.rel, zeile, ort, false))
                 .padding(Padding::ZERO.left(26)),
         ]
         .spacing(7);
@@ -618,17 +677,52 @@ fn stellen_liste<'a>(
     let mut c = Column::new().push(container(rollen).height(hoehe));
     if weitere > 0 {
         c = c.push(
-            container(t(format!("{weitere} weitere, nach unten blättern")).style(stil::text2))
-                .padding([9, 12]),
+            container(
+                t(trf!(
+                    "{weitere} weitere, nach unten blättern",
+                    "{weitere} more, scroll down"
+                ))
+                .style(stil::text2),
+            )
+            .padding([9, 12]),
         );
     }
     container(c).padding(1).style(stil::karte).into()
 }
 
-pub(super) fn ausschnitt<'a>(
-    bild: Option<&'a Result<Handle, String>>,
-    hoehe: f32,
+/// Die Stelle im Foto; auf einer Seite ohne Foto ihre Zeile aus der Abschrift.
+pub(super) fn stelle_zeigen<'a>(
+    tab: &ProjektTab,
+    a: &'a Aufbereiten,
+    rel: &str,
+    zeile: Option<i64>,
+    lage: Option<[f64; 2]>,
+    gross: bool,
 ) -> Element<'a, Message> {
+    let hoehe = if gross { 200.0 } else { 70.0 };
+    let Some(s) = tab.bestand.get(rel).filter(|s| bilder::ohne_foto(s)) else {
+        return ausschnitt(a.bild(rel, lage, gross), hoehe);
+    };
+    let text = (0..s.zeilen_anzahl())
+        .filter_map(|i| s.zeile(i))
+        .find(|z| zeile.is_some() && z.get("n").and_then(|n| n.as_i64()) == zeile)
+        .and_then(|z| z.get("text")?.as_str())
+        .map(ohne_auszeichnung)
+        .unwrap_or_default();
+    container(t(text).size(if gross { 16 } else { 14 }))
+        .width(Length::Fill)
+        .max_height(hoehe)
+        .padding([8, 10])
+        .clip(true)
+        .style(|_: &Theme| container::Style {
+            background: Some(stil::GRUND.into()),
+            border: stil::rand(stil::LINIE, 1.0, 6.0),
+            ..Default::default()
+        })
+        .into()
+}
+
+fn ausschnitt<'a>(bild: Option<&'a Result<Handle, String>>, hoehe: f32) -> Element<'a, Message> {
     let rahmen = |e: Element<'a, Message>| {
         container(e)
             .center_x(Length::Fill)
@@ -649,7 +743,11 @@ pub(super) fn ausschnitt<'a>(
             .border_radius(6)
             .into(),
         Some(Err(e)) => hinweis(
-            rahmen(t("Foto nicht da").style(stil::gedaempft).into()),
+            rahmen(
+                t(tr!("Foto nicht da", "Photo not available"))
+                    .style(stil::gedaempft)
+                    .into(),
+            ),
             e.as_str(),
         ),
         None => rahmen(space().into()).into(),
@@ -667,7 +765,7 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
         PunktArt::Zaehlung { .. } | PunktArt::Rolle(_) | PunktArt::Nennung { .. }
     );
     let feld = || {
-        text_input("Was ist gemeint?", &a.eingabe)
+        text_input(tr!("Was ist gemeint?", "What is meant?"), &a.eingabe)
             .size(14)
             .padding([8, 10])
             .style(stil::feld)
@@ -695,11 +793,17 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
     }
     let zeigt_feld = feld_moeglich && !viele;
     if zeigt_feld {
-        c = c.push(t("Gemeint").style(stil::text2)).push(feld());
+        c = c
+            .push(t(tr!("Gemeint", "Meant")).style(stil::text2))
+            .push(feld());
     }
     let mut knoepfe = Row::new().spacing(6).align_y(Alignment::Center);
     if getippt && zeigt_feld {
-        knoepfe = knoepfe.push(knopf_text("Übernehmen", true, Some(N::EingabeFertig)));
+        knoepfe = knoepfe.push(knopf_text(
+            tr!("Übernehmen", "Take over"),
+            true,
+            Some(N::EingabeFertig),
+        ));
     }
     for k in &p.knoepfe {
         if k.wahl == Wahl::Eigenes {
@@ -710,7 +814,9 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
             continue;
         }
         let beschriftung = match &vor {
-            Some((wert, _)) if ist_vorschlag && k.wahl == Wahl::Ja => format!("ja, {wert}"),
+            Some((wert, _)) if ist_vorschlag && k.wahl == Wahl::Ja => {
+                trf!("ja, {wert}", "yes, {wert}")
+            }
             _ => k.text.clone(),
         };
         knoepfe = knoepfe.push(antwort_knopf(
@@ -723,7 +829,7 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
     }
     if !viele {
         knoepfe = knoepfe.push(
-            button(t("überspringen"))
+            button(t(tr!("überspringen", "skip")))
                 .padding([6, 10])
                 .style(stil::flach)
                 .on_press(senden(N::Taste(super::Taste::Weiter))),
@@ -731,9 +837,15 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
     }
     c = c.push(knoepfe.wrap().vertical_spacing(6));
     let fuss = if p.ki.is_some() {
-        "Die KI schlägt nur vor. Kurzschrift bekommt sie nicht zu sehen."
+        tr!(
+            "Die KI schlägt nur vor. Kurzschrift bekommt sie nicht zu sehen.",
+            "The AI only suggests. It never gets to see shorthand."
+        )
     } else {
-        "Die Abschrift bleibt, wie sie ist."
+        tr!(
+            "Die Abschrift bleibt, wie sie ist.",
+            "The transcription stays as it is."
+        )
     };
     c.push(t(fuss).style(stil::text2)).into()
 }
@@ -742,15 +854,23 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
 fn haus_bekannt<'a>(nr: &str, namen: Vec<String>) -> Element<'a, Message> {
     const MAX: usize = 6;
     let mehr = namen.len().saturating_sub(MAX);
-    let mut c = column![halbfett(format!("Haus {nr} in der Hausgeschichte"), 13)].spacing(3);
+    let mut c = column![halbfett(
+        trf!(
+            "Haus {nr} in der Hausgeschichte",
+            "House {nr} in Hausgeschichte"
+        ),
+        13
+    )]
+    .spacing(3);
     if namen.is_empty() {
-        c = c.push(t("Dort ist niemand genannt.").style(stil::text2));
+        c = c
+            .push(t(tr!("Dort ist niemand genannt.", "Nobody is named there.")).style(stil::text2));
     }
     for n in namen.into_iter().take(MAX) {
         c = c.push(t(n));
     }
     if mehr > 0 {
-        c = c.push(t(format!("und {mehr} weitere")).style(stil::text2));
+        c = c.push(t(trf!("und {mehr} weitere", "and {mehr} more")).style(stil::text2));
     }
     container(c)
         .padding([10, 13])
@@ -784,28 +904,31 @@ fn fuss(a: &Aufbereiten) -> Element<'_, Message> {
             .align_y(Alignment::Center)
     };
     let stand = if a.gescheitert() {
-        t("Antworten nicht gespeichert").color(stil::FEHLER_TEXT)
+        t(tr!("Antworten nicht gespeichert", "Answers not saved")).color(stil::FEHLER_TEXT)
     } else if a.ausstehend().is_some() {
-        t("wird gespeichert …").style(stil::text2)
+        t(tr!("wird gespeichert …", "saving …")).style(stil::text2)
     } else {
-        t("Alle Antworten gespeichert").style(stil::text2)
+        t(tr!("Alle Antworten gespeichert", "All answers saved")).style(stil::text2)
     };
     let mut r = Row::new().spacing(18).align_y(Alignment::Center);
     r = match a.ansicht() {
         Ansicht::Personen => r
-            .push(gruppe(&["↑", "↓"], "Person"))
-            .push(gruppe(&["→"], "weiß nicht")),
+            .push(gruppe(&["↑", "↓"], tr!("Person", "Person")))
+            .push(gruppe(&["→"], tr!("weiß nicht", "don’t know"))),
         Ansicht::Abkuerzungen => r
-            .push(gruppe(&["↑", "↓"], "Abkürzung"))
-            .push(gruppe(&["→"], "nächste offene")),
+            .push(gruppe(&["↑", "↓"], tr!("Abkürzung", "Abbreviation")))
+            .push(gruppe(&["→"], tr!("nächste offene", "next open one"))),
         Ansicht::Fehlt => r
-            .push(gruppe(&["↑", "↓"], "Frage"))
-            .push(gruppe(&["j"], "ja"))
-            .push(gruppe(&["n"], "nein"))
-            .push(gruppe(&["→"], "überspringen")),
+            .push(gruppe(&["↑", "↓"], tr!("Frage", "Question")))
+            .push(gruppe(&[tr!("j", "y")], tr!("ja", "yes")))
+            .push(gruppe(&["n"], tr!("nein", "no")))
+            .push(gruppe(&["→"], tr!("überspringen", "skip"))),
     };
     if a.ansicht() != Ansicht::Personen {
-        let satz = "Unsicher Gelesenes klärst du in „Prüfen“, hier kommt es nicht vor.";
+        let satz = tr!(
+            "Unsicher Gelesenes klärst du in „Prüfen“, hier kommt es nicht vor.",
+            "You resolve unclear readings in “Review”; they do not appear here."
+        );
         r = r.push(
             container(
                 t(satz)
@@ -824,7 +947,11 @@ fn fuss(a: &Aufbereiten) -> Element<'_, Message> {
         r = r.push(t(s).size(13).style(stil::text2));
     }
     if a.ansicht() == Ansicht::Personen && !a.haus.zeit.is_empty() {
-        let wann = format!("Hausgeschichte gelesen: {}", a.haus.zeit);
+        let wann = trf!(
+            "Hausgeschichte gelesen: {}",
+            "Hausgeschichte read: {}",
+            a.haus.zeit
+        );
         r = r.push(t(wann).size(13).style(stil::text2));
     }
     container(r)

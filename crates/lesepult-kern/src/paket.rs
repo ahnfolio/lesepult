@@ -86,14 +86,22 @@ fn dateien(ordner: &Path, ohne: &[PathBuf]) -> Result<Vec<(String, PathBuf)>, St
     ) -> Result<(), String> {
         let fehler = |e: std::io::Error| format!("{}: {e}", ordner.display());
         if tiefe > TIEFE {
-            return Err(format!("{}: zu tief verschachtelt", ordner.display()));
+            return Err(trf!(
+                "{}: zu tief verschachtelt",
+                "{}: nested too deeply",
+                ordner.display()
+            ));
         }
         for e in std::fs::read_dir(ordner).map_err(fehler)? {
             let e = e.map_err(fehler)?;
             let (name, pfad) = (e.file_name(), e.path());
-            let name = name
-                .to_str()
-                .ok_or_else(|| format!("{}: unlesbarer Dateiname", pfad.display()))?;
+            let name = name.to_str().ok_or_else(|| {
+                trf!(
+                    "{}: unlesbarer Dateiname",
+                    "{}: unreadable file name",
+                    pfad.display()
+                )
+            })?;
             let klein = name.to_lowercase();
             if name.starts_with('.')
                 || name.starts_with("~lesepult")
@@ -150,7 +158,10 @@ impl Fotosuche {
 
     /// (Name im Paket ohne Vorsatz, Pfad).
     fn foto(&self, p: &Projekt, s: &Seite) -> Result<(String, PathBuf), String> {
-        let wurzel = p.fotos.as_deref().ok_or("kein Fotoordner gewählt")?;
+        let wurzel = p
+            .fotos
+            .as_deref()
+            .ok_or(tr!("kein Fotoordner gewählt", "no photo folder chosen"))?;
         if p.muster == Muster::Frei {
             let pfad = bilder::foto_finden(p, s)?;
             let rel = s.doc().get("foto").and_then(Value::as_str);
@@ -161,13 +172,20 @@ impl Fotosuche {
                 .collect();
             return Ok((teile.join("/"), pfad));
         }
-        let name = bilder::dickert_name(s).ok_or("die Seite nennt kein Foto")?;
+        let name = bilder::dickert_name(s).ok_or(tr!(
+            "die Seite nennt kein Foto",
+            "the page does not name a photo"
+        ))?;
         let treffer = ["JPG", "jpg"]
             .iter()
             .find_map(|e| self.namen.get(&format!("{name}.{e}")))
-            .ok_or_else(|| format!("Foto fehlt: {name}"))?;
+            .ok_or_else(|| trf!("Foto fehlt: {name}", "Photo missing: {name}"))?;
         let [pfad] = treffer.as_slice() else {
-            return Err(format!("{name}: {} Treffer im Fotoordner", treffer.len()));
+            return Err(trf!(
+                "{name}: {} Treffer im Fotoordner",
+                "{name}: {} matches in the photo folder",
+                treffer.len()
+            ));
         };
         let rel = pfad.strip_prefix(wurzel).map_err(|e| e.to_string())?;
         let teile: Vec<_> = rel.iter().map(|t| t.to_string_lossy()).collect();
@@ -185,7 +203,9 @@ pub fn packen(
     abbrechen: &AtomicBool,
     fortschritt: &mut dyn FnMut(usize, usize),
 ) -> Result<Gepackt, String> {
-    let ordner = ziel.parent().ok_or("Zielpfad ohne Ordner")?;
+    let ordner = ziel
+        .parent()
+        .ok_or(tr!("Zielpfad ohne Ordner", "Target path without folder"))?;
     let zwischen = ordner.join(format!("~lesepult-{}.tmp", uuid::Uuid::new_v4().simple()));
     let ergebnis =
         packen_nach(p, &zwischen, mit_fotos, frist, abbrechen, fortschritt).and_then(|g| {
@@ -217,7 +237,9 @@ fn packen_nach(
     abbrechen: &AtomicBool,
     fortschritt: &mut dyn FnMut(usize, usize),
 ) -> Result<Gepackt, String> {
-    let schreibfehler = |e: &dyn std::fmt::Display| format!("Schreiben nicht möglich: {e}");
+    let schreibfehler = |e: &dyn std::fmt::Display| {
+        trf!("Schreiben nicht möglich: {e}", "Writing not possible: {e}")
+    };
     let projekt = p.clone();
     let (liste, suche) = mit_frist_ergebnis(frist.max(FOTO_FRIST), move || {
         let mut ohne = vec![projekt.arbeit.clone()];
@@ -226,7 +248,13 @@ fn packen_nach(
         let suche = mit_fotos.then(|| Fotosuche::neu(&projekt));
         Ok::<_, String>((liste, suche))
     })
-    .map_err(|_| "Der Speicherort antwortet nicht.".to_string())??;
+    .map_err(|_| {
+        tr!(
+            "Der Speicherort antwortet nicht.",
+            "The storage location is not responding."
+        )
+        .to_string()
+    })??;
 
     let mut zip = ZipWriter::new(BufWriter::new(
         File::create(datei).map_err(|e| schreibfehler(&e))?,
@@ -249,22 +277,28 @@ fn packen_nach(
             return Err(ABGEBROCHEN.into());
         }
         if !rel.split('/').all(name_geht) {
-            return Err(format!(
-                "Der Name „{rel}“ geht nicht auf allen Rechnern (etwa wegen / : ? * oder eines Punkts am Ende). Bitte die Datei umbenennen."
+            return Err(trf!(
+                "Der Name „{rel}“ geht nicht auf allen Rechnern (etwa wegen / : ? * oder eines Punkts am Ende). Bitte die Datei umbenennen.",
+                "The name “{rel}” does not work on all computers (for example because of / : ? * or a dot at the end). Please rename the file."
             ));
         }
         if !namen.insert(gefaltet(rel)) {
-            return Err(format!(
-                "„{rel}“ gibt es zweimal, nur anders groß oder klein geschrieben. Bitte eine umbenennen."
+            return Err(trf!(
+                "„{rel}“ gibt es zweimal, nur anders groß oder klein geschrieben. Bitte eine umbenennen.",
+                "“{rel}” exists twice, differing only in upper and lower case. Please rename one of them."
             ));
         }
         let bytes = lesen(pfad, frist).map_err(|e| e.to_string())?;
         legen(&format!("{ABSCHRIFT}{rel}"), &bytes, text)?;
         if ist_seite(p, rel) {
             g.seiten += 1;
-            let s = Seite::aus_bytes(&bytes)
-                .map_err(|e| format!("Die Seite „{rel}“ ist beschädigt: {e}"))?;
-            if mit_fotos {
+            let s = Seite::aus_bytes(&bytes).map_err(|e| {
+                trf!(
+                    "Die Seite „{rel}“ ist beschädigt: {e}",
+                    "The page “{rel}” is damaged: {e}"
+                )
+            })?;
+            if mit_fotos && !bilder::ohne_foto(&s) {
                 seiten.push((rel.clone(), s));
             }
         }
@@ -272,7 +306,7 @@ fn packen_nach(
         fortschritt(fertig, gesamt + seiten.len());
     }
     if g.seiten == 0 {
-        return Err("Das Projekt hat keine Seiten.".into());
+        return Err(tr!("Das Projekt hat keine Seiten.", "The project has no pages.").into());
     }
     if !liste.iter().any(|(r, _)| r == "projekt.json") {
         let inhalt = json!({
@@ -301,11 +335,18 @@ fn packen_nach(
                     return Ok(None);
                 }
                 if !name.split('/').all(name_geht) || !fotonamen.insert(gefaltet(&name)) {
-                    return Err(format!("Der Name „{name}“ geht nicht auf allen Rechnern."));
+                    return Err(trf!(
+                        "Der Name „{name}“ geht nicht auf allen Rechnern.",
+                        "The name “{name}” does not work on all computers."
+                    ));
                 }
                 // Hängt der Speicherort, nicht für jedes Foto wieder warten.
                 if ohne_antwort >= 3 {
-                    return Err("Der Speicherort antwortet nicht.".into());
+                    return Err(tr!(
+                        "Der Speicherort antwortet nicht.",
+                        "The storage location is not responding."
+                    )
+                    .into());
                 }
                 let bytes = lesen(&pfad, frist.max(FOTO_FRIST)).map_err(|e| {
                     ohne_antwort += usize::from(matches!(e, crate::datei::Lesefehler::Frist(..)));
@@ -346,8 +387,13 @@ fn packen_nach(
 type Archiv = ZipArchive<BufReader<File>>;
 
 fn oeffnen(datei: &Path) -> Result<(Archiv, Inhalt), String> {
-    let kein =
-        || "Das ist keine Projektdatei von Lesepult, oder sie ist unvollständig.".to_string();
+    let kein = || {
+        tr!(
+            "Das ist keine Projektdatei von Lesepult, oder sie ist unvollständig.",
+            "This is not a Lesepult project file, or it is incomplete."
+        )
+        .to_string()
+    };
     let f = File::open(datei).map_err(|e| format!("{}: {e}", datei.display()))?;
     let mut zip = ZipArchive::new(BufReader::new(f)).map_err(|_| kein())?;
     let mut text = String::new();
@@ -361,7 +407,7 @@ fn oeffnen(datei: &Path) -> Result<(Archiv, Inhalt), String> {
         Some(FORMAT) => {}
         Some(n) if n > FORMAT => {
             return Err(
-                "Die Projektdatei ist von einer neueren Fassung von Lesepult. Bitte Lesepult aktualisieren."
+                tr!("Die Projektdatei ist von einer neueren Fassung von Lesepult. Bitte Lesepult aktualisieren.", "The project file was made by a newer version of Lesepult. Please update Lesepult.")
                     .into(),
             );
         }
@@ -460,12 +506,20 @@ pub fn auspacken(
             if abbrechen.load(Ordering::Relaxed) {
                 return Err(ABGEBROCHEN.to_string());
             }
-            let mut e = zip
-                .by_index(i)
-                .map_err(|e| format!("Die Projektdatei ist beschädigt: {e}"))?;
+            let mut e = zip.by_index(i).map_err(|e| {
+                trf!(
+                    "Die Projektdatei ist beschädigt: {e}",
+                    "The project file is damaged: {e}"
+                )
+            })?;
             let name = e
                 .name()
-                .map_err(|e| format!("Die Projektdatei ist beschädigt: {e}"))?
+                .map_err(|e| {
+                    trf!(
+                        "Die Projektdatei ist beschädigt: {e}",
+                        "The project file is damaged: {e}"
+                    )
+                })?
                 .into_owned();
             if e.is_dir() || name == VERZEICHNIS {
                 continue;
@@ -477,10 +531,17 @@ pub fn auspacken(
                 fotos_da = true;
                 ("Fotos", r)
             } else {
-                return Err(format!("Unbekannter Inhalt in der Projektdatei: {name}"));
+                return Err(trf!(
+                    "Unbekannter Inhalt in der Projektdatei: {name}",
+                    "Unknown content in the project file: {name}"
+                ));
             };
-            let rel = eintrag_pfad(rel)
-                .ok_or_else(|| format!("Unzulässiger Name in der Projektdatei: {name}"))?;
+            let rel = eintrag_pfad(rel).ok_or_else(|| {
+                trf!(
+                    "Unzulässiger Name in der Projektdatei: {name}",
+                    "Name not allowed in the project file: {name}"
+                )
+            })?;
             let pfad = zwischen.join(wurzel).join(rel);
             if let Some(o) = pfad.parent() {
                 std::fs::create_dir_all(o).map_err(|e| fehler(o, e))?;
@@ -496,7 +557,11 @@ pub fn auspacken(
             fortschritt(i + 1, gesamt);
         }
         if !seiten_da {
-            return Err("In der Projektdatei sind keine Abschriften.".into());
+            return Err(tr!(
+                "In der Projektdatei sind keine Abschriften.",
+                "There are no transcriptions in the project file."
+            )
+            .into());
         }
         umbenennen_wiederholt(
             &zwischen,

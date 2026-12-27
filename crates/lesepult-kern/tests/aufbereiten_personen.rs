@@ -735,3 +735,69 @@ fn nennung_mit_beiden_belegen_bleibt() {
     assert!(quellen.contains(&("12", "Kataster")) && quellen.contains(&("13", "")));
     assert_eq!(b.namen(Z, "12").len(), 1);
 }
+
+/// Was die Hausgeschichte aus dem Lesepult übernommen hat, bestätigt hier nichts: Eine Lesung
+/// stützte sich sonst auf sich selbst.
+#[test]
+fn uebernommenes_aus_dem_lesepult_ist_kein_beleg() {
+    let (_t, pfad) = hausgeschichte(
+        &[
+            // In beidem genannt: gilt mit dem Kataster weiter.
+            Hp {
+                vorname: "Peter",
+                name: "Muster",
+                vater: Some(3),
+                genannt: &[
+                    (Z, "12", "Kataster", (1801, 1801)),
+                    (Z, "13", "Band V", (1820, 1820)),
+                ],
+                ..Hp::default()
+            },
+            // Nur aus dem Lesepult bekannt.
+            Hp {
+                vorname: "Johann",
+                name: "Beispiel",
+                vater: Some(1),
+                genannt: &[(Z, "12", "Band V", (1820, 1820))],
+                ..Hp::default()
+            },
+            Hp {
+                vorname: "Georg",
+                name: "Muster",
+                genannt: &[(Z, "12", "Kataster", (1780, 1780))],
+                ..Hp::default()
+            },
+        ],
+        &[],
+    );
+    let c = auf_schema_8(&pfad);
+    let lesen = || aus_projektdatei(&pfad).unwrap();
+    assert_eq!(lesen().personen().count(), 3);
+
+    aus_lesepult(&c, "Band V");
+    let b = lesen();
+    let ids: Vec<i64> = b.personen().map(|p| p.id).collect();
+    assert_eq!(ids, [1, 3]);
+    let peter = b.person(1).unwrap();
+    assert_eq!(peter.zeit(), Some((1801, 1801)));
+    assert!(peter.kinder.is_empty());
+    assert!(b.namen(Z, "13").is_empty());
+    // Den Vater kannte die Hausgeschichte schon.
+    assert_eq!(peter.vater, Some(3));
+    assert_eq!(b.person(3).unwrap().kinder, [1]);
+
+    // Den Vater hat erst das Einlesen eingetragen.
+    c.execute_batch(
+        "UPDATE lesepult_nennungen SET vater_gesetzt = 1
+         WHERE event_id IN (SELECT id FROM events WHERE person_id = 1)",
+    )
+    .unwrap();
+    let b = lesen();
+    assert_eq!(b.person(1).unwrap().vater, None);
+    assert!(b.person(3).unwrap().kinder.is_empty());
+    assert!(!b.verschieden(1, 3));
+
+    // Ungeprüftes der KI zählt weiterhin nicht.
+    von_ki(&c, "Kataster", "pruefen");
+    assert_eq!(lesen().personen().count(), 0);
+}

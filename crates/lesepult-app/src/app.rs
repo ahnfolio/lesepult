@@ -28,7 +28,7 @@ use iced::{
 };
 use lesepult_kern::bilder;
 use lesepult_kern::datei::{self, FristFehler, mit_frist_ergebnis};
-use lesepult_kern::einstellungen::{self, AppEinstellungen, programmordner_suchen};
+use lesepult_kern::einstellungen::{self, AppEinstellungen, SprachWahl, programmordner_suchen};
 use lesepult_kern::fehler::Fehler;
 use lesepult_kern::ids;
 use lesepult_kern::nachschlagen::{Ebene, Geladen};
@@ -37,6 +37,7 @@ use lesepult_kern::ort::{self, Projekt};
 use lesepult_kern::seite::{Seite, SeitenStand};
 use lesepult_kern::speichern::SpeicherFehler;
 use lesepult_kern::zeilenmodell::FormatArt;
+use sprache::Sprache;
 
 use crate::abschrift;
 use crate::aktualisierung::AktualisierungNachricht;
@@ -84,10 +85,10 @@ impl Workspace {
 
     pub fn name(self) -> &'static str {
         match self {
-            Workspace::Seiten => "Seiten",
-            Workspace::Abschreiben => "Abschreiben",
-            Workspace::Pruefen => "Prüfen",
-            Workspace::Aufbereiten => "Aufbereiten",
+            Workspace::Seiten => tr!("Seiten", "Pages"),
+            Workspace::Abschreiben => tr!("Abschreiben", "Transcribe"),
+            Workspace::Pruefen => tr!("Prüfen", "Review"),
+            Workspace::Aufbereiten => tr!("Aufbereiten", "Prepare entries"),
         }
     }
 
@@ -104,20 +105,29 @@ impl Workspace {
     /// Kurze Erklärung (nur als Tooltip).
     pub fn beschreibung(self) -> &'static str {
         match self {
-            Workspace::Seiten => "Alle Seiten mit Stand",
-            Workspace::Abschreiben => "Foto und Abschrift, Tippen ist der Normalfall",
-            Workspace::Pruefen => "Unsichere Stellen der Reihe nach",
-            Workspace::Aufbereiten => "Einträge für die Hausgeschichte vorbereiten",
+            Workspace::Seiten => tr!("Alle Seiten mit Stand", "All pages with their status"),
+            Workspace::Abschreiben => tr!(
+                "Foto und Abschrift, Tippen ist der Normalfall",
+                "Photo and transcription; just type"
+            ),
+            Workspace::Pruefen => tr!(
+                "Unsichere Stellen der Reihe nach",
+                "Unclear passages one after another"
+            ),
+            Workspace::Aufbereiten => tr!(
+                "Einträge für die Hausgeschichte vorbereiten",
+                "Prepare entries for Hausgeschichte"
+            ),
         }
     }
 
     /// Tastenkürzel („Strg+1“ bzw. „Cmd+1“, aus [`crate::hilfe::KUERZEL`]).
     pub fn kuerzel(self) -> &'static str {
         match self {
-            Workspace::Seiten => crate::hilfe::taste(crate::hilfe::SEITEN),
-            Workspace::Abschreiben => crate::hilfe::taste(crate::hilfe::ABSCHREIBEN),
-            Workspace::Pruefen => crate::hilfe::taste(crate::hilfe::PRUEFEN),
-            Workspace::Aufbereiten => crate::hilfe::taste(crate::hilfe::AUFBEREITEN),
+            Workspace::Seiten => crate::hilfe::taste(crate::hilfe::SEITEN.t()),
+            Workspace::Abschreiben => crate::hilfe::taste(crate::hilfe::ABSCHREIBEN.t()),
+            Workspace::Pruefen => crate::hilfe::taste(crate::hilfe::PRUEFEN.t()),
+            Workspace::Aufbereiten => crate::hilfe::taste(crate::hilfe::AUFBEREITEN.t()),
         }
     }
 }
@@ -213,6 +223,8 @@ pub enum Dialog {
     DiktatModell,
     /// Diktat, das nicht auf die Seite kam.
     DiktatRest,
+    /// „Eintragsarten“ (siehe [`crate::eintragsarten`]).
+    Eintragsarten(Box<crate::eintragsarten::Artenfenster>),
     /// „Neues Projekt“ (siehe [`crate::neu`]).
     NeuesProjekt(Box<crate::neu::NeuDialog>),
     /// Fortschritt der Arbeit in [`App::lauf`].
@@ -262,6 +274,8 @@ pub enum Message {
     Weitergabe(crate::weitergabe::WeitergabeNachricht),
     /// Bereich „Aufbereiten“.
     Aufbereiten(AufbereitenNachricht),
+    /// Fenster „Eintragsarten“.
+    Eintragsarten(crate::eintragsarten::ArtenNachricht),
     /// Seitenleiste „Seiten“.
     Leiste(crate::seitenleiste::LeisteNachricht),
     TabWaehlen(usize),
@@ -314,6 +328,7 @@ pub enum Message {
     FristGeaendert(String),
     /// Schriftgröße der Abschrift (13–20).
     SchriftgroesseGeaendert(u16),
+    SpracheGewaehlt(SprachWahl),
     /// Standard „Markierungen im Foto“.
     MarkenStandard(bool),
     /// Standard „Foto und Abschrift gekoppelt“.
@@ -425,6 +440,13 @@ pub enum Message {
     /// Ansicht › Gekoppelt, Werkzeug „Gekoppelt“: Foto und Abschrift folgen einander
     /// (Standard an, je Projekt gemerkt).
     KopplungUmschalten,
+    /// Einstellungen › Projekt: Zusatz „Einträge“ ein oder aus.
+    EintraegeSchalten(bool),
+    /// `projekt.json` ist geschrieben: die Namen in `zusaetze` danach.
+    EintraegeGeschaltet {
+        tab: u64,
+        ergebnis: Result<Vec<String>, String>,
+    },
     /// Hilfe › Tastenkürzel (Task 34, siehe [`crate::hilfe`]).
     TastenkuerzelZeigen,
     /// „Schließen“ des Dialogs „Tastenkürzel“.
@@ -810,19 +832,27 @@ pub enum Schliessen {
 
 /// Regel R40: Meldung, wenn eine Änderung abgelehnt wird, weil gerade eine andere Seite
 /// geladen wird.
-pub const SEITE_LAEDT: &str =
-    "Die nächste Seite wird gerade geladen – die Änderung ist nicht übernommen.";
+pub const SEITE_LAEDT: sprache::Wort = sprache::Wort::neu(
+    "Die nächste Seite wird gerade geladen – die Änderung ist nicht übernommen.",
+    "The next page is still loading – the change has not been applied.",
+);
 
 /// Regel R40 (Sicherheitsnetz): Text der Meldung, wenn eine geladene Seite verworfen wird,
 /// weil die offene inzwischen ungespeicherte Änderungen hat. Mit „erst speichern, dann
 /// wechseln“ sollte das nicht mehr vorkommen.
-pub const UNGESPEICHERT: &str = "Diese Seite hat ungespeicherte Änderungen.";
+pub const UNGESPEICHERT: sprache::Wort = sprache::Wort::neu(
+    "Diese Seite hat ungespeicherte Änderungen.",
+    "This page has unsaved changes.",
+);
 
 /// Regel R40 für einen Tab, der nicht aktiv ist: Die Ankunft von `neu` wurde verworfen,
 /// weil `alt` im Tab `titel` ungespeicherte Änderungen hat. Nennt Tab und beide Seiten,
 /// damit klar ist, welcher Tab gemeint ist.
 pub fn verworfen_text(titel: &str, alt: &str, neu: &str) -> String {
-    format!("{UNGESPEICHERT} Tab „{titel}“, Seite „{alt}“ – „{neu}“ wurde nicht geöffnet.")
+    trf!(
+        "{UNGESPEICHERT} Tab „{titel}“, Seite „{alt}“ – „{neu}“ wurde nicht geöffnet.",
+        "{UNGESPEICHERT} Tab “{titel}”, page “{alt}” – “{neu}” was not opened."
+    )
 }
 
 /// Reihenfolge der Speicheraufträge der Einstellungen: Jeder Auftrag bekommt eine
@@ -848,6 +878,8 @@ pub struct App {
     /// Heimordner für die Suche nach der Python-App und der Nextcloud. In Tests der
     /// Ordner der Einstellungsdatei (unter `tempfile`), nie der echte.
     pub heim: Option<PathBuf>,
+    /// Sprache des Rechners. In Tests immer Deutsch.
+    pub systemsprache: Sprache,
     /// Arbeitsordner (`_bilder`, `_sicherung`) für Projekte, die die Python-App nicht kennt:
     /// `<arbeit_wurzel>/<Ordnername>`.
     pub arbeit_wurzel: PathBuf,
@@ -974,6 +1006,8 @@ impl App {
             dirs::home_dir(),
             arbeit,
         );
+        app.systemsprache = Sprache::aus_kennung(&sys_locale::get_locale().unwrap_or_default());
+        app.sprache_anwenden();
         let heim = app.heim.clone();
         let notablage = app.notablage_lesen();
         let task = match datei {
@@ -1043,6 +1077,7 @@ impl App {
             datei_offen: false,
             dialog: None,
             heim,
+            systemsprache: Sprache::Deutsch,
             arbeit_wurzel,
             python: Vec::new(),
             einstellungen_fehler: None,
@@ -1348,6 +1383,7 @@ impl App {
             Message::Aktualisierung(n) => n.hintergrund(),
             Message::Weitergabe(n) => n.hintergrund(),
             Message::Aufbereiten(n) => n.hintergrund(),
+            Message::Eintragsarten(n) => n.hintergrund(),
             _ => false,
         };
         if !hintergrund && !matches!(m, Message::MenueUmschalten(_)) {
@@ -1468,6 +1504,7 @@ impl App {
             Message::MeldungSchliessen => self.meldung = None,
             Message::Diktat(n) => return self.diktat_nachricht(n),
             Message::Aktualisierung(n) => return self.aktualisierung_nachricht(n),
+            Message::Eintragsarten(n) => return self.arten_nachricht(n),
             Message::Neu(n) => return self.neu_nachricht(n),
             Message::Weitergabe(n) => return self.weitergabe_nachricht(n),
             Message::Aufbereiten(n) => return self.aufbereiten_nachricht(n),
@@ -1533,11 +1570,15 @@ impl App {
             } => return self.python_gelesen(uebernehmen, ergebnis),
             Message::EinstellungenGeladen(Ok(e), erster_start, hinweis) => {
                 let task = self.einstellungen_geladen(*e, erster_start);
+                self.sprache_anwenden();
                 if let Some(text) = hinweis {
                     self.melden(
                         text,
                         true,
-                        Some(("Einstellungen", Message::EinstellungenZeigen)),
+                        Some((
+                            tr!("Einstellungen", "Settings"),
+                            Message::EinstellungenZeigen,
+                        )),
                     );
                 }
                 return task;
@@ -1549,7 +1590,14 @@ impl App {
             }
             Message::EinstellungenGespeichert(Ok(())) => {}
             Message::EinstellungenGespeichert(Err(e)) => {
-                self.melden(format!("Einstellungen nicht gespeichert: {e}"), true, None);
+                self.melden(
+                    trf!(
+                        "Einstellungen nicht gespeichert: {e}",
+                        "Settings not saved: {e}"
+                    ),
+                    true,
+                    None,
+                );
             }
             m @ (Message::EinstellungenZeigen
             | Message::EinstellungenSchliessen
@@ -1558,8 +1606,11 @@ impl App {
             | Message::ProgrammordnerGewaehlt(_)
             | Message::FristGeaendert(_)
             | Message::SchriftgroesseGeaendert(_)
+            | Message::SpracheGewaehlt(_)
             | Message::MarkenStandard(_)
             | Message::KopplungStandard(_)
+            | Message::EintraegeSchalten(_)
+            | Message::EintraegeGeschaltet { .. }
             | Message::TastenkuerzelZeigen
             | Message::TastenkuerzelSchliessen) => return self.einstellungen_nachricht(m),
             Message::ImOrdnerZeigen(ordner) => {
@@ -1570,7 +1621,11 @@ impl App {
             }
             Message::OrdnerGezeigt(Ok(())) => {}
             Message::OrdnerGezeigt(Err(e)) => {
-                self.melden(format!("Ordner nicht geöffnet: {e}"), true, None);
+                self.melden(
+                    trf!("Ordner nicht geöffnet: {e}", "Folder not opened: {e}"),
+                    true,
+                    None,
+                );
             }
             Message::FensterOffen => {
                 menueleiste::einrichten();
@@ -1586,7 +1641,7 @@ impl App {
             // Die Seite ändert sich erst mit „Fertig“; vorher kein Rückgängig, das die Zeile
             // unter dem Feld ändern könnte.
             Message::Rueckgaengig | Message::Wiederholen if self.editor().is_some() => {
-                self.melden(ERST_FERTIG, false, None);
+                self.melden(ERST_FERTIG.t(), false, None);
             }
             m @ (Message::Rueckgaengig | Message::Wiederholen)
                 if self
@@ -1655,7 +1710,14 @@ impl App {
                 if !self.notablage_unlesbar.contains(&pfad) {
                     self.notablage_unlesbar.push(pfad);
                 }
-                self.melden(format!("Notfassung nicht gelöscht: {e}"), true, None);
+                self.melden(
+                    trf!(
+                        "Notfassung nicht gelöscht: {e}",
+                        "Emergency copy not deleted: {e}"
+                    ),
+                    true,
+                    None,
+                );
             }
             Message::NotablageWiederherstellen(i) => return self.notablage_wiederherstellen(i),
             Message::NotablageVerwerfen(i) => return self.notablage_verwerfen(i),
@@ -1699,9 +1761,12 @@ impl App {
                 if let Some(o) = self.offen_mut() {
                     o.marken = !o.marken;
                     let text = if o.marken {
-                        "Markierungen eingeblendet"
+                        tr!("Markierungen eingeblendet", "Markers shown")
                     } else {
-                        "Markierungen ausgeblendet (Ansicht › Markierungen zeigt sie wieder)"
+                        tr!(
+                            "Markierungen ausgeblendet (Ansicht › Markierungen zeigt sie wieder)",
+                            "Markers hidden (View › Markers shows them again)"
+                        )
                     };
                     self.melden(text, false, None);
                 }
@@ -1718,6 +1783,12 @@ impl App {
                 // übernehmen (commit-first); eine Wahl ist ein eigener Rückgängig-Schritt.
                 let wahl = n.eigener_schritt();
                 let aendert = n.aendert_seite() && self.navigierbar().is_some();
+                if n.uebernimmt()
+                    && let Some(o) = self.navigierbar()
+                {
+                    o.spiegel.menue = None;
+                    o.inspektor = crate::inspektor::InspektorReiter::Zusatz(n.id());
+                }
                 if aendert {
                     if self.inspektor_bereit().is_none() {
                         return Task::none();
@@ -1740,7 +1811,7 @@ impl App {
                     o.schritt_abschliessen();
                 }
                 if abgelehnt && laedt {
-                    self.melden(SEITE_LAEDT, false, None);
+                    self.melden(SEITE_LAEDT.t(), false, None);
                 } else if abgelehnt {
                     self.notfassung_melden();
                 }
@@ -1896,7 +1967,11 @@ impl App {
                     Ok(bild) => o.kontrast_bild = Some(bild),
                     Err(e) => {
                         o.kontrast = false;
-                        self.melden(format!("Kontrast nicht möglich: {e}"), true, None);
+                        self.melden(
+                            trf!("Kontrast nicht möglich: {e}", "Contrast not possible: {e}"),
+                            true,
+                            None,
+                        );
                     }
                 }
             }
@@ -1939,11 +2014,14 @@ impl App {
                 if let Some(o) = self.offen_von(tab, &rel)
                     && o.bild.is_none()
                 {
-                    o.bildfehler = Some(FOTO_DAUERT.into());
+                    o.bildfehler = Some(FOTO_DAUERT.t().into());
                     self.melden(
-                        FOTO_DAUERT,
+                        FOTO_DAUERT.t(),
                         false,
-                        Some(("Erneut versuchen", Message::FotoErneutLaden(tab))),
+                        Some((
+                            tr!("Erneut versuchen", "Try again"),
+                            Message::FotoErneutLaden(tab),
+                        )),
                     );
                 }
             }
@@ -2072,7 +2150,11 @@ impl App {
             Message::Inspektor(m) => return self.inspektor_nachricht(m),
             Message::FotoGezeigt(Ok(())) => {}
             Message::FotoGezeigt(Err(e)) => {
-                self.melden(format!("Foto nicht geöffnet: {e}"), true, None);
+                self.melden(
+                    trf!("Foto nicht geöffnet: {e}", "Photo not opened: {e}"),
+                    true,
+                    None,
+                );
             }
         }
         Task::none()
@@ -2134,7 +2216,7 @@ impl App {
     pub(crate) fn laedt_sperrt(&mut self) -> bool {
         let laedt = self.projekt().is_some_and(|t| t.oeffnet.is_some());
         if laedt {
-            self.melden(SEITE_LAEDT, false, None);
+            self.melden(SEITE_LAEDT.t(), false, None);
             return true;
         }
         let notfassung = self
@@ -2151,13 +2233,13 @@ impl App {
     /// Notablage noch gelesen, [`NOTABLAGE_LIEST`].
     pub(crate) fn notfassung_melden(&mut self) {
         if self.notablage_liest {
-            self.melden(NOTABLAGE_LIEST, false, None);
+            self.melden(NOTABLAGE_LIEST.t(), false, None);
             return;
         }
         self.melden(
-            NOTFASSUNG_OFFEN,
+            NOTFASSUNG_OFFEN.t(),
             false,
-            Some(("Zeigen", Message::NotablageZeigen)),
+            Some((tr!("Zeigen", "Show"), Message::NotablageZeigen)),
         );
     }
 
@@ -2251,9 +2333,15 @@ impl App {
             .gekoppelt = Some(an);
         self.melden(
             if an {
-                "Foto und Abschrift gekoppelt"
+                tr!(
+                    "Foto und Abschrift gekoppelt",
+                    "Photo and transcription linked"
+                )
             } else {
-                "Foto und Abschrift entkoppelt (Ansicht › Gekoppelt koppelt sie wieder)"
+                tr!(
+                    "Foto und Abschrift entkoppelt (Ansicht › Gekoppelt koppelt sie wieder)",
+                    "Photo and transcription unlinked (View › Linked links them again)"
+                )
             },
             false,
             None,
@@ -2391,6 +2479,9 @@ impl App {
             let Some(seite) = t.bestand.get(&rel).cloned() else {
                 continue;
             };
+            if bilder::ohne_foto(&seite) {
+                continue;
+            }
             if datei::haengende() >= HAENGEND_GRENZE {
                 t.vorschau_gedrosselt.insert(rel);
                 let rest: Vec<String> = t.vorschau_warteschlange.drain(..).collect();
@@ -2445,7 +2536,7 @@ impl App {
         let foto = t
             .offen
             .as_mut()
-            .filter(|o| o.bild.is_none() && o.bildfehler.as_deref() == Some(FOTO_GEDROSSELT))
+            .filter(|o| o.bild.is_none() && o.bildfehler.as_deref() == Some(FOTO_GEDROSSELT.t()))
             .map(|o| {
                 o.bildfehler = None; // nur einmal: der nächste Nachzügler fordert es nicht noch einmal an
                 o.rel.clone()
@@ -2555,8 +2646,8 @@ impl App {
                     ordner_zeigen(&datei)
                 })
                 .map_err(|_| {
-                    format!(
-                        "Das Foto kommt nicht (nach {} s) – der Speicherort antwortet nicht.",
+                    trf!(
+                        "Das Foto kommt nicht (nach {} s) – der Speicherort antwortet nicht.", "The photo is not arriving (after {} s) – the storage location is not responding.",
                         frist.as_secs()
                     )
                 })?
@@ -2624,7 +2715,7 @@ impl App {
             let (alt, titel) = (alt.rel.clone(), t.anzeigename().to_string());
             let aktiv = matches!(self.tabs.get(self.aktiv), Some(Tab::Projekt(p)) if p.id == tab);
             let text = if aktiv {
-                UNGESPEICHERT.to_string()
+                UNGESPEICHERT.t().to_string()
             } else {
                 verworfen_text(&titel, &alt, &rel)
             };
@@ -2687,9 +2778,15 @@ impl App {
                     self.wiederherstellen_kennung = None;
                 }
                 self.melden(
-                    format!("„{rel}“ lässt sich nicht öffnen: {e}"),
+                    trf!(
+                        "„{rel}“ lässt sich nicht öffnen: {e}",
+                        "“{rel}” cannot be opened: {e}"
+                    ),
                     true,
-                    Some(("Erneut versuchen", Message::SeiteOeffnen(rel))),
+                    Some((
+                        tr!("Erneut versuchen", "Try again"),
+                        Message::SeiteOeffnen(rel),
+                    )),
                 );
                 Task::none()
             }
@@ -2721,14 +2818,20 @@ impl App {
         else {
             return Task::none();
         };
+        if bilder::ohne_foto(&seite) {
+            return Task::none();
+        }
         if datei::haengende() >= HAENGEND_GRENZE {
             if let Some(o) = t.offen.as_mut() {
-                o.bildfehler = Some(FOTO_GEDROSSELT.into());
+                o.bildfehler = Some(FOTO_GEDROSSELT.t().into());
             }
             self.melden(
-                FOTO_GEDROSSELT,
+                FOTO_GEDROSSELT.t(),
                 true,
-                Some(("Erneut versuchen", Message::FotoErneutLaden(tab))),
+                Some((
+                    tr!("Erneut versuchen", "Try again"),
+                    Message::FotoErneutLaden(tab),
+                )),
             );
             return Task::none();
         }
@@ -2800,7 +2903,10 @@ impl App {
                 self.melden(
                     e,
                     true,
-                    Some(("Erneut versuchen", Message::FotoErneutLaden(tab))),
+                    Some((
+                        tr!("Erneut versuchen", "Try again"),
+                        Message::FotoErneutLaden(tab),
+                    )),
                 );
                 return Task::none();
             }
@@ -2844,12 +2950,12 @@ impl App {
                     bilder::seitenflaeche_der_seite(&projekt, &seite)
                 })
                 .map_err(|f| match f {
-                    FristFehler::Abgelaufen => format!(
-                        "Die Seitenfläche kam nicht (nach {} s) – der Speicherort antwortet nicht.",
+                    FristFehler::Abgelaufen => trf!(
+                        "Die Seitenfläche kam nicht (nach {} s) – der Speicherort antwortet nicht.", "The page area did not arrive (after {} s) – the storage location is not responding.",
                         frist.as_secs()
                     ),
                     FristFehler::Abgestuerzt => {
-                        "Das Bestimmen der Seitenfläche ist abgestürzt.".into()
+                        tr!("Das Bestimmen der Seitenfläche ist abgestürzt.", "Finding the page area crashed.").into()
                     }
                 })?
             }),
@@ -2883,9 +2989,15 @@ impl App {
             Err(e) => {
                 o.flaeche = None;
                 self.melden(
-                    format!("Die Seite lässt sich im Foto nicht freistellen: {e}"),
+                    trf!(
+                        "Die Seite lässt sich im Foto nicht freistellen: {e}",
+                        "The page cannot be isolated in the photo: {e}"
+                    ),
                     true,
-                    Some(("Erneut versuchen", Message::FlaecheErneut(tab))),
+                    Some((
+                        tr!("Erneut versuchen", "Try again"),
+                        Message::FlaecheErneut(tab),
+                    )),
                 );
             }
         }
@@ -2928,7 +3040,10 @@ impl App {
         };
         let (projekt, frist) = (t.projekt.clone(), t.frist);
         self.melden(
-            "Arbeitskopie fehlt – sie wird aus dem Originalfoto angelegt …",
+            tr!(
+                "Arbeitskopie fehlt – sie wird aus dem Originalfoto angelegt …",
+                "Working copy missing – creating it from the original photo …"
+            ),
             false,
             None,
         );
@@ -2963,19 +3078,32 @@ impl App {
         };
         match ergebnis {
             Ok(()) => {
-                self.melden("Arbeitskopie aus dem Originalfoto angelegt", false, None);
+                self.melden(
+                    tr!(
+                        "Arbeitskopie aus dem Originalfoto angelegt",
+                        "Working copy created from the original photo"
+                    ),
+                    false,
+                    None,
+                );
                 self.bild_anfordern(tab, rel, true)
             }
             Err(e) => {
                 let wo = bilder::arbeitskopie_pfad(&projekt, &o.seite)
                     .map(|p| p.display().to_string())
                     .unwrap_or_else(|| rel.clone());
-                let text = format!("Arbeitskopie fehlt: {wo} – {e}");
+                let text = trf!(
+                    "Arbeitskopie fehlt: {wo} – {e}",
+                    "Working copy missing: {wo} – {e}"
+                );
                 o.bildfehler = Some(text.clone());
                 self.melden(
                     text,
                     true,
-                    Some(("Erneut versuchen", Message::FotoErneutLaden(tab))),
+                    Some((
+                        tr!("Erneut versuchen", "Try again"),
+                        Message::FotoErneutLaden(tab),
+                    )),
                 );
                 Task::none()
             }
@@ -3017,12 +3145,16 @@ impl App {
         match ergebnis {
             RahmenErgebnis::Zusatz(task) => return task,
             RahmenErgebnis::Kasten(k) => self.melden(
-                format!("Zeichen für Stelle {} eingerahmt", k + 1),
+                trf!(
+                    "Zeichen für Stelle {} eingerahmt",
+                    "Character for passage {} framed",
+                    k + 1
+                ),
                 false,
                 None,
             ),
             RahmenErgebnis::ZuKlein => {}
-            RahmenErgebnis::NichtFalsch => self.melden(NUR_FALSCH, false, None),
+            RahmenErgebnis::NichtFalsch => self.melden(NUR_FALSCH.t(), false, None),
             RahmenErgebnis::OhneZiel(text) => self.melden(text, false, None),
         }
         Task::none()
@@ -3110,7 +3242,8 @@ impl App {
             .map(Path::to_path_buf);
         Task::perform(
             async move {
-                let mut dialog = rfd::AsyncFileDialog::new().set_title("Projektordner öffnen");
+                let mut dialog = rfd::AsyncFileDialog::new()
+                    .set_title(tr!("Projektordner öffnen", "Open project folder"));
                 if let Some(start) = start {
                     dialog = dialog.set_directory(start);
                 }
@@ -3210,23 +3343,31 @@ impl App {
             }
             Err(OeffnenFehler::Frist) => {
                 self.melden(
-                    format!(
-                        "„{}“ antwortet nicht (nach {} s) – der Speicherort reagiert nicht.",
+                    trf!(
+                        "„{}“ antwortet nicht (nach {} s) – der Speicherort reagiert nicht.", "“{}” is not responding (after {} s) – the storage location does not react.",
                         ordner.display(),
                         self.frist().as_secs()
                     ),
                     true,
-                    Some(("Erneut versuchen", Message::ZuletztOeffnen(ordner))),
+                    Some((tr!("Erneut versuchen", "Try again"), Message::ZuletztOeffnen(ordner))),
                 );
                 Task::none()
             }
             Err(OeffnenFehler::Fehlt) => {
                 let in_liste = self.einstellungen.zuletzt.contains(&ordner);
                 self.melden(
-                    format!("„{}“ gibt es nicht mehr.", ordner.display()),
+                    trf!(
+                        "„{}“ gibt es nicht mehr.",
+                        "“{}” no longer exists.",
+                        ordner.display()
+                    ),
                     true,
-                    in_liste
-                        .then(|| ("Aus der Liste entfernen", Message::ZuletztEntfernen(ordner))),
+                    in_liste.then(|| {
+                        (
+                            tr!("Aus der Liste entfernen", "Remove from list"),
+                            Message::ZuletztEntfernen(ordner),
+                        )
+                    }),
                 );
                 Task::none()
             }
@@ -3234,7 +3375,10 @@ impl App {
                 self.melden(
                     text,
                     true,
-                    Some(("Im Ordner zeigen", Message::ImOrdnerZeigen(ordner))),
+                    Some((
+                        tr!("Im Ordner zeigen", "Show in folder"),
+                        Message::ImOrdnerZeigen(ordner),
+                    )),
                 );
                 Task::none()
             }
@@ -3297,13 +3441,16 @@ impl App {
                 });
                 match ergebnis {
                     Ok(r) => Ok(r),
-                    Err(FristFehler::Abgelaufen) => Err(format!(
+                    Err(FristFehler::Abgelaufen) => Err(trf!(
                         "Die Python-App antwortet nicht (nach {} s) – der Speicherort reagiert nicht.",
+                        "The Python app is not responding (after {} s) – the storage location does not react.",
                         (frist * 2).as_secs()
                     )),
-                    Err(FristFehler::Abgestuerzt) => {
-                        Err("Lesen der Python-App ist abgestürzt.".into())
-                    }
+                    Err(FristFehler::Abgestuerzt) => Err(tr!(
+                        "Lesen der Python-App ist abgestürzt.",
+                        "Reading the Python app crashed."
+                    )
+                    .into()),
                 }
             }),
             move |ergebnis| Message::PythonProjekteGelesen {
@@ -3324,7 +3471,10 @@ impl App {
                 self.melden(
                     text,
                     true,
-                    uebernehmen.then_some(("Erneut versuchen", Message::PythonProjekteUebernehmen)),
+                    uebernehmen.then_some((
+                        tr!("Erneut versuchen", "Try again"),
+                        Message::PythonProjekteUebernehmen,
+                    )),
                 );
                 return Task::none();
             }
@@ -3332,9 +3482,9 @@ impl App {
         let Some((ordner, projekte)) = ergebnis else {
             if uebernehmen {
                 self.melden(
-                    "Die Python-App wurde nicht gefunden. Den Programmordner in den Einstellungen wählen.",
+                    tr!("Die Python-App wurde nicht gefunden. Den Programmordner in den Einstellungen wählen.", "The Python app was not found. Choose its program folder in the settings."),
                     true,
-                    Some(("Einstellungen", Message::EinstellungenZeigen)),
+                    Some((tr!("Einstellungen", "Settings"), Message::EinstellungenZeigen)),
                 );
             }
             return Task::none();
@@ -3350,19 +3500,23 @@ impl App {
                 .filter_map(|p| p.warnung.as_ref().map(|w| format!("{}: {w}", p.name)))
                 .collect();
             let zahl = match projekte.len() {
-                1 => "1 Projekt".to_string(),
-                n => format!("{n} Projekte"),
+                1 => tr!("1 Projekt", "1 project").to_string(),
+                n => trf!("{n} Projekte", "{n} projects"),
             };
             if warnungen.is_empty() {
                 self.melden(
-                    format!("{zahl} aus der Python-App übernommen."),
+                    trf!(
+                        "{zahl} aus der Python-App übernommen.",
+                        "{zahl} imported from the Python app."
+                    ),
                     false,
                     None,
                 );
             } else {
                 self.melden(
-                    format!(
+                    trf!(
                         "{zahl} aus der Python-App übernommen. {}",
+                        "{zahl} imported from the Python app. {}",
                         warnungen.join(" · ")
                     ),
                     true,
@@ -3640,6 +3794,9 @@ pub fn taste(ereignis: Event, status: event::Status, _fenster: window::Id) -> Op
                     "f" => Message::Feld(FeldNachricht::Umschalten),
                     // Task 25m: Werkzeug „Rahmen ziehen“.
                     "r" => Message::Feld(FeldNachricht::RahmenModus),
+                    "y" if sprache::englisch() => {
+                        Message::Aufbereiten(AufbereitenNachricht::Taste(Taste::Ja))
+                    }
                     "j" => Message::Aufbereiten(AufbereitenNachricht::Taste(Taste::Ja)),
                     _ => return None,
                 },
@@ -3745,11 +3902,11 @@ fn einstellungen_laden_mit(
                     Ok(ordner) => e.programmordner = ordner,
                     Err(fehler) => {
                         hinweis = Some(match fehler {
-                            FristFehler::Abgelaufen => format!(
-                                "Die Python-App wurde nicht gefunden: Die Suche antwortet nicht (nach {} s), der Speicherort reagiert nicht. Den Programmordner in den Einstellungen wählen.",
+                            FristFehler::Abgelaufen => trf!(
+                                "Die Python-App wurde nicht gefunden: Die Suche antwortet nicht (nach {} s), der Speicherort reagiert nicht. Den Programmordner in den Einstellungen wählen.", "The Python app was not found: the search is not responding (after {} s), the storage location does not react. Choose its program folder in the settings.",
                                 frist.as_secs()
                             ),
-                            FristFehler::Abgestuerzt => "Die Suche nach der Python-App ist abgestürzt. Den Programmordner in den Einstellungen wählen.".into(),
+                            FristFehler::Abgestuerzt => tr!("Die Suche nach der Python-App ist abgestürzt. Den Programmordner in den Einstellungen wählen.", "The search for the Python app crashed. Choose its program folder in the settings.").into(),
                         });
                     }
                 }
@@ -3765,9 +3922,16 @@ fn einstellungen_laden_mit(
 pub fn kontrast_fehler(fehler: FristFehler, frist_s: u64) -> String {
     match fehler {
         FristFehler::Abgelaufen => {
-            format!("Das Foto kommt nicht (nach {frist_s} s) – der Speicherort antwortet nicht.")
+            trf!(
+                "Das Foto kommt nicht (nach {frist_s} s) – der Speicherort antwortet nicht.",
+                "The photo is not arriving (after {frist_s} s) – the storage location is not responding."
+            )
         }
-        FristFehler::Abgestuerzt => "Das Rechnen des Kontrasts ist abgestürzt.".into(),
+        FristFehler::Abgestuerzt => tr!(
+            "Das Rechnen des Kontrasts ist abgestürzt.",
+            "Computing the contrast crashed."
+        )
+        .into(),
     }
 }
 
@@ -3810,7 +3974,10 @@ fn teiler_ereignis(ereignis: Event, _status: event::Status, _id: window::Id) -> 
 
 /// Text der bleibenden Meldung zu kaputten Einstellungen (R35).
 fn kaputt_text(fehler: &str) -> String {
-    format!("{fehler}. Lesepult speichert keine Einstellungen, bis die Datei repariert ist.")
+    trf!(
+        "{fehler}. Lesepult speichert keine Einstellungen, bis die Datei repariert ist.",
+        "{fehler}. Lesepult does not save any settings until the file is repaired."
+    )
 }
 
 /// Kanonischer Pfad (Regel R36), bei Fehler der gegebene. Dateizugriff: nur in
@@ -3832,10 +3999,15 @@ const ARBEITSKOPIE_SEITE: u32 = 1800;
 type GeladeneKopie = (Schluessel, Option<Bild>, Option<String>);
 
 /// Steht statt des Fotos, wenn es länger als die Frist braucht.
-pub const FOTO_DAUERT: &str =
-    "Das Foto wird noch geholt – der Speicherort ist langsam. Es erscheint dann von selbst.";
+pub const FOTO_DAUERT: sprache::Wort = sprache::Wort::neu(
+    "Das Foto wird noch geholt – der Speicherort ist langsam. Es erscheint dann von selbst.",
+    "The photo is still being fetched – the storage location is slow. It will appear by itself.",
+);
 /// Steht statt des Fotos, solange zu viele Zugriffe hängen ([`HAENGEND_GRENZE`]).
-const FOTO_GEDROSSELT: &str = "Das Foto kommt nicht: der Speicherort antwortet nicht";
+const FOTO_GEDROSSELT: sprache::Wort = sprache::Wort::neu(
+    "Das Foto kommt nicht: der Speicherort antwortet nicht",
+    "The photo is not arriving: the storage location is not responding",
+);
 
 /// Arbeitskopie der Seite für die Foto-Ansicht (läuft in [`mit_nachzuegler`], also mit Frist):
 /// `Ok(None)`, wenn die Datei fehlt; ist sie mit ihrer Änderungszeit unter `bekannt`
@@ -3886,7 +4058,7 @@ fn vorschau_laden(
     bekannt: Option<Schluessel>,
     frist: Duration,
 ) -> Result<(Schluessel, Option<Bild>), String> {
-    bilder::arbeitskopie_pfad(projekt, seite).ok_or("Die Seite nennt keine Arbeitskopie.")?;
+    bilder::arbeitskopie_pfad(projekt, seite).ok_or_else(|| bilder::keine_kopie(seite))?;
     bilder::arbeitskopie_ergaenzen(projekt, seite)?;
     bilder::arbeitskopie_zeigen(projekt, seite, frist / 2, |pfad, _| {
         let mtime = std::fs::metadata(pfad).and_then(|m| m.modified()).ok();
@@ -3933,8 +4105,9 @@ pub(crate) fn projekt_pruefen(
         }
         let daten = kanonisch(&gegeben);
         if !daten.is_dir() {
-            return Err(OeffnenFehler::Ungueltig(format!(
+            return Err(OeffnenFehler::Ungueltig(trf!(
                 "„{}“ ist kein Ordner.",
+                "“{}” is not a folder.",
                 gegeben.display()
             )));
         }
@@ -3960,8 +4133,9 @@ pub(crate) fn projekt_pruefen(
         .map_err(ungueltig)?;
         let seiten = ort::seitendateien(&projekt).map_err(ungueltig)?;
         if seiten.is_empty() {
-            return Err(OeffnenFehler::Ungueltig(format!(
+            return Err(OeffnenFehler::Ungueltig(trf!(
                 "In „{}“ liegen keine Seiten. Ein Projekt ist der Ordner mit den Abschriften (.json).",
+                "There are no pages in “{}”. A project is the folder that holds the transcriptions (.json).",
                 gegeben.display()
             )));
         }
@@ -3971,9 +4145,9 @@ pub(crate) fn projekt_pruefen(
     match ergebnis {
         Ok(r) => r.map(Box::new),
         Err(FristFehler::Abgelaufen) => Err(OeffnenFehler::Frist),
-        Err(FristFehler::Abgestuerzt) => {
-            Err(OeffnenFehler::Ungueltig("Öffnen ist abgestürzt.".into()))
-        }
+        Err(FristFehler::Abgestuerzt) => Err(OeffnenFehler::Ungueltig(
+            tr!("Öffnen ist abgestürzt.", "Opening crashed.").into(),
+        )),
     }
 }
 
@@ -4001,7 +4175,10 @@ pub(crate) fn ordner_zeigen(ordner: &Path) -> Result<(), String> {
     if status.success() || cfg!(target_os = "windows") {
         Ok(())
     } else {
-        Err(format!("{programm} endete mit {status}"))
+        Err(trf!(
+            "{programm} endete mit {status}",
+            "{programm} ended with {status}"
+        ))
     }
 }
 

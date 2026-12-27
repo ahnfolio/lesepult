@@ -47,11 +47,11 @@ struct Eintrag {
 
 #[derive(Debug, thiserror::Error)]
 pub enum BefehlsFehler {
-    #[error("Sprachbefehle nicht lesbar: {0}")]
+    #[error("{}", trf!("Sprachbefehle nicht lesbar: {0}", "Voice commands not readable: {0}", .0))]
     Json(#[from] serde_json::Error),
-    #[error("Sprachbefehl ohne Wortlaut")]
+    #[error("{}", tr!("Sprachbefehl ohne Wortlaut", "Voice command without wording"))]
     OhneWortlaut,
-    #[error("Sprachbefehl „{0}“ ohne Satzzeichen")]
+    #[error("{}", trf!("Sprachbefehl „{0}“ ohne Satzzeichen", "Voice command “{0}” without punctuation mark", .0))]
     OhneZeichen(String),
 }
 

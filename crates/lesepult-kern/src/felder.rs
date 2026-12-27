@@ -66,8 +66,11 @@ pub enum FeldFehler {
 impl std::fmt::Display for FeldFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            FeldFehler::NichtLeer => "Im Feld steht noch Text – nicht gelöscht.",
-            FeldFehler::Fehlt => "Dieses Feld gibt es nicht.",
+            FeldFehler::NichtLeer => tr!(
+                "Im Feld steht noch Text – nicht gelöscht.",
+                "The region still contains text – not deleted."
+            ),
+            FeldFehler::Fehlt => tr!("Dieses Feld gibt es nicht.", "This region does not exist."),
         })
     }
 }
@@ -153,6 +156,17 @@ pub fn zuordnung(s: &Seite) -> Vec<usize> {
             f
         })
         .collect()
+}
+
+/// Reiner Text: eine Seite ohne Foto, ohne Felder und ohne eine einzige Lage. Ihre Zeilen
+/// stehen einfach untereinander, neue bekommen keine Lage.
+pub fn nur_text(s: &Seite) -> bool {
+    crate::bilder::ohne_foto(s)
+        && liste(s).is_none_or(Vec::is_empty)
+        && (0..s.zeilen_anzahl()).all(|i| {
+            s.zeile(i)
+                .is_none_or(|z| z.get("y").is_none_or(Value::is_null))
+        })
 }
 
 /// Die Felder der Seite in Lesereihenfolge. Ohne `felder` genau eins über die ganze Seite,

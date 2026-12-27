@@ -1,193 +1,177 @@
-//! Datei-Ansicht (Entwurf „Start“): Aktionen links, „Zuletzt geöffnet“ rechts.
+//! Datei-Ansicht (Entwurf „Start“): Aktionen links, das offene Projekt und
+//! „Zuletzt geöffnet“ rechts.
 //!
 //! Unterzeilen und Tastenkürzel der Aktionen stehen nur im Tooltip.
 
-use iced::widget::{Column, button, column, container, row, scrollable, space, text};
-use iced::{Alignment, Color, Element, Length, Theme};
+use std::collections::BTreeSet;
+
+use iced::Element;
+use iced::widget::{button, text};
 
 use crate::app::{App, Message};
 use crate::neu::NeuNachricht;
+use crate::projekt::ProjektTab;
+use crate::seiten::ist_band;
 use crate::weitergabe::WeitergabeNachricht;
 use crate::{hilfe, menueleiste};
-use gestalt::{halbfett, hinweis, klein, linie, pfad, stil, symbol, t};
-
-/// Aktionskarte wie `stil::karten_knopf`, deaktiviert blass.
-fn aktion_stil(t: &Theme, s: button::Status) -> button::Style {
-    let mut st = stil::karten_knopf(false)(t, s);
-    if matches!(s, button::Status::Disabled) {
-        st.background = Some(stil::GRUND_HELL.into());
-        st.text_color = Color {
-            a: 0.45,
-            ..stil::TINTE
-        };
-    }
-    st
-}
-
-/// Aktion mit Symbol und Titel; `tipp` als Tooltip. Ohne `nachricht` deaktiviert.
-fn aktion<'a>(
-    p: &'static str,
-    titel: &'a str,
-    tipp: &'a str,
-    nachricht: Option<Message>,
-) -> Element<'a, Message> {
-    let farbe = if nachricht.is_some() {
-        stil::BLAU
-    } else {
-        stil::RAND
-    };
-    hinweis(
-        button(
-            row![
-                symbol(p, 24.0, farbe),
-                text(titel).size(15).font(stil::SANS_HALBFETT)
-            ]
-            .spacing(14)
-            .align_y(Alignment::Center),
-        )
-        .padding([14, 16])
-        .width(Length::Fill)
-        .style(aktion_stil)
-        .on_press_maybe(nachricht),
-        tipp,
-    )
-}
+use gestalt::start::aktion;
+use gestalt::{hinweis, pfad, stil};
 
 pub fn datei_ansicht(app: &App) -> Element<'_, Message> {
     let projekt = app.projekt();
-    let mut links = Column::new().spacing(12).width(Length::FillPortion(2));
-    if let Some(p) = projekt {
-        links = links.push(hinweis(
-            button(
-                row![
-                    symbol(pfad::ZURUECK, 16.0, stil::TINTE),
-                    t(format!("Zurück zu {}", p.anzeigename()))
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center),
-            )
-            .padding([8, 12])
-            .style(stil::flach)
-            .on_press(Message::ZurueckZumProjekt),
-            hilfe::taste(hilfe::ESC),
-        ));
-    }
-    links = links
-        .push(container(halbfett("Lesepult", 28)).padding([0, 0]))
-        .push(aktion(
+    let zurueck = projekt.map(|p| {
+        gestalt::start::zurueck(
+            trf!("Zurück zu {}", "Back to {}", p.anzeigename()),
+            hilfe::taste(hilfe::ESC.t()),
+            Message::ZurueckZumProjekt,
+        )
+    });
+    let mut links = vec![
+        aktion(
             pfad::PLUS,
-            "Neues Projekt …",
-            "Aus einem Ordner mit Fotos",
+            tr!("Neues Projekt …", "New project …"),
+            tr!("Aus einem Ordner mit Fotos", "From a folder of photos"),
             Some(Message::Neu(NeuNachricht::Zeigen)),
-        ))
-        .push(aktion(
+        ),
+        aktion(
             pfad::ORDNER,
-            "Öffnen …",
-            hilfe::mit_taste("Projekt aus einem Ordner öffnen", hilfe::OEFFNEN),
-            Some(Message::Oeffnen),
-        ))
-        .push(aktion(
-            pfad::DOKUMENT,
-            "Projektdatei einlesen …",
-            "Ein weitergegebenes Projekt (.lesepult) auf diesen Rechner holen",
-            Some(Message::Weitergabe(WeitergabeNachricht::DateiWaehlen)),
-        ));
-    if projekt.is_some() {
-        links = links.push(aktion(
-            pfad::EXPORT,
-            "Exportieren …",
+            tr!("Öffnen …", "Open …"),
             hilfe::mit_taste(
-                "Text, Word oder ODT aus den Abschriften",
-                hilfe::EXPORTIEREN,
+                tr!(
+                    "Projekt aus einem Ordner öffnen",
+                    "Open a project from a folder"
+                ),
+                hilfe::OEFFNEN.t(),
+            ),
+            Some(Message::Oeffnen),
+        ),
+        aktion(
+            pfad::DOKUMENT,
+            tr!("Projektdatei einlesen …", "Import project file …"),
+            tr!(
+                "Ein weitergegebenes Projekt (.lesepult) auf diesen Rechner holen",
+                "Bring a shared project (.lesepult) to this computer"
+            ),
+            Some(Message::Weitergabe(WeitergabeNachricht::DateiWaehlen)),
+        ),
+    ];
+    if projekt.is_some() {
+        links.push(aktion(
+            pfad::EXPORT,
+            tr!("Exportieren …", "Export …"),
+            hilfe::mit_taste(
+                tr!(
+                    "Text, Word oder ODT aus den Abschriften",
+                    "Text, Word or ODT from the transcriptions"
+                ),
+                hilfe::EXPORTIEREN.t(),
             ),
             Some(Message::ExportZeigen),
         ));
-        links = links.push(aktion(
+        links.push(aktion(
             pfad::PFEIL,
-            "Projekt weitergeben …",
-            "Das ganze Projekt als eine Datei, für einen anderen Rechner",
+            tr!("Projekt weitergeben …", "Share project …"),
+            tr!(
+                "Das ganze Projekt als eine Datei, für einen anderen Rechner",
+                "The whole project as one file, for another computer"
+            ),
             Some(Message::Weitergabe(WeitergabeNachricht::Zeigen)),
         ));
-        links = links.push(aktion(
+        links.push(aktion(
             pfad::KREUZ,
-            "Projekt schließen",
-            hilfe::mit_taste("Den Tab des Projekts schließen", hilfe::SCHLIESSEN),
+            tr!("Projekt schließen", "Close project"),
+            hilfe::mit_taste(
+                tr!("Den Tab des Projekts schließen", "Close the project’s tab"),
+                hilfe::SCHLIESSEN.t(),
+            ),
             Some(Message::AktivenTabSchliessen),
         ));
     }
     // Unter Windows und Linux steht „Einstellungen …“ unter Datei, unter macOS im Menü
     // „Lesepult“ der Systemleiste.
     if !menueleiste::aktiv() {
-        links = links.push(aktion(
+        links.push(aktion(
             pfad::RASTER,
-            "Einstellungen …",
-            hilfe::mit_taste("Python-App, Fristen, Ansicht", hilfe::EINSTELLUNGEN),
+            tr!("Einstellungen …", "Settings …"),
+            hilfe::mit_taste(
+                tr!(
+                    "Python-App, Fristen, Ansicht",
+                    "Python app, time limits, view"
+                ),
+                hilfe::EINSTELLUNGEN.t(),
+            ),
             Some(Message::EinstellungenZeigen),
         ));
     }
 
-    let inhalt = row![
-        container(links).max_width(380),
-        container(zuletzt(app)).width(Length::FillPortion(3))
-    ]
-    .spacing(40)
-    .padding([40, 48]);
-    scrollable(inhalt)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    let mut karten = Vec::new();
+    if let Some(p) = projekt {
+        karten.push(projekt_karte(p));
+    }
+    karten.push(zuletzt(app));
+    gestalt::start::ansicht("Lesepult", zurueck, links, karten)
+}
+
+/// Karte des offenen Projekts: Seiten, Bände und was zu prüfen ist.
+fn projekt_karte(p: &ProjektTab) -> Element<'_, Message> {
+    let wort =
+        |n: usize, eins: &'static str, mehr: &'static str| (n, if n == 1 { eins } else { mehr });
+    let mut zahlen = vec![wort(
+        p.seiten.len(),
+        tr!("Seite", "page"),
+        tr!("Seiten", "pages"),
+    )];
+    let gruppen: BTreeSet<&str> = p.seiten.iter().map(|k| k.gruppe.as_str()).collect();
+    if gruppen.len() > 1 {
+        // Nur nummerierte Ordner („VI“) heißen in der App „Band“.
+        zahlen.push(if gruppen.iter().all(|g| ist_band(g)) {
+            (gruppen.len(), tr!("Bände", "volumes"))
+        } else {
+            (gruppen.len(), tr!("Ordner", "folders"))
+        });
+    }
+    zahlen.push((
+        crate::inspektor::zu_pruefen(p) as usize,
+        tr!("zu prüfen", "to review"),
+    ));
+    gestalt::start::projekt(
+        p.anzeigename(),
+        p.projekt.daten.display().to_string(),
+        zahlen,
+        None,
+    )
 }
 
 /// Karte „Zuletzt geöffnet“: je Projektordner eine Zeile, der Pfad im Tooltip.
 fn zuletzt(app: &App) -> Element<'_, Message> {
-    let mut kopf = row![
-        halbfett("Zuletzt geöffnet", 17),
-        space().width(Length::Fill)
-    ]
-    .align_y(Alignment::Center)
-    .padding([14, 16]);
-    if app.einstellungen.programmordner.is_some() {
-        kopf = kopf.push(hinweis(
+    let uebernehmen = app.einstellungen.programmordner.is_some().then(|| {
+        hinweis(
             button(
-                text("Aus der Python-App übernehmen")
-                    .size(13)
-                    .font(stil::SANS),
+                text(tr!(
+                    "Aus der Python-App übernehmen",
+                    "Import from the Python app"
+                ))
+                .size(13)
+                .font(stil::SANS),
             )
             .padding([4, 8])
             .style(stil::flach)
             .on_press(Message::PythonProjekteUebernehmen),
-            "Projekte aus einstellungen.json der Python-App in diese Liste holen",
-        ));
-    }
-    let mut liste = Column::new().push(kopf);
-    if app.einstellungen.zuletzt.is_empty() {
-        liste = liste
-            .push(linie())
-            .push(container(klein("Noch keine Projekte geöffnet.")).padding([14, 16]));
-    }
-    for ordner in &app.einstellungen.zuletzt {
-        let zeile = button(
-            row![
-                symbol(pfad::DOKUMENT, 24.0, stil::GRUEN),
-                text(app.zuletzt_name(ordner))
-                    .size(15)
-                    .font(stil::SANS_HALBFETT)
-            ]
-            .spacing(14)
-            .align_y(Alignment::Center),
+            tr!(
+                "Projekte aus einstellungen.json der Python-App in diese Liste holen",
+                "Add the projects from the Python app’s einstellungen.json to this list"
+            ),
         )
-        .padding([14, 16])
-        .width(Length::Fill)
-        .style(stil::zeile(false))
-        .on_press(Message::ZuletztOeffnen(ordner.clone()));
-        let zeile: Element<'_, Message> = match ordner.to_str() {
-            Some(pfad) => hinweis(zeile, pfad),
-            None => zeile.into(),
-        };
-        liste = liste.push(linie()).push(zeile);
-    }
-    container(column![liste])
-        .style(stil::karte)
-        .width(Length::Fill)
-        .into()
+    });
+    let projekte = app
+        .einstellungen
+        .zuletzt
+        .iter()
+        .map(|ordner| gestalt::start::Zuletzt {
+            name: app.zuletzt_name(ordner).to_string(),
+            ort: ordner.to_str().map(str::to_owned),
+            nachricht: Message::ZuletztOeffnen(ordner.clone()),
+        })
+        .collect();
+    gestalt::start::zuletzt(pfad::DOKUMENT, stil::GRUEN, uebernehmen, projekte)
 }

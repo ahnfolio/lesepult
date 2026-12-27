@@ -10,6 +10,8 @@ Lesepult: Fotos handschriftlicher Vorlagen zeilengetreu abschreiben und prüfen,
 
 Die Dateien stehen unten unter „Assets“. Entpacken muss man nichts.
 
+*English: Lesepult is available in English and German. Download the file for your computer under “Assets” below. Step-by-step help in English: [ahnfolio.github.io](https://ahnfolio.github.io/en/lesepult/).*
+
 Lesepult ist nicht bei Apple oder Microsoft angemeldet. Deshalb warnen Mac und Windows **beim ersten Start**. Das ist hier in Ordnung, wenn die Datei von dieser Seite stammt; danach startet Lesepult ohne Nachfrage. Nach einer neuen Fassung kann die Warnung noch einmal kommen.
 
 ### Mac
@@ -41,6 +43,19 @@ Ab 0.3.0 meldet sich Lesepult selbst: Gibt es eine neue Fassung, erscheint oben 
 
 Von Hand, auch von einer älteren Fassung aus: Lesepult schließen und die neue Datei genauso öffnen; sie ersetzt die alte Fassung (auf dem Mac beim Ziehen **Ersetzen** wählen). Einstellungen und Abschriften bleiben erhalten.
 
+## Neu in 0.7.0
+
+- **Deutsch und Englisch:** Die Oberfläche gibt es jetzt in beiden Sprachen. Beim ersten Start richtet sie sich nach dem Rechner; umstellen unter **Einstellungen › Allgemein**. Projekte und Abschriften bleiben unverändert. Noch nur deutsch: die gesprochenen Diktatbefehle und die Auskünfte an KI-Programme.
+- **Übergabe an die Hausgeschichte:** Was du in „Aufbereiten“ geklärt hast, kann [Hausgeschichte](https://github.com/ahnfolio/hausgeschichte) ab Version 0.7.0 einlesen. **Das ist neu und bisher nur mit erfundenen Daten erprobt.** Lege deshalb vor dem ersten Einlesen eine Kopie deiner Projektdatei der Hausgeschichte an (die Datei mit der Endung `.hausgeschichte`).
+- **Zuerst Lesepult aktualisieren, dann Hausgeschichte:** Lesepult 0.6.0 und älter können eine Projektdatei der Hausgeschichte nicht mehr lesen, sobald sie dort Einträge aus Lesepult enthält.
+- **Einträge ohne Umweg:** Bei neuen Projekten ist der Bereich eingeschaltet, sonst geht es unter **Einstellungen › Projekt**. Der Reiter „Einträge“ ist übersichtlicher. Markierten Text übernimmst du mit der rechten Maustaste und **Übernehmen als …** in ein Feld.
+- **Eigene Eintragsarten:** Unter **Bearbeiten › Eintragsarten …** legst du fest, welche Arten, Rollen und Felder dein Projekt kennt, auch nach Vorlagen wie Brandkataster oder Bürgerbuch. „Aufbereiten“ und die Übergabe kennen bisher nur die mitgelieferten Arten; eigene folgen in einer späteren Version.
+- **Von der KI ausgefüllt:** Was ein verbundenes KI-Programm in Einträge einträgt, trägt das Zeichen „KI“, bis du es bestätigst oder änderst.
+- **Abschriften ohne Foto:** Seiten, zu denen es kein Foto gibt, etwa eine Quelle aus der Hausgeschichte, zeigen nur den Text.
+- **Übersicht unter „Datei“:** Name, Seiten, Bände und offene Stellen des Projekts. Lesepult und Hausgeschichte sehen jetzt einheitlich aus.
+
+Arbeitet ihr zu zweit an einem Projekt, bringt beide Rechner auf 0.7.0: Ältere Fassungen zeigen eigene Eintragsarten nicht an.
+
 ## Neu in 0.6.0
 
 - **Ein verbundenes KI-Programm kann mehr:** Zu neuen Fotos Seiten anlegen, das Foto drehen, Felder und Zeilen erkennen, abschreiben, Zeilen ordnen, Wörter im ganzen Projekt ersetzen (erst mit Vorschau) und im Nachschlagewerk nachsehen und ergänzen. Vorhandenen Text ändert es nur, wenn du es verlangst; geprüfte Seiten nie. Gegenlesen musst du weiterhin. Ohne KI-Programm ändert sich nichts.
@@ -65,11 +80,11 @@ Alles Neue betrifft den Bereich „Aufbereiten“ (Projekte mit dem Zusatz `eint
 
 ## Neu in 0.4.0
 
-**Der Bereich „Aufbereiten“** macht aus den Einträgen einer Abschrift (Taufen, Trauungen, Todesfälle) Angaben für das Programm Hausgeschichte. Er erscheint in Projekten mit dem Zusatz `eintraege`; alle anderen Projekte bleiben, wie sie sind. Einschalten geht noch nicht in der App: in `projekt.json` im Projektordner `"eintraege"` unter `"zusaetze"` ergänzen.
+**Der Bereich „Aufbereiten“** macht aus den Einträgen einer Abschrift (Taufen, Trauungen, Todesfälle) Angaben für das Programm Hausgeschichte. Er erscheint in Projekten mit dem Zusatz `eintraege`; alle anderen Projekte bleiben, wie sie sind.
 
 - **Einträge:** Links steht, was geschrieben ist, daneben, was gemeint ist. Abkürzungen löst Lesepult auf, wo es eindeutig ist; sonst fragt es. Die Abschrift bleibt, wie sie ist.
 - **Personen:** Lesepult schlägt vor, welche Einträge dieselbe Person nennen. Die Regeln dafür kannst du ändern und ergänzen.
-- **Übergabe:** Einmal die Projektdatei der Hausgeschichte wählen, dann schreibt Lesepult nach jeder Änderung eine Übergabedatei daneben. Einlesen muss sie die Hausgeschichte.
+- **Übergabe:** Einmal die Projektdatei der Hausgeschichte wählen, dann schreibt Lesepult nach jeder Änderung eine Übergabedatei daneben. Einlesen kann sie die Hausgeschichte ab 0.7.0.
 - **KI, wenn du möchtest:** Ein verbundenes KI-Programm kann Einträge anlegen und Antworten vorschlagen. Entscheiden musst du.
 
 Wer 0.3.0 oder neuer hat, bekommt diese Fassung oben rechts angeboten.

@@ -79,11 +79,11 @@ fn haengende_nextcloud_drosselt_und_erneut_versuchen() {
     let nicht_gelesen = tab
         .ladefehler
         .iter()
-        .filter(|(_, t)| t == NICHT_GELESEN)
+        .filter(|(_, t)| t == NICHT_GELESEN.t())
         .count();
     assert_eq!(nicht_gelesen, 22 - n, "die übrigen ohne Leseversuch");
     assert_eq!(
-        NICHT_GELESEN,
+        NICHT_GELESEN.t(),
         "nicht gelesen – der Speicherort antwortet nicht"
     );
     let kaputt = |app: &lesepult_app::app::App| {
@@ -96,7 +96,7 @@ fn haengende_nextcloud_drosselt_und_erneut_versuchen() {
             .unwrap()
     };
     let echter_fehler = kaputt(&app);
-    assert_ne!(echter_fehler, NICHT_GELESEN);
+    assert_ne!(echter_fehler, NICHT_GELESEN.t());
     {
         let mut ui = ui(&app);
         assert!(
@@ -132,7 +132,7 @@ fn haengende_nextcloud_drosselt_und_erneut_versuchen() {
     let nicht_gelesen = tab
         .ladefehler
         .iter()
-        .filter(|(_, t)| t == NICHT_GELESEN)
+        .filter(|(_, t)| t == NICHT_GELESEN.t())
         .count();
     assert_eq!(nicht_gelesen, 20, "nur ungelesene und hängende Seiten");
 

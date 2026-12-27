@@ -1,6 +1,8 @@
 //! Task 25e: Satz der Spiegelseite. Die Seiten sind erfunden.
 
-use lesepult_kern::satz::{Breitenmass, SCHRIFT_MIN, Schaetzbreite, setzen};
+use lesepult_kern::satz::{
+    Breitenmass, SCHRIFT_MIN, Schaetzbreite, blatt_hoehe, setzen, text_lage,
+};
 use lesepult_kern::seite::Seite;
 use serde_json::{Value, json};
 
@@ -815,4 +817,35 @@ fn spalte_links_vom_textanfang_zaehlt_nicht() {
         nah(t[3].x0, 0.8);
         kein_ueberlapp(&t);
     }
+}
+
+/// Eine Seite ohne Foto und ohne Lagen: Die Zeilen stehen untereinander, alle passen auf das
+/// Blatt (es wächst mit), und [`text_lage`] nennt dieselbe Höhe wie der Satz.
+#[test]
+fn reiner_text_passt_ganz_auf_das_blatt() {
+    let mit = |n: usize| {
+        let z: Vec<Value> = (1..=n).map(|i| json!({"n": i, "text": "Anna"})).collect();
+        seite(&json!({"zeilen": z}))
+    };
+    assert_eq!(blatt_hoehe(&mit(3)), blatt_hoehe(&mit(0)));
+    let mut abstand = Vec::new();
+    for n in [3, 200] {
+        let s = mit(n);
+        let h = blatt_hoehe(&s);
+        let satz = setzen(&s, 1.0 / h, &mass());
+        for (i, z) in satz.zeilen.iter().enumerate() {
+            nah(z.y, text_lage(&s, i).unwrap());
+        }
+        let letzte = satz.zeilen.last().unwrap();
+        assert!(letzte.y + letzte.groesse < 1.0, "{}", letzte.y);
+        abstand.push((satz.zeilen[1].y - satz.zeilen[0].y) * h);
+    }
+    nah(abstand[0], abstand[1]);
+    // Mit Foto oder mit einer Lage gilt das nicht.
+    let mit_foto = seite(&json!({"bild": "a.jpg", "zeilen": [{"n": 1, "text": "a"}]}));
+    let mit_lage = seite(&json!({"zeilen": [{"n": 1, "y": 0.1, "text": "a"}]}));
+    assert_eq!(
+        (text_lage(&mit_foto, 0), text_lage(&mit_lage, 0)),
+        (None, None)
+    );
 }

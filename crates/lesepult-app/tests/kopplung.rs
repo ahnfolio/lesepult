@@ -742,7 +742,7 @@ fn verworfene_ankunft_nennt_tab() {
     senden(&mut app, Message::TabWaehlen(0));
     gemeinsam::ausfuehren(&mut app, laden);
     let text = meldung(&app);
-    assert!(text.starts_with(UNGESPEICHERT), "{text}");
+    assert!(text.starts_with(UNGESPEICHERT.t()), "{text}");
     assert!(text.contains(&format!("„{titel}“")), "{text}");
     assert!(
         text.contains("SAM_9001") && text.contains("SAM_9002"),

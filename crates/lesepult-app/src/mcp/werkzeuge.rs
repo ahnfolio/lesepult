@@ -125,7 +125,7 @@ pub fn liste() -> Value {
         w(
             "eintraege_lesen",
             "Einträge lesen",
-            "Nennt die Einträge einer Seite (Taufen, Todesfälle, Trauungen …) mit Zeilen, Datum, Hausnummer und Personen; dazu die Fassung für eintraege_schreiben. ⟨?⟩ ist ungelesene Kurzschrift.",
+            "Nennt die Einträge einer Seite (Taufen, Todesfälle, Trauungen …) mit Zeilen, Datum, Hausnummer und Personen; dazu die Fassung für eintraege_schreiben und, wenn das Projekt eigene Arten hat, deren Rollen, Felder und Listen. von_ki nennt, was noch kein Mensch bestätigt hat. ⟨?⟩ ist ungelesene Kurzschrift.",
             json!({"projekt": projekt, "seite": seite}),
             json!(["projekt", "seite"])
         ),
@@ -348,11 +348,21 @@ fn eintrag_felder() -> Value {
             _ => "So wie geschrieben; [?Wort] unsicher",
         });
     }
+    let werte = json!({"type": "object", "additionalProperties": {"type": "string"}, "description": "Eigene Felder der Art unter ihrem Namen aus eintraege_lesen, so wie geschrieben; Daten als 1809-05-30, 1809-05 oder 1809"});
+    person["werte"] = werte.clone();
+    person["folge"] = json!({"type": "string", "enum": ["gemeinsam", "danach"], "description": "Verhältnis zur Person davor, etwa bei zwei Besitzern"});
     let mut e = json!({
         "eintrag": {"type": "integer", "minimum": 1, "description": "Nummer des vorhandenen Eintrags aus eintraege_lesen; ohne sie wird ein neuer angelegt"},
-        "art": {"type": "string", "enum": crate::zusaetze::eintraege::ARTEN},
+        "art": {"type": "string", "description": "Taufe, Tod, Trauung, Konfirmation, Jahrtag, Statistik, Notiz oder Buchbeschreibung; hat das Projekt eigene Arten, eine aus eintraege_lesen"},
         "zeilen": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "description": "Nummern der Zeilen, in denen der Eintrag steht"},
         "personen": {"type": "array", "items": {"type": "object", "properties": person, "additionalProperties": false}},
+        "werte": werte,
+        "listen": {"type": "object", "description": "Listen der Art, etwa Gebäude, unter ihrem Namen aus eintraege_lesen", "additionalProperties": {
+            "type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["werte"], "properties": {
+                "zeile": {"type": "integer", "minimum": 1, "description": "Nummer der vorhandenen Zeile; ohne sie kommt eine neue dazu"},
+                "werte": werte,
+            }},
+        }},
     });
     for f in eintraege::FELDER {
         e[f] = text(match f {

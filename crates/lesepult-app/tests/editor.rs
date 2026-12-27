@@ -634,7 +634,7 @@ fn gesperrt_behaelt_text() {
     offen_mut(&mut app).notfassung = true;
     senden(&mut app, Message::Bearbeiten(Z12));
     assert!(offen(&app).editor.is_none());
-    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN);
+    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN.t());
 
     offen_mut(&mut app).notfassung = false;
     senden(&mut app, Message::Bearbeiten(Z12));
@@ -642,7 +642,7 @@ fn gesperrt_behaelt_text() {
     offen_mut(&mut app).notfassung = true;
     app.meldung = None;
     senden(&mut app, Message::EditorFertig);
-    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN);
+    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN.t());
     assert!(editor(&app).modell.klartext().ends_with(" Ende"));
     assert_eq!(text(&app, Z12), "12. Probezeile Anna Muster");
     assert!(!offen(&app).geaendert);
@@ -750,7 +750,7 @@ fn verlassen_uebernimmt() {
     let (_d, _a, mut app) = dickert_mit_wort(Z12, "Anna");
     schreiben(&mut app, "Hanna");
     senden(&mut app, Message::Rueckgaengig);
-    assert_eq!(meldung(&app), ERST_FERTIG);
+    assert_eq!(meldung(&app), ERST_FERTIG.t());
     assert!(offen(&app).editor.is_some());
 
     senden(&mut app, Message::Bearbeiten(6));
@@ -900,7 +900,7 @@ fn rueckgaengig_in_seiten_mit_offenem_editor() {
     // auch wenn der Workspace anders gesetzt würde: Rückgängig gesperrt
     app.projekt_mut().unwrap().workspace = Workspace::Seiten;
     senden(&mut app, Message::Rueckgaengig);
-    assert_eq!(meldung(&app), ERST_FERTIG);
+    assert_eq!(meldung(&app), ERST_FERTIG.t());
     assert_eq!(text(&app, Z12), "fremd");
 }
 

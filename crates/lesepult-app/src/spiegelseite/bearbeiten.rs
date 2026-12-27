@@ -49,6 +49,7 @@ use lesepult_kern::unsicher::{
 };
 use lesepult_kern::zeilen_bearbeiten::zeile_einfuegen;
 use lesepult_kern::zeilenmodell::{FormatArt, Zeilenmodell};
+use lesepult_kern::zusatz::ZusatzId;
 use serde_json::Value;
 
 use super::treffer::{Schwebend, in_zeile, punkt_von, zeilen_lage};
@@ -60,6 +61,8 @@ use crate::foto::Abbildung;
 use crate::hilfe;
 use crate::projekt::ProjektTab;
 use crate::pruefen::OffeneSeite;
+use crate::zusaetze::kontext::Kontext;
+use crate::zusaetze::uebernehmen::{Ziel, feldtext};
 use gestalt::{hinweis, linie, stil, t};
 
 /// Nach so langer Pause ohne Tippen wird die offene Zeile übernommen.
@@ -68,14 +71,25 @@ pub const PAUSE: Duration = Duration::from_secs(1);
 pub const TAKT: Duration = Duration::from_millis(250);
 
 /// Grund, warum „Text ab hier eine Zeile höher“ aus ist (Tooltip und Meldung).
-pub const HOEHER_GESPERRT: &str = "Geht nur, wenn die Zeile darüber leer ist.";
+pub const HOEHER_GESPERRT: sprache::Wort = sprache::Wort::neu(
+    "Geht nur, wenn die Zeile darüber leer ist.",
+    "Only possible if the line above is empty.",
+);
 /// Meldung, wenn in einer Zeile getippt wird, die nur mit Klammern geht.
-pub const NUR_QUELLTEXT: &str = "Diese Zeile lässt sich nicht ohne Klammern zeigen – Rechtsklick › „Zeile im Quelltext bearbeiten“.";
+pub const NUR_QUELLTEXT: sprache::Wort = sprache::Wort::neu(
+    "Diese Zeile lässt sich nicht ohne Klammern zeigen – Rechtsklick › „Zeile im Quelltext bearbeiten“.",
+    "This line cannot be shown without brackets – right-click › “Edit line in source text”.",
+);
 /// Meldung, wenn die offene Zeile nach dem Neuladen fehlt (R55).
-pub const ZEILE_WEG: &str =
-    "Diese Zeile gibt es in der geladenen Fassung nicht mehr – nichts übernommen.";
+pub const ZEILE_WEG: sprache::Wort = sprache::Wort::neu(
+    "Diese Zeile gibt es in der geladenen Fassung nicht mehr – nichts übernommen.",
+    "This line no longer exists in the loaded version – nothing applied.",
+);
 /// Meldung, wenn eine Lesart nicht übernommen werden kann.
-pub const LESART_NICHT: &str = "Diese Stelle hat sich geändert – Lesart nicht übernommen.";
+pub const LESART_NICHT: sprache::Wort = sprache::Wort::neu(
+    "Diese Stelle hat sich geändert – Lesart nicht übernommen.",
+    "This passage has changed – reading not applied.",
+);
 /// Breite des Kontextmenüs und der Lesarten.
 const MENUE_BREITE: f32 = 260.0;
 
@@ -124,6 +138,8 @@ pub struct SpiegelBearbeitung {
     pub zeile: Option<OffeneZeile>,
     /// Kontextmenü bei diesem Punkt der Spiegelseite.
     pub menue: Option<Point>,
+    /// „Übernehmen als“ im Kontextmenü: das gewählte Ziel.
+    pub uebernehmen: Option<Zielwahl>,
     /// Die Spiegelseite hat den Tastaturfokus (Klick hinein; ein Klick daneben nimmt ihn).
     /// Steht hier statt im Widget, damit er bleibt, wenn sich die Ansicht ringsum ändert.
     pub fokus: bool,
@@ -143,7 +159,7 @@ impl OffeneSeite {
         let gelesen = getippte_uebernehmen(&mut probe, zi, vorher);
         if !gelesen.is_empty() {
             self.schritt_abschliessen();
-            self.aendern_als("Lesart übernommen", |s| *s = probe);
+            self.aendern_als(tr!("Lesart übernommen", "Reading applied"), |s| *s = probe);
             self.schritt_abschliessen();
         }
         gelesen
@@ -189,6 +205,13 @@ pub struct MenueEintrag {
     pub titel: &'static str,
     pub nachricht: Option<SpiegelNachricht>,
     pub tipp: &'static str,
+}
+
+/// Offene Auswahl „Übernehmen als“.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Zielwahl {
+    /// `None`: das wahrscheinlichste.
+    pub ziel: Option<Ziel>,
 }
 
 fn naechster_stand() -> u64 {
@@ -416,6 +439,29 @@ fn hoeher_moeglich(o: &OffeneSeite) -> bool {
     text_hoeher(&mut probe, sm.auswahl.marke.zeile)
 }
 
+/// „Übernehmen als …“ über den Einträgen des Kontextmenüs, wenn das Projekt Einträge führt.
+pub fn menue_uebernehmen(tab: &ProjektTab, o: &OffeneSeite) -> Option<MenueEintrag> {
+    if !tab.zusaetze.iter().any(|z| z.id() == ZusatzId::Eintraege) {
+        return None;
+    }
+    let (nachricht, tipp) = match (kopiertext(o).map(|t| feldtext(&t)), sperrgrund(tab)) {
+        (None, _) => (None, tr!("Erst Text markieren", "Select text first")),
+        (_, Some(grund)) | (Some(Err(grund)), _) => (None, grund),
+        (Some(Ok(_)), None) => (
+            Some(SpiegelNachricht::UebernehmenAls(None)),
+            tr!(
+                "Den markierten Text in ein Feld eines Eintrags kopieren; die Abschrift bleibt, wie sie ist",
+                "Copy the selected text into a field of an entry; the transcription stays as it is"
+            ),
+        ),
+    };
+    Some(MenueEintrag {
+        titel: tr!("Übernehmen als …", "Use as …"),
+        nachricht,
+        tipp,
+    })
+}
+
 /// Die Einträge des Kontextmenüs.
 pub fn menue_eintraege(tab: &ProjektTab, o: &OffeneSeite) -> Vec<MenueEintrag> {
     let grund = sperrgrund(tab);
@@ -434,77 +480,101 @@ pub fn menue_eintraege(tab: &ProjektTab, o: &OffeneSeite) -> Vec<MenueEintrag> {
         if markiert {
             aendert(n, tipp)
         } else {
-            (None, "Erst Text markieren")
+            (None, tr!("Erst Text markieren", "Select text first"))
         }
     };
     let hoeher = if hoeher_moeglich(o) {
         aendert(
             SpiegelNachricht::TextHoeher,
-            "Der Text ab dieser Zeile rückt eine Zeile nach oben; die Zeilen bleiben, wo sie im Foto sind",
+            tr!(
+                "Der Text ab dieser Zeile rückt eine Zeile nach oben; die Zeilen bleiben, wo sie im Foto sind",
+                "The text from this line on moves up one line; the lines stay where they are in the photo"
+            ),
         )
     } else {
-        (None, HOEHER_GESPERRT)
+        (None, HOEHER_GESPERRT.t())
     };
     vec![
         eintrag(
-            "Ausschneiden",
+            tr!("Ausschneiden", "Cut"),
             mit_markierung(
                 SpiegelNachricht::Ausschneiden,
-                hilfe::mit_taste("Ausschneiden", hilfe::AUSSCHNEIDEN),
+                hilfe::mit_taste(tr!("Ausschneiden", "Cut"), hilfe::AUSSCHNEIDEN.t()),
             ),
         ),
         eintrag(
-            "Kopieren",
+            tr!("Kopieren", "Copy"),
             if markiert {
                 (
                     Some(SpiegelNachricht::Kopieren),
-                    hilfe::mit_taste("Kopieren", hilfe::KOPIEREN),
+                    hilfe::mit_taste(tr!("Kopieren", "Copy"), hilfe::KOPIEREN.t()),
                 )
             } else {
-                (None, "Erst Text markieren")
+                (None, tr!("Erst Text markieren", "Select text first"))
             },
         ),
         eintrag(
-            "Einfügen",
+            tr!("Einfügen", "Paste"),
             aendert(
                 SpiegelNachricht::Einfuegen(None),
-                hilfe::mit_taste("Einfügen", hilfe::EINFUEGEN),
+                hilfe::mit_taste(tr!("Einfügen", "Paste"), hilfe::EINFUEGEN.t()),
             ),
         ),
         eintrag(
-            "Unterstrichen",
+            tr!("Unterstrichen", "Underlined"),
             aendert(
                 SpiegelNachricht::Format(FormatArt::Unterstrichen),
-                hilfe::mit_taste("Unterstrichen", hilfe::UNTERSTRICHEN),
+                hilfe::mit_taste(tr!("Unterstrichen", "Underlined"), hilfe::UNTERSTRICHEN.t()),
             ),
         ),
         eintrag(
-            "Hochgestellt",
+            tr!("Hochgestellt", "Superscript"),
             aendert(
                 SpiegelNachricht::Format(FormatArt::Darueber),
-                hilfe::mit_taste("Über der Zeile eingefügt", hilfe::DARUEBER),
+                hilfe::mit_taste(
+                    tr!("Über der Zeile eingefügt", "Inserted above the line"),
+                    hilfe::DARUEBER.t(),
+                ),
             ),
         ),
         eintrag(
-            "Ich unsicher",
+            tr!("Ich unsicher", "I’m unsure"),
             aendert(
                 SpiegelNachricht::Format(FormatArt::IchUnsicher),
-                "Markierung bzw. das Wort an der Schreibmarke: ich bin mir hier unsicher",
+                tr!(
+                    "Markierung bzw. das Wort an der Schreibmarke: ich bin mir hier unsicher",
+                    "Selection or the word at the cursor: I’m unsure here"
+                ),
             ),
         ),
         eintrag(
-            "Text ab hier eine Zeile tiefer",
+            tr!(
+                "Text ab hier eine Zeile tiefer",
+                "Text from here one line down"
+            ),
             aendert(
                 SpiegelNachricht::TextTiefer,
-                "Der Text ab dieser Zeile rückt eine Zeile nach unten; die Zeilen bleiben, wo sie im Foto sind",
+                tr!(
+                    "Der Text ab dieser Zeile rückt eine Zeile nach unten; die Zeilen bleiben, wo sie im Foto sind",
+                    "The text from this line on moves down one line; the lines stay where they are in the photo"
+                ),
             ),
         ),
-        eintrag("Text ab hier eine Zeile höher", hoeher),
         eintrag(
-            "Zeile im Quelltext bearbeiten",
+            tr!(
+                "Text ab hier eine Zeile höher",
+                "Text from here one line up"
+            ),
+            hoeher,
+        ),
+        eintrag(
+            tr!("Zeile im Quelltext bearbeiten", "Edit line in source text"),
             aendert(
                 SpiegelNachricht::ImQuelltext,
-                "Die Zeile mit Klammern bearbeiten (Bearbeitungsleiste)",
+                tr!(
+                    "Die Zeile mit Klammern bearbeiten (Bearbeitungsleiste)",
+                    "Edit the line with brackets (editing bar)"
+                ),
             ),
         ),
     ]
@@ -517,7 +587,7 @@ pub fn menue_eintraege(tab: &ProjektTab, o: &OffeneSeite) -> Vec<MenueEintrag> {
 fn karte_bei<'a>(
     o: &OffeneSeite,
     ort: Point,
-    hoehe: f32,
+    (breite, hoehe): (f32, f32),
     inhalt: Element<'a, Message>,
     zu: SpiegelNachricht,
 ) -> Element<'a, Message> {
@@ -525,14 +595,14 @@ fn karte_bei<'a>(
         container(inhalt)
             .style(stil::menue)
             .padding(6)
-            .width(MENUE_BREITE),
+            .width(breite),
     );
     let schliessen = mouse_area(space().width(Length::Fill).height(Length::Fill))
         .on_press(Message::Spiegel(zu.clone()))
         .on_right_press(Message::Spiegel(zu));
     let (links, oben) = match o.spiegel_feld {
         Some(g) => (
-            ort.x.min(g.width - MENUE_BREITE - 8.0).max(0.0),
+            ort.x.min(g.width - breite - 8.0).max(0.0),
             ort.y.min(g.height - hoehe - 8.0).max(0.0),
         ),
         None => (ort.x, ort.y),
@@ -552,10 +622,33 @@ fn karte_bei<'a>(
 /// Das Kontextmenü der Spiegelseite (Rechtsklick), sonst `None`.
 pub fn kontextmenue<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Element<'a, Message>> {
     let ort = o.spiegel.menue?;
-    let eintraege = menue_eintraege(tab, o);
+    if let Some(u) = &o.spiegel.uebernehmen {
+        let k = Kontext {
+            projekt: &tab.projekt,
+            seite: Some(o),
+            workspace: tab.workspace,
+        };
+        let inhalt = (tab.zusaetze.iter()).find_map(|z| z.uebernehmen(&k, u.ziel.as_ref()))?;
+        let hoehe = o
+            .spiegel_feld
+            .map_or(460.0, |g| 460.0_f32.min(g.height - 16.0));
+        let groesse = (340.0, hoehe);
+        let inhalt = container(inhalt).max_height(hoehe - 12.0).into();
+        return Some(karte_bei(
+            o,
+            ort,
+            groesse,
+            inhalt,
+            SpiegelNachricht::MenueZu,
+        ));
+    }
     let mut spalte = Column::new().spacing(2);
-    for (i, e) in eintraege.into_iter().enumerate() {
-        if matches!(i, 3 | 6 | 8) {
+    let oben = menue_uebernehmen(tab, o);
+    let hoehe = if oben.is_some() { 376.0 } else { 340.0 };
+    let trennung = usize::from(oben.is_some());
+    let eintraege = oben.into_iter().chain(menue_eintraege(tab, o));
+    for (i, e) in eintraege.enumerate() {
+        if (trennung == 1 && i == 1) || matches!(i.wrapping_sub(trennung), 3 | 6 | 8) {
             spalte = spalte.push(linie());
         }
         let k = button(t(e.titel).size(13))
@@ -568,7 +661,7 @@ pub fn kontextmenue<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Eleme
     Some(karte_bei(
         o,
         ort,
-        340.0,
+        (MENUE_BREITE, hoehe),
         spalte.into(),
         SpiegelNachricht::MenueZu,
     ))
@@ -817,7 +910,7 @@ impl App {
             return true;
         };
         if laedt {
-            self.melden(SEITE_LAEDT, false, None);
+            self.melden(SEITE_LAEDT.t(), false, None);
             return false;
         }
         if o.gesperrt() {
@@ -827,7 +920,7 @@ impl App {
         // R74: „Verwerfen“ nennt Tab und Seite; es wirkt nur dort und nur auf eine Zeile,
         // die wirklich nicht mehr übernommen werden kann.
         let verwerfen = Some((
-            "Verwerfen",
+            tr!("Verwerfen", "Discard"),
             Message::Spiegel(SpiegelNachricht::Verwerfen {
                 tab,
                 rel: o.rel.clone(),
@@ -835,7 +928,14 @@ impl App {
         ));
         if oz.verwaist {
             let text = oz.text_fuer_meldung();
-            self.melden(format!("{ZEILE_WEG} Dein Text: „{text}“"), true, verwerfen);
+            self.melden(
+                trf!(
+                    "{ZEILE_WEG} Dein Text: „{text}“",
+                    "{ZEILE_WEG} Your text: “{text}”"
+                ),
+                true,
+                verwerfen,
+            );
             return false;
         }
         let mut probe = o.seite.clone();
@@ -866,7 +966,11 @@ impl App {
                 if let Some(z) = o.spiegel.zeile.as_mut() {
                     z.verwaist = true;
                 }
-                let text = format!("{text} Dein Text: „{}“", oz.text_fuer_meldung());
+                let text = trf!(
+                    "{text} Dein Text: „{}“",
+                    "{text} Your text: “{}”",
+                    oz.text_fuer_meldung()
+                );
                 self.melden(text, true, verwerfen);
                 false
             }
@@ -888,7 +992,9 @@ impl App {
                 {
                     o.auswahl = Some(zi);
                 }
-                o.aendern_als(&format!("Zeile {n} bearbeitet"), |s| *s = probe);
+                o.aendern_als(&trf!("Zeile {n} bearbeitet", "Line {n} edited"), |s| {
+                    *s = probe
+                });
                 // R81: die Sitzung folgt der Zeile (eine neue ist jetzt angelegt).
                 let id = o
                     .seite
@@ -1033,7 +1139,7 @@ impl App {
                     return false;
                 };
                 let Ok(modell) = zeilenmodell_lesen(z) else {
-                    self.melden(NUR_QUELLTEXT, false, None);
+                    self.melden(NUR_QUELLTEXT.t(), false, None);
                     return false;
                 };
                 OffeneZeile {
@@ -1228,14 +1334,18 @@ impl App {
         // Über Zeilen markiert: erst löschen (ein Schritt), dann in der Zeile tippen – als
         // Text, nie als Auszeichnung gelesen.
         if ueber_zeilen
-            && !self.spiegel_seite("Text gelöscht", ABGELEHNT, |s, a| {
-                let b = auswahl_loeschen(s, &a)?;
-                Some((auswahl_an(b.marke), b.woerter))
-            })
+            && !self.spiegel_seite(
+                tr!("Text gelöscht", "Text deleted"),
+                ABGELEHNT.t(),
+                |s, a| {
+                    let b = auswahl_loeschen(s, &a)?;
+                    Some((auswahl_an(b.marke), b.woerter))
+                },
+            )
         {
             return;
         }
-        self.spiegel_in_zeile(ABGELEHNT, |m, von, bis, ph| {
+        self.spiegel_in_zeile(ABGELEHNT.t(), |m, von, bis, ph| {
             let vorher = m.len();
             let ok = if ph.iter().any(|r| r.start < bis && von < r.end) {
                 // Die Markierung nimmt einen Platzhalter: erst löschen, dann draußen tippen.
@@ -1265,28 +1375,36 @@ impl App {
         };
         let a = sm.auswahl;
         if a.anker.zeile != a.marke.zeile {
-            self.spiegel_seite("Text gelöscht", ABGELEHNT, |s, a| {
-                let b = auswahl_loeschen(s, &a)?;
-                Some((auswahl_an(b.marke), b.woerter))
-            });
+            self.spiegel_seite(
+                tr!("Text gelöscht", "Text deleted"),
+                ABGELEHNT.t(),
+                |s, a| {
+                    let b = auswahl_loeschen(s, &a)?;
+                    Some((auswahl_an(b.marke), b.woerter))
+                },
+            );
             return;
         }
         let laenge = zeilen_laenge(&anzeige(o), a.marke.zeile);
         if a.anker == a.marke {
             if rueck && a.marke.pos == 0 {
-                self.spiegel_seite("Zeilen zusammengeführt", "", |s, a| {
-                    Some((auswahl_an(ruecktaste_am_anfang(s, a.marke)?), Vec::new()))
-                });
+                self.spiegel_seite(
+                    tr!("Zeilen zusammengeführt", "Lines merged"),
+                    "",
+                    |s, a| Some((auswahl_an(ruecktaste_am_anfang(s, a.marke)?), Vec::new())),
+                );
                 return;
             }
             if !rueck && a.marke.pos >= laenge {
-                self.spiegel_seite("Zeilen zusammengeführt", "", |s, a| {
-                    Some((auswahl_an(entf_am_ende(s, a.marke)?), Vec::new()))
-                });
+                self.spiegel_seite(
+                    tr!("Zeilen zusammengeführt", "Lines merged"),
+                    "",
+                    |s, a| Some((auswahl_an(entf_am_ende(s, a.marke)?), Vec::new())),
+                );
                 return;
             }
         }
-        self.spiegel_in_zeile(ABGELEHNT, |m, von, bis, ph| {
+        self.spiegel_in_zeile(ABGELEHNT.t(), |m, von, bis, ph| {
             let (a, b) = if von < bis {
                 (von, bis)
             } else if rueck {
@@ -1379,15 +1497,20 @@ impl App {
     /// eigener Rückgängig-Schritt; die offene Zeile wird vorher übernommen.
     pub(crate) fn spiegel_formatieren(&mut self, art: Option<FormatArt>) {
         let titel = match art {
-            Some(a) => format!("Format: {}", knopf_name(a)),
-            None => "Format entfernt".to_owned(),
+            Some(a) => trf!("Format: {}", "Format: {}", knopf_name(a)),
+            None => tr!("Format entfernt", "Formatting cleared").to_owned(),
         };
         let nein = match art {
-            Some(a) => format!(
+            Some(a) => trf!(
                 "„{}“ geht hier nicht, ohne Auszeichnung zu verlieren.",
+                "“{}” is not possible here without losing markup.",
                 knopf_name(a)
             ),
-            None => "Hier ist keine Formatierung.".to_owned(),
+            None => tr!(
+                "Hier ist keine Formatierung.",
+                "There is no formatting here."
+            )
+            .to_owned(),
         };
         self.spiegel_seite(&titel, &nein, |s, a| {
             let (v, b) = (a.anker.min(a.marke), a.anker.max(a.marke));
@@ -1443,7 +1566,7 @@ impl App {
 
     /// Kreismarke bzw. Spaltentrenner an der Marke (wie Tippen).
     pub(crate) fn spiegel_zeichen(&mut self, kreis: bool) {
-        self.spiegel_in_zeile(ABGELEHNT, |m, von, _bis, ph| {
+        self.spiegel_in_zeile(ABGELEHNT.t(), |m, von, _bis, ph| {
             let ok = if kreis && ph.iter().any(|r| r.end == von) {
                 // Hinter `∿` nie in die Kurzschrift-Stelle hinein (E-I1).
                 m.kreismarke_einfuegen_aussen(von)
@@ -1458,7 +1581,7 @@ impl App {
 
     /// Enter an der Marke (Zeilen per Tastatur, über `schreibmarke::enter`).
     fn spiegel_enter(&mut self) {
-        self.spiegel_seite("Neue Zeile", ABGELEHNT, |s, a| {
+        self.spiegel_seite(tr!("Neue Zeile", "New line"), ABGELEHNT.t(), |s, a| {
             let mut w = Vec::new();
             let mut m = a.marke;
             if a.anker != a.marke {
@@ -1499,7 +1622,7 @@ impl App {
     /// leer ist (erkannte, noch leere Zeilen werden so nacheinander gefüllt).
     /// `false`, wenn es nicht ging (mit Meldung).
     pub fn zeilenende(&mut self) -> bool {
-        self.spiegel_seite("Neue Zeile", ABGELEHNT, |s, a| {
+        self.spiegel_seite(tr!("Neue Zeile", "New line"), ABGELEHNT.t(), |s, a| {
             let i = a.marke.zeile;
             let zuo = zuordnung(s);
             let letzte = zuo.get(i + 1).is_none_or(|f| Some(f) != zuo.get(i));
@@ -1578,10 +1701,11 @@ impl App {
                 let Some(text) = self.navigierbar().and_then(|o| kopiertext(o)) else {
                     return Task::none();
                 };
-                let geschnitten = self.spiegel_seite("Ausgeschnitten", ABGELEHNT, |s, a| {
-                    let b = auswahl_loeschen(s, &a)?;
-                    Some((auswahl_an(b.marke), b.woerter))
-                });
+                let geschnitten =
+                    self.spiegel_seite(tr!("Ausgeschnitten", "Cut"), ABGELEHNT.t(), |s, a| {
+                        let b = auswahl_loeschen(s, &a)?;
+                        Some((auswahl_an(b.marke), b.woerter))
+                    });
                 if geschnitten {
                     return iced::clipboard::write(text);
                 }
@@ -1597,7 +1721,7 @@ impl App {
                 if text.is_empty() {
                     return Task::none();
                 }
-                self.spiegel_seite("Eingefügt", ABGELEHNT, |s, a| {
+                self.spiegel_seite(tr!("Eingefügt", "Pasted"), ABGELEHNT.t(), |s, a| {
                     let mut w = Vec::new();
                     let mut m = a.marke;
                     if a.anker != a.marke {
@@ -1663,6 +1787,12 @@ impl App {
                         .is_some_and(|s| s.schwebend.is_none())
                 {
                     o.spiegel.menue = Some(ort);
+                    o.spiegel.uebernehmen = None;
+                }
+            }
+            SpiegelNachricht::UebernehmenAls(ziel) => {
+                if let Some(o) = self.projekt_mut().and_then(|t| t.offen.as_mut()) {
+                    o.spiegel.uebernehmen = Some(Zielwahl { ziel });
                 }
             }
             SpiegelNachricht::MenueZu => {
@@ -1671,27 +1801,31 @@ impl App {
                 }
             }
             SpiegelNachricht::TextTiefer => {
-                self.spiegel_seite("Text eine Zeile tiefer", "", |s, a| {
-                    let i = a.marke.zeile;
-                    text_tiefer(s, i).then_some(())?;
-                    let runter = |m: Marke| {
-                        if m.zeile >= i {
-                            Marke {
-                                zeile: m.zeile + 1,
-                                ..m
+                self.spiegel_seite(
+                    tr!("Text eine Zeile tiefer", "Text one line down"),
+                    "",
+                    |s, a| {
+                        let i = a.marke.zeile;
+                        text_tiefer(s, i).then_some(())?;
+                        let runter = |m: Marke| {
+                            if m.zeile >= i {
+                                Marke {
+                                    zeile: m.zeile + 1,
+                                    ..m
+                                }
+                            } else {
+                                m
                             }
-                        } else {
-                            m
-                        }
-                    };
-                    Some((
-                        Auswahl {
-                            anker: runter(a.anker),
-                            marke: runter(a.marke),
-                        },
-                        Vec::new(),
-                    ))
-                });
+                        };
+                        Some((
+                            Auswahl {
+                                anker: runter(a.anker),
+                                marke: runter(a.marke),
+                            },
+                            Vec::new(),
+                        ))
+                    },
+                );
             }
             SpiegelNachricht::TextHoeher => {
                 let moeglich = self.navigierbar().is_some_and(|o| hoeher_moeglich(o));
@@ -1699,20 +1833,24 @@ impl App {
                     if let Some(o) = self.projekt_mut().and_then(|t| t.offen.as_mut()) {
                         o.spiegel.menue = None;
                     }
-                    self.melden(HOEHER_GESPERRT, false, None);
+                    self.melden(HOEHER_GESPERRT.t(), false, None);
                     return Task::none();
                 }
-                self.spiegel_seite("Text eine Zeile höher", HOEHER_GESPERRT, |s, a| {
-                    let i = a.marke.zeile;
-                    text_hoeher(s, i).then_some(())?;
-                    Some((
-                        auswahl_an(Marke {
-                            zeile: i - 1,
-                            pos: a.marke.pos,
-                        }),
-                        Vec::new(),
-                    ))
-                });
+                self.spiegel_seite(
+                    tr!("Text eine Zeile höher", "Text one line up"),
+                    HOEHER_GESPERRT.t(),
+                    |s, a| {
+                        let i = a.marke.zeile;
+                        text_hoeher(s, i).then_some(())?;
+                        Some((
+                            auswahl_an(Marke {
+                                zeile: i - 1,
+                                pos: a.marke.pos,
+                            }),
+                            Vec::new(),
+                        ))
+                    },
+                );
             }
             SpiegelNachricht::ImQuelltext => {
                 let Some(tab) = self.spiegel_tab() else {

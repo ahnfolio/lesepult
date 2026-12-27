@@ -866,7 +866,12 @@ fn datei_schreiben(pfad: &Path, text: &str) -> std::io::Result<()> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .filter(|n| n.ends_with(ENDUNG))
-        .ok_or_else(|| std::io::Error::other(format!("Der Name muss auf „{ENDUNG}“ enden")))?;
+        .ok_or_else(|| {
+            std::io::Error::other(trf!(
+                "Der Name muss auf „{ENDUNG}“ enden",
+                "The name must end in “{ENDUNG}”"
+            ))
+        })?;
     let neben = pfad.with_file_name(format!("~{name}"));
     let r = std::fs::write(&neben, text).and_then(|()| {
         umbenennen_wiederholt(
@@ -895,15 +900,21 @@ pub enum UebergabeFehler {
 impl std::fmt::Display for UebergabeFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            UebergabeFehler::OhneId(o) => {
-                write!(f, "Ein Eintrag auf {} hat noch keine Kennung.", o.0.rel)
-            }
+            UebergabeFehler::OhneId(o) => f.write_str(&trf!(
+                "Ein Eintrag auf {} hat noch keine Kennung.",
+                "An entry on {} has no identifier yet.",
+                o.0.rel
+            )),
             UebergabeFehler::Lesen(e) => e.fmt(f),
             UebergabeFehler::Speichern(e) => e.fmt(f),
-            UebergabeFehler::Datei(e) => write!(f, "Die Datei ist nicht geschrieben: {e}"),
-            UebergabeFehler::Staendig => {
-                f.write_str("Die Kennungen werden gerade ständig von anderswo geändert.")
-            }
+            UebergabeFehler::Datei(e) => f.write_str(&trf!(
+                "Die Datei ist nicht geschrieben: {e}",
+                "The file has not been written: {e}"
+            )),
+            UebergabeFehler::Staendig => f.write_str(tr!(
+                "Die Kennungen werden gerade ständig von anderswo geändert.",
+                "The identifiers are constantly being changed from elsewhere."
+            )),
         }
     }
 }

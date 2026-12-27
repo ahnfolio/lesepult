@@ -243,7 +243,7 @@ fn zweitschrift_ist_kein_zweiter_beleg() {
 #[test]
 fn unbekannter_schemastand_wird_gemeldet() {
     let (_t, pfad) = projektdatei(&[]);
-    for (stand, hinweis) in [(8, "Lesepult aktualisieren"), (4, "einmal öffnen")] {
+    for (stand, hinweis) in [(9, "Lesepult aktualisieren"), (4, "einmal öffnen")] {
         rusqlite::Connection::open(&pfad)
             .unwrap()
             .pragma_update(None, "user_version", stand)
@@ -257,22 +257,21 @@ fn unbekannter_schemastand_wird_gemeldet() {
 #[test]
 fn neueres_schema_nur_wenn_es_lesbar_ist() {
     let (_t, pfad) = projektdatei(&[(Z, "114".into(), "Günter", "Kataster", Some(1801))]);
-    let c = auf_schema_6(&pfad);
+    let c = auf_schema_8(&pfad);
     let namen = || aus_projektdatei(&pfad).map(|b| b.namen(Z, "114").len());
     assert_eq!(namen(), Ok(1));
-    c.pragma_update(None, "user_version", 8).unwrap();
+    c.pragma_update(None, "user_version", 9).unwrap();
     let setzen = |n: i64| {
         c.execute("UPDATE projekt_angaben SET lesbar_ab = ?1", [n])
             .unwrap();
     };
-    c.execute_batch(DURCHGANG).unwrap();
-    setzen(7);
-    assert_eq!(namen(), Ok(1));
     setzen(8);
+    assert_eq!(namen(), Ok(1));
+    setzen(9);
     let fehler = namen().unwrap_err();
     assert!(fehler.contains("Lesepult aktualisieren"), "{fehler}");
     // Lesbar, sagt sie, aber eine nötige Tabelle fehlt.
-    setzen(7);
+    setzen(8);
     c.execute_batch("DROP TABLE personen_verschieden").unwrap();
     assert!(namen().is_err());
 }

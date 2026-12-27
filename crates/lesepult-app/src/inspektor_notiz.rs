@@ -32,27 +32,48 @@ use crate::pruefen::OffeneSeite;
 use gestalt::{hinweis, stil};
 
 /// Tooltip von „Zeile darunter“.
-pub const DARUNTER_TIPP: &str = "Neue leere Zeile unter dieser einfügen (die Zeilen werden neu nummeriert, Verweise der Einträge und Summen ziehen mit)";
+pub const DARUNTER_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Neue leere Zeile unter dieser einfügen (die Zeilen werden neu nummeriert, Verweise der Einträge und Summen ziehen mit)",
+    "Insert a new empty line below this one (the lines are renumbered, references from entries and totals follow)",
+);
 /// Tooltip von „Zeile löschen“.
-pub const LOESCHEN_TIPP: &str =
-    "Diese Zeile löschen – mit Text erst nach Rückfrage; Rückgängig holt sie zurück";
+pub const LOESCHEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Diese Zeile löschen – mit Text erst nach Rückfrage; Rückgängig holt sie zurück",
+    "Delete this line – with text only after asking; Undo brings it back",
+);
 /// Tooltip von „Ersetzen in Zeilen …“.
-pub const ERSETZEN_TIPP: &str = "Das gewählte Wort (Markierung oder unsichere Stelle) in allen Seiten suchen und in ausgewählten Zeilen ersetzen";
+pub const ERSETZEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Das gewählte Wort (Markierung oder unsichere Stelle) in allen Seiten suchen und in ausgewählten Zeilen ersetzen",
+    "Search for the selected word (selection or unclear passage) in all pages and replace it in chosen lines",
+);
 /// Tooltip des Quelltexts.
-pub const QUELLTEXT_TIPP: &str = "⟨…⟩ aus Kurzschrift gelesen · ⟨?⟩ Kurzschrift ungelesen · [?…] unsicher · _…_ unterstrichen · [-…-] gestrichen · [^…^] darüber · [v…v] darunter · [□…] umrahmt · {blei:…} Bleistift · Tab = Spaltenabstand";
+pub const QUELLTEXT_TIPP: sprache::Wort = sprache::Wort::neu(
+    "⟨…⟩ aus Kurzschrift gelesen · ⟨?⟩ Kurzschrift ungelesen · [?…] unsicher · _…_ unterstrichen · [-…-] gestrichen · [^…^] darüber · [v…v] darunter · [□…] umrahmt · {blei:…} Bleistift · Tab = Spaltenabstand",
+    "⟨…⟩ read from shorthand · ⟨?⟩ shorthand unread · [?…] unclear · _…_ underlined · [-…-] struck out · [^…^] above · [v…v] below · [□…] framed · {blei:…} pencil · Tab = column gap",
+);
 /// Tooltip, wenn der Quelltext nur zu sehen ist.
-pub const NUR_ANSEHEN_TIPP: &str = "Die Zeile hat Kurzschrift-Stellen der Maschine (∿): ihre Lesung zeigt die App nie, darum lässt sich der Quelltext hier nicht bearbeiten – bitte auf der Spiegelseite";
+pub const NUR_ANSEHEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Die Zeile hat Kurzschrift-Stellen der Maschine (∿): ihre Lesung zeigt die App nie, darum lässt sich der Quelltext hier nicht bearbeiten – bitte auf der Spiegelseite",
+    "The line has shorthand passages from the machine (∿): the app never shows how they were read, so the source text cannot be edited here – please use the facing page",
+);
 /// Tooltip von „Auswahl unsicher“.
-pub const AUSWAHL_TIPP: &str =
-    "Den im Quelltext markierten Text als unsicher kennzeichnen (Prüfer)";
+pub const AUSWAHL_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Den im Quelltext markierten Text als unsicher kennzeichnen (Prüfer)",
+    "Mark the text selected in the source text as unclear (reviewer)",
+);
 /// Tooltip der Lage.
-pub const LAGE_TIPP: &str =
-    "Zeilenmitte und Anfang der Stellen als Bruchteile der Fotohöhe bzw. -breite (0 bis 1)";
+pub const LAGE_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Zeilenmitte und Anfang der Stellen als Bruchteile der Fotohöhe bzw. -breite (0 bis 1)",
+    "Middle of the line and start of the passages as fractions of the photo’s height and width (0 to 1)",
+);
 /// Meldung ohne Auswahl im Quelltext.
-pub const ERST_MARKIEREN: &str = "Erst im Quelltext Text markieren (ohne Klammern).";
+pub const ERST_MARKIEREN: sprache::Wort = sprache::Wort::neu(
+    "Erst im Quelltext Text markieren (ohne Klammern).",
+    "First select text in the source text (without brackets).",
+);
 
 /// Alle Tooltips des Reiters.
-pub const TIPPS: &[&str] = &[
+pub const TIPPS: &[sprache::Wort] = &[
     DARUNTER_TIPP,
     LOESCHEN_TIPP,
     ERSETZEN_TIPP,
@@ -106,13 +127,16 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
     let mut c = spalte();
     let notiz = z.get("notiz").and_then(Value::as_str).unwrap_or("");
     c = c.push(
-        Column::new().spacing(4).push(ueberschrift("Notiz")).push(
-            text_input("Notiz", notiz)
-                .size(13)
-                .padding([5, 8])
-                .style(stil::feld)
-                .on_input(|s| nachricht(N::NotizGeaendert(s))),
-        ),
+        Column::new()
+            .spacing(4)
+            .push(ueberschrift(tr!("Notiz", "Note")))
+            .push(
+                text_input(tr!("Notiz", "Note"), notiz)
+                    .size(13)
+                    .padding([5, 8])
+                    .style(stil::feld)
+                    .on_input(|s| nachricht(N::NotizGeaendert(s))),
+            ),
     );
     let knopf = |titel: &'a str, m: Option<Message>, tipp: &'a str| {
         hinweis(
@@ -126,23 +150,27 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
     c = c.push(
         row![
             knopf(
-                "Zeile darunter",
+                tr!("Zeile darunter", "Line below"),
                 Some(Message::ZeileDarunter),
-                DARUNTER_TIPP
+                DARUNTER_TIPP.t()
             ),
-            knopf("Zeile löschen", Some(Message::ZeileLoeschen), LOESCHEN_TIPP),
+            knopf(
+                tr!("Zeile löschen", "Delete line"),
+                Some(Message::ZeileLoeschen),
+                LOESCHEN_TIPP.t()
+            ),
         ]
         .spacing(6),
     );
     // Task 30: füllt das Suchfeld der Titelzeile mit dem gewählten Wort.
     c = c.push(knopf(
-        "Ersetzen in Zeilen …",
+        tr!("Ersetzen in Zeilen …", "Replace in lines …"),
         Some(nachricht(N::ErsetzenInZeilen)),
-        ERSETZEN_TIPP,
+        ERSETZEN_TIPP.t(),
     ));
     // Quelltext (Zustand je Projekt).
     c = c.push(klappe(
-        "Quelltext",
+        tr!("Quelltext", "Source text"),
         tab.quelltext_offen,
         N::QuelltextUmschalten,
     ));
@@ -154,7 +182,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
                         .size(13)
                         .font(stil::MONO)
                         .width(Length::Fill),
-                    gestalt::info(NUR_ANSEHEN_TIPP),
+                    gestalt::info(NUR_ANSEHEN_TIPP.t()),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -167,32 +195,34 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
                         .font(stil::MONO)
                         .padding(6)
                         .on_action(|a| nachricht(N::Quelltext(a))),
-                    gestalt::info(QUELLTEXT_TIPP),
+                    gestalt::info(QUELLTEXT_TIPP.t()),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
             );
             c = c.push(knopf(
-                "Auswahl unsicher",
+                tr!("Auswahl unsicher", "Selection unclear"),
                 Some(nachricht(N::AuswahlUnsicher)),
-                AUSWAHL_TIPP,
+                AUSWAHL_TIPP.t(),
             ));
         }
     }
     // Lage.
-    c = c.push(klappe("Lage", zst.lage, N::LageUmschalten));
+    c = c.push(klappe(tr!("Lage", "Position"), zst.lage, N::LageUmschalten));
     if zst.lage {
         let y = z.get("y").cloned().unwrap_or(Value::Null);
         let wert = zst.text(Puffer::Y(zi), &y, || zahl_text(&y));
         let mut lage = Column::new().spacing(6).push(
             row![
-                text("Zeilenmitte").size(13).width(110),
+                text(tr!("Zeilenmitte", "Middle of line"))
+                    .size(13)
+                    .width(110),
                 text_input("", &wert)
                     .size(13)
                     .padding([4, 8])
                     .style(stil::feld)
                     .on_input(|s| nachricht(N::ZeileY(s))),
-                gestalt::info(LAGE_TIPP),
+                gestalt::info(LAGE_TIPP.t()),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -207,7 +237,9 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
             let wert = zst.text(Puffer::X(zi, k), &x, || zahl_text(&x));
             lage = lage.push(
                 row![
-                    text(format!("Stelle {} ab", k + 1)).size(13).width(110),
+                    text(trf!("Stelle {} ab", "Passage {} from", k + 1))
+                        .size(13)
+                        .width(110),
                     text_input("", &wert)
                         .size(13)
                         .padding([4, 8])
@@ -284,7 +316,7 @@ impl App {
             return;
         }
         let n = zeilen_nummer(&o.seite, zi);
-        o.aendern_als(&format!("Notiz der Zeile {n}"), |s| {
+        o.aendern_als(&trf!("Notiz der Zeile {n}", "Note on line {n}"), |s| {
             if let Some(z) = s.zeile_mut(zi) {
                 z.insert("notiz".into(), neu);
             }
@@ -328,7 +360,7 @@ impl App {
         if neu != jetzt {
             let n = zeilen_nummer(&o.seite, zi);
             let wert = neu.clone();
-            o.aendern_als(&format!("Lage der Zeile {n}"), |s| {
+            o.aendern_als(&trf!("Lage der Zeile {n}", "Position of line {n}"), |s| {
                 let Some(z) = s.zeile_mut(zi) else { return };
                 match k {
                     None => {
@@ -383,7 +415,12 @@ impl App {
             return;
         }
         let neu = q.inhalt.text().replace(['\n', '\r'], " ");
-        self.quelltext_setzen(zi, neu, "Quelltext der Zeile", false);
+        self.quelltext_setzen(
+            zi,
+            neu,
+            tr!("Quelltext der Zeile", "Source text of the line"),
+            false,
+        );
     }
 
     /// Den Text `neu` als Quelltext der Zeile `zi` übernehmen (Abgleich über den Text).
@@ -404,7 +441,10 @@ impl App {
             self.melden(
                 text,
                 false,
-                Some(("Neu laden", nachricht(N::QuelltextVerwerfen(tab)))),
+                Some((
+                    tr!("Neu laden", "Reload"),
+                    nachricht(N::QuelltextVerwerfen(tab)),
+                )),
             );
             return false;
         }
@@ -478,13 +518,16 @@ impl App {
             self.melden(
                 text,
                 false,
-                Some(("Neu laden", nachricht(N::QuelltextVerwerfen(tab)))),
+                Some((
+                    tr!("Neu laden", "Reload"),
+                    nachricht(N::QuelltextVerwerfen(tab)),
+                )),
             );
             return;
         }
         let wahl = &t[a..b];
         if t != q.basis || wahl.trim().is_empty() || wahl.contains(['[', ']', '\n']) {
-            self.melden(ERST_MARKIEREN, false, None);
+            self.melden(ERST_MARKIEREN.t(), false, None);
             return;
         }
         let stelle = format!("[?{wahl}]");
@@ -511,7 +554,7 @@ impl App {
             u.insert("grund".into(), Value::String("Prüfer: unsicher".into()));
         }
         o.schritt_abschliessen();
-        o.aendern_als("Auswahl unsicher", |s| *s = probe);
+        o.aendern_als(tr!("Auswahl unsicher", "Selection unclear"), |s| *s = probe);
         o.schritt_abschliessen();
         if let Some(q) = o.inspektor_zustand.quelltext.as_mut() {
             q.inhalt = text_editor::Content::with_text(&neu);

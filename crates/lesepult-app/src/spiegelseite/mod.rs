@@ -38,7 +38,6 @@ pub use widget::{Spiegelseite, befehl_nimmt};
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::Once;
 
 use iced::advanced::text::{Alignment as TextAlignment, Paragraph as _, Shaping, Span, Wrapping};
 use iced::alignment::Vertical;
@@ -81,24 +80,7 @@ pub const DURCHSCHEIN: f32 = 0.25;
 /// App zeichnet mit iceds Renderer, dessen Absätze genau dieser Typ sind.
 pub type Absatz = iced::advanced::graphics::text::Paragraph;
 
-/// Lädt die eingebetteten Schriften in die Textschicht (für Messungen ohne Fenster, etwa
-/// in Tests; die App lädt sie über ihre Einstellungen).
-pub fn schriften_laden() {
-    static EINMAL: Once = Once::new();
-    EINMAL.call_once(|| {
-        let mut fs = iced::advanced::graphics::text::font_system()
-            .write()
-            .expect("Schriften");
-        for s in stil::SCHRIFTEN {
-            fs.load_font(std::borrow::Cow::Borrowed(s));
-        }
-    });
-}
-
-/// Breite von `text` in der Schrift der App bei `groesse` (für das Band, Task 25o).
-pub fn textbreite(text: &str, groesse: f32) -> f32 {
-    absatz_mit(text, groesse, groesse * ZEILENHOEHE).min_width()
-}
+pub use gestalt::mass::schriften_laden;
 
 fn absatz_mit(text: &str, groesse: f32, zeilenhoehe: f32) -> Absatz {
     Absatz::with_text(iced::advanced::Text {
@@ -228,6 +210,8 @@ pub struct Bau {
     pub zeilen: Vec<ZeilenBau>,
     /// Die Seite hat eigene `felder` (sonst ist die ganze Seite ein Feld, ohne Rahmen).
     pub felder_sichtbar: bool,
+    /// Eine Seite ohne Foto: Fehlende Lagen sind dort kein Mangel.
+    pub ohne_foto: bool,
 }
 
 /// Seite ohne Text (alle Zeilen leer oder keine Zeilen).
@@ -421,6 +405,7 @@ pub fn bauen_mit(
             .get("felder")
             .and_then(Value::as_array)
             .is_some_and(|l| !l.is_empty()),
+        ohne_foto: lesepult_kern::bilder::ohne_foto(seite),
     }
 }
 
@@ -543,6 +528,8 @@ pub enum SpiegelNachricht {
         marke: Option<Marke>,
     },
     MenueZu,
+    /// „Übernehmen als …“, mit Ziel: dieses wählen.
+    UebernehmenAls(Option<crate::zusaetze::uebernehmen::Ziel>),
     /// „Text ab hier eine Zeile tiefer“.
     TextTiefer,
     /// „Text ab hier eine Zeile höher“.
@@ -845,6 +832,13 @@ impl App {
             SpiegelNachricht::Feld(g) => {
                 if let Some(o) = self.projekt_mut().and_then(|t| t.offen.as_mut()) {
                     o.spiegel_feld = Some(g);
+                    // Ohne Foto gibt es kein Foto-Feld: Hier passt sich die Seite selbst ein.
+                    if o.ohne_foto() {
+                        o.feld = Some(g);
+                        if o.einpassen_offen || o.eingepasst == Some(o.ansicht) {
+                            o.einpassen();
+                        }
+                    }
                 }
             }
             SpiegelNachricht::Umschalten => return self.spiegel_umschalten(),
@@ -949,15 +943,15 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
             .is_none_or(Vec::is_empty);
     // Immer derselbe Stapel (die Spiegelseite behält so ihren Zustand, etwa den Fokus):
     // Hinweis auf leerer Seite, Kontextmenü.
-    let hinweis: Element<'a, Message> = if leer {
+    let hinweis: Element<'a, Message> = if leer && !o.ohne_foto() {
         // Nur der Knopf; die Erklärung steht im Tooltip (Erklärungen nur als Tooltip).
         let karte = container(gestalt::hinweis(
-            button(t("Felder und Zeilen aus dem Foto …").size(13))
+            button(t(tr!("Felder und Zeilen aus dem Foto …", "Regions and lines from the photo …")).size(13))
                 .padding([6, 12])
                 .style(stil::knopf)
                 .on_press(Message::Vorschau(VorschauNachricht::Erkennen)),
-            "Noch keine Felder und Zeilen. Die Erkennung findet sie im Foto; danach in eine \
-             Zeile klicken und schreiben.",
+            tr!("Noch keine Felder und Zeilen. Die Erkennung findet sie im Foto; danach in eine \
+             Zeile klicken und schreiben.", "No regions and lines yet. Detection finds them in the photo; then click into a line and write."),
         ))
         .padding([12, 16])
         .style(stil::karte);

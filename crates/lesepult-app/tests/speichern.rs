@@ -1034,9 +1034,9 @@ fn haengender_schreiber_kein_zweiter() {
     }
     assert_eq!(aufrufe.load(Ordering::SeqCst), 1, "kein zweiter Schreiber");
     assert_eq!(offen(&app).speicher, SpeicherStatus::Haengt);
-    assert_eq!(offen(&app).speicher.text().as_deref(), Some(HAENGT));
+    assert_eq!(offen(&app).speicher.text().as_deref(), Some(HAENGT.t()));
     assert_eq!(
-        HAENGT,
+        HAENGT.t(),
         "Speichern dauert … (der Speicherort antwortet nicht)"
     );
     assert!(
@@ -1152,7 +1152,7 @@ fn schliessen_waehrend_haengen_fragt() {
         panic!("{:?}", app.dialog)
     };
     assert_eq!(was, Schliessen::Fenster);
-    assert_eq!(fehler, HAENGT);
+    assert_eq!(fehler, HAENGT.t());
     assert_eq!(notablage(&a).liste().len(), 1);
     let t = app.update(Message::VerwerfenUndSchliessen(Schliessen::Fenster));
     assert!(ausfuehren_beendet(&mut app, t));
@@ -1224,7 +1224,7 @@ fn notfassung_beim_oeffnen_angeboten() {
         assert!(offen(&app).notfassung);
         // Gesperrt: keine Änderung, auch kein Stand, die Notfassung bleibt.
         senden(&mut app, Message::FotoSpalte(0.8));
-        assert_eq!(meldung(&app), NOTFASSUNG_OFFEN);
+        assert_eq!(meldung(&app), NOTFASSUNG_OFFEN.t());
         senden(&mut app, Message::StandUmschalten);
         assert!(!offen(&app).geaendert);
         assert_eq!(offen(&app).tabstopps(), vec![0.42, 0.62]);

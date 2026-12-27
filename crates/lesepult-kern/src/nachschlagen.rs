@@ -163,10 +163,12 @@ impl Nachschlag {
     /// Liest einen Eintrag; ohne `id` (oder kein Objekt) ist es kein Eintrag.
     /// Bekannte Felder mit falschem Typ gehen nicht verloren: ihr Rohwert steht in `rest`.
     pub fn aus_wert(w: &Value) -> Result<Nachschlag, String> {
-        let m = w.as_object().ok_or("kein JSON-Objekt")?;
+        let m = w
+            .as_object()
+            .ok_or(tr!("kein JSON-Objekt", "not a JSON object"))?;
         let id = text(m, "id");
         if id.is_empty() {
-            return Err("ohne id".into());
+            return Err(tr!("ohne id", "without id").into());
         }
         Ok(Nachschlag {
             id,
@@ -312,8 +314,14 @@ pub fn laden_mit(
     for (i, n) in namen.iter().enumerate() {
         let pfad = ordner.join(n);
         if ist_konflikt_mit(n, rechnername(), |o| namen.iter().any(|x| x == o)) {
-            g.fehler
-                .push(Lesefehler::Io(pfad, "Konfliktkopie, bitte prüfen".into()));
+            g.fehler.push(Lesefehler::Io(
+                pfad,
+                tr!(
+                    "Konfliktkopie, bitte prüfen",
+                    "Conflicting copy, please check"
+                )
+                .into(),
+            ));
             continue;
         }
         let l = Arc::clone(&leser);
@@ -325,8 +333,9 @@ pub fn laden_mit(
                 if rest > 0 {
                     g.fehler.push(Lesefehler::Io(
                         ordner.clone(),
-                        format!(
-                            "{rest} weitere Dateien nicht gelesen, der Speicherort antwortet nicht"
+                        trf!(
+                            "{rest} weitere Dateien nicht gelesen, der Speicherort antwortet nicht",
+                            "{rest} more files not read, the storage location is not responding"
                         ),
                     ));
                 }
@@ -347,11 +356,16 @@ pub fn laden_mit(
             }
             Ok(e) => g.fehler.push(Lesefehler::Io(
                 pfad,
-                format!("id „{}“ passt nicht zum Dateinamen", e.id),
+                trf!(
+                    "id „{}“ passt nicht zum Dateinamen",
+                    "id “{}” does not match the file name",
+                    e.id
+                ),
             )),
-            Err(m) => g
-                .fehler
-                .push(Lesefehler::Io(pfad, format!("kein Eintrag: {m}"))),
+            Err(m) => g.fehler.push(Lesefehler::Io(
+                pfad,
+                trf!("kein Eintrag: {m}", "not an entry: {m}"),
+            )),
         }
     }
     Ok(g)
@@ -409,8 +423,9 @@ pub fn speichern_mit(
     warten: &mut dyn FnMut(Duration),
 ) -> Result<String, SpeicherFehler> {
     if !id_gueltig(&n.id) {
-        return Err(SpeicherFehler::KeinSeitenpfad(format!(
+        return Err(SpeicherFehler::KeinSeitenpfad(trf!(
             "ungültige Eintrags-id „{}“",
+            "invalid entry id “{}”",
             n.id
         )));
     }
@@ -458,9 +473,8 @@ pub fn schreiber_laden(daten: &Path, frist: Duration) -> Result<Vec<Schreiber>, 
     match lesen(&pfad, frist) {
         Err(Lesefehler::Fehlt(_)) => Ok(Vec::new()),
         Err(e) => Err(e),
-        Ok(b) => {
-            serde_json::from_slice(&b).map_err(|e| Lesefehler::Io(pfad, format!("kein JSON: {e}")))
-        }
+        Ok(b) => serde_json::from_slice(&b)
+            .map_err(|e| Lesefehler::Io(pfad, trf!("kein JSON: {e}", "not JSON: {e}"))),
     }
 }
 
@@ -477,10 +491,14 @@ pub fn schreiber_roh_laden(daten: &Path, frist: Duration) -> Result<(Value, Stri
         Err(Lesefehler::Fehlt(_)) => Ok((Value::Array(Vec::new()), String::new())),
         Err(e) => Err(e),
         Ok(b) => {
-            let w: Value = serde_json::from_slice(&b)
-                .map_err(|e| Lesefehler::Io(pfad.clone(), format!("kein JSON: {e}")))?;
+            let w: Value = serde_json::from_slice(&b).map_err(|e| {
+                Lesefehler::Io(pfad.clone(), trf!("kein JSON: {e}", "not JSON: {e}"))
+            })?;
             if !w.is_array() {
-                return Err(Lesefehler::Io(pfad, "keine Liste".into()));
+                return Err(Lesefehler::Io(
+                    pfad,
+                    tr!("keine Liste", "not a list").into(),
+                ));
             }
             Ok((w, crate::format::stand(&b)))
         }
@@ -906,8 +924,9 @@ pub fn bild_pfad(wurzel: &Path, n: &Nachschlag) -> Result<Option<PathBuf>, Strin
             .iter()
             .all(|t| !t.is_empty() && *t != "." && *t != "..");
     if !gut {
-        return Err(format!(
-            "Bilddatei „{name}“ liegt nicht im Nachschlagewerk und wird nicht geöffnet"
+        return Err(trf!(
+            "Bilddatei „{name}“ liegt nicht im Nachschlagewerk und wird nicht geöffnet",
+            "Image file “{name}” is not in the reference and is not opened"
         ));
     }
     let mut p = wurzel.to_path_buf();

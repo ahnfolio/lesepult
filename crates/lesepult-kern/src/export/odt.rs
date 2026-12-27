@@ -55,6 +55,9 @@ pub struct FotoFuerExport {
 /// Liefert zur `rel` einer Seite ihr Foto.
 pub type FotoQuelle = Box<dyn Fn(&str) -> Option<FotoFuerExport> + Send + Sync>;
 
+/// Name des Formats; in den Einstellungen steht der deutsche.
+pub const NAME: sprache::Wort = sprache::Wort::neu("ODT mit Textfeldern", "ODT with text frames");
+
 /// ODT mit Textfeldern. `foto(rel)` liefert zur `rel` der Seite das Foto; `None`: kein Foto
 /// (A4 hoch).
 pub struct OdtFelder {
@@ -819,7 +822,7 @@ fn seite_bauen(
     // passen sie dort nicht, in den Anhang „Lesarten“ nach den Fotoseiten.
     let mut anhang = Vec::new();
     if !fussnoten.is_empty() {
-        let mut lauf = String::from("Lesarten: ");
+        let mut lauf = String::from(tr!("Lesarten: ", "Readings: "));
         let mut zeichen = lauf.chars().count();
         for (i, t) in fussnoten.iter().enumerate() {
             let _ = write!(
@@ -934,7 +937,7 @@ fn manifest_xml(bilder: &[String]) -> String {
 
 impl Exportformat for OdtFelder {
     fn name(&self) -> &'static str {
-        "ODT mit Textfeldern"
+        NAME.t()
     }
 
     fn endung(&self) -> &'static str {

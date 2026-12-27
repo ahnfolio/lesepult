@@ -20,6 +20,7 @@ use crate::hilfe;
 use crate::zusaetze::Zusatz;
 use crate::zusaetze::kontext::Kontext;
 use gestalt::{hinweis, stil, symbole};
+use sprache::Wort;
 
 /// Höhe der Mini-Leiste (für ihre Lage über der Zeile).
 pub const MINI_HOEHE: f32 = 32.0;
@@ -28,12 +29,12 @@ pub const MINI_HOEHE: f32 = 32.0;
 pub struct Knopf {
     pub art: FormatArt,
     pub symbol: &'static str,
-    pub wort: &'static str,
+    pub wort: Wort,
     /// Erklärung (Tooltip), ohne Taste (siehe [`kuerzel`]).
-    pub tipp: &'static str,
+    pub tipp: Wort,
 }
 
-const fn k(art: FormatArt, symbol: &'static str, wort: &'static str, tipp: &'static str) -> Knopf {
+const fn k(art: FormatArt, symbol: &'static str, wort: Wort, tipp: Wort) -> Knopf {
     Knopf {
         art,
         symbol,
@@ -45,10 +46,10 @@ const fn k(art: FormatArt, symbol: &'static str, wort: &'static str, tipp: &'sta
 /// Die Bedeutung des Formats in [`hilfe::KUERZEL`], falls es eine Taste hat.
 fn bedeutung(art: FormatArt) -> Option<&'static str> {
     Some(match art {
-        FormatArt::IchUnsicher => hilfe::ICH_UNSICHER,
-        FormatArt::Falsch => hilfe::FALSCH,
-        FormatArt::Unterstrichen => hilfe::UNTERSTRICHEN,
-        FormatArt::Darueber => hilfe::DARUEBER,
+        FormatArt::IchUnsicher => hilfe::ICH_UNSICHER.t(),
+        FormatArt::Falsch => hilfe::FALSCH.t(),
+        FormatArt::Unterstrichen => hilfe::UNTERSTRICHEN.t(),
+        FormatArt::Darueber => hilfe::DARUEBER.t(),
         _ => return None,
     })
 }
@@ -62,14 +63,20 @@ pub const LESUNG: [Knopf; 2] = [
     k(
         FormatArt::IchUnsicher,
         symbole::ICH_UNSICHER,
-        "ich unsicher",
-        "Ich bin mir hier unsicher (Prüfer): die Auswahl oder das Wort an der Schreibmarke, am Zeilenende das letzte Wort. Ist die Maschine dort schon unsicher: beide unsicher.",
+        Wort::neu("ich unsicher", "I’m unsure"),
+        Wort::neu(
+            "Ich bin mir hier unsicher (Prüfer): die Auswahl oder das Wort an der Schreibmarke, am Zeilenende das letzte Wort. Ist die Maschine dort schon unsicher: beide unsicher.",
+            "I’m unsure here (reviewer): the selection or the word at the cursor, at the end of the line the last word. If the machine is already unsure there: both unsure.",
+        ),
     ),
     k(
         FormatArt::Falsch,
         symbole::FALSCH_GELESEN,
-        "falsch gelesen",
-        "Das markierte Wort ist falsch gelesen.",
+        Wort::neu("falsch gelesen", "misread"),
+        Wort::neu(
+            "Das markierte Wort ist falsch gelesen.",
+            "The selected word is misread.",
+        ),
     ),
 ];
 
@@ -77,32 +84,38 @@ pub const SCHRIFT: [Knopf; 5] = [
     k(
         FormatArt::Unterstrichen,
         symbole::UNTERSTRICHEN,
-        "unterstrichen",
-        "Im Original unterstrichen.",
+        Wort::neu("unterstrichen", "underlined"),
+        Wort::neu("Im Original unterstrichen.", "Underlined in the original."),
     ),
     k(
         FormatArt::Doppelt,
         symbole::DOPPELT,
-        "doppelt",
-        "Im Original doppelt unterstrichen.",
+        Wort::neu("doppelt", "double"),
+        Wort::neu(
+            "Im Original doppelt unterstrichen.",
+            "Double-underlined in the original.",
+        ),
     ),
     k(
         FormatArt::Gestrichen,
         symbole::GESTRICHEN,
-        "gestrichen",
-        "Im Original durchgestrichen.",
+        Wort::neu("gestrichen", "struck out"),
+        Wort::neu(
+            "Im Original durchgestrichen.",
+            "Struck out in the original.",
+        ),
     ),
     k(
         FormatArt::Blei,
         symbole::BLEISTIFT,
-        "Bleistift",
-        "Mit Bleistift ergänzt.",
+        Wort::neu("Bleistift", "pencil"),
+        Wort::neu("Mit Bleistift ergänzt.", "Added in pencil."),
     ),
     k(
         FormatArt::Rot,
         symbole::ROTE_TINTE,
-        "rote Tinte",
-        "Mit roter Tinte geschrieben.",
+        Wort::neu("rote Tinte", "red ink"),
+        Wort::neu("Mit roter Tinte geschrieben.", "Written in red ink."),
     ),
 ];
 
@@ -110,26 +123,29 @@ pub const LAGE: [Knopf; 4] = [
     k(
         FormatArt::Darueber,
         symbole::DARUEBER,
-        "darüber",
-        "Über der Zeile eingefügt.",
+        Wort::neu("darüber", "above"),
+        Wort::neu("Über der Zeile eingefügt.", "Inserted above the line."),
     ),
     k(
         FormatArt::Darunter,
         symbole::DARUNTER,
-        "darunter",
-        "Unter der Zeile eingefügt.",
+        Wort::neu("darunter", "below"),
+        Wort::neu("Unter der Zeile eingefügt.", "Inserted below the line."),
     ),
     k(
         FormatArt::Umrahmt,
         symbole::UMRAHMT,
-        "umrahmt",
-        "Im Original umrahmt.",
+        Wort::neu("umrahmt", "framed"),
+        Wort::neu("Im Original umrahmt.", "Framed in the original."),
     ),
     k(
         FormatArt::Kreis,
         symbole::EINGEKREIST,
-        "eingekreist",
-        "Im Original eingekreist – ohne Auswahl: Kreismarke einfügen.",
+        Wort::neu("eingekreist", "circled"),
+        Wort::neu(
+            "Im Original eingekreist – ohne Auswahl: Kreismarke einfügen.",
+            "Circled in the original – without a selection: insert a circle mark.",
+        ),
     ),
 ];
 
@@ -167,13 +183,13 @@ pub fn minileiste<'a>(
     }
     let gedrueckt = editor.gedrueckt();
     let mut knoepfe: Vec<Element<'a, Message>> = [
-        (&LESUNG[0], "unsicher"),
-        (&LESUNG[1], "falsch"),
-        (&SCHRIFT[2], "gestrichen"),
+        (&LESUNG[0], tr!("unsicher", "unsure")),
+        (&LESUNG[1], tr!("falsch", "misread")),
+        (&SCHRIFT[2], tr!("gestrichen", "struck out")),
     ]
     .into_iter()
     .map(|(k, wort)| {
-        let tipp = bedeutung(k.art).map_or(k.tipp, |b| hilfe::mit_taste(k.tipp, b));
+        let tipp = bedeutung(k.art).map_or(k.tipp.t(), |b| hilfe::mit_taste(k.tipp.t(), b));
         knopf(wort, tipp, k.art, gedrueckt.contains(&k.art))
     })
     .collect();

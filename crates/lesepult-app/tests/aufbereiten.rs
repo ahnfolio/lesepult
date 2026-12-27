@@ -310,7 +310,14 @@ fn offene_seite_bleibt_benutzbar_nach_neuen_ids() {
     let platte = p.datei("V/SAM_9002.json");
     let o = p.app.projekt().unwrap().offen.as_ref().unwrap();
     assert!(!o.geaendert);
-    assert_eq!(o.seite.doc()["eintraege"], platte["eintraege"]);
+    // Personen bekommen ihre ids wie Zeilen erst mit dem nächsten Speichern auf die Platte.
+    let mut hier = o.seite.doc()["eintraege"].clone();
+    for e in hier.as_array_mut().unwrap() {
+        for p in e["personen"].as_array_mut().unwrap() {
+            assert!(p.as_object_mut().unwrap().remove("id").is_some());
+        }
+    }
+    assert_eq!(hier, platte["eintraege"]);
     // Danach lässt sich die Seite ohne Konflikt ändern und speichern.
     let o = p.app.projekt_mut().unwrap().offen.as_mut().unwrap();
     o.aendern_als("Probe", |s| {
@@ -709,6 +716,15 @@ fn ausschnitte_kommen_aus_dem_foto() {
     let a = &app.projekt().unwrap().aufbereiten;
     assert_eq!(a.ausschnitte(), (1, 1), "geladen, gescheitert");
     assert!(sichtbar(&app, "Foto nicht da"));
+}
+
+/// Ohne Foto steht statt des Ausschnitts die Zeile der Abschrift da.
+#[test]
+fn ohne_foto_steht_die_zeile_da() {
+    let p = oeffnen();
+    assert_eq!(p.app.projekt().unwrap().aufbereiten.ausschnitte(), (0, 0));
+    assert!(sichtbar(&p.app, "Joh. Beispiel Weber 31"));
+    assert!(!sichtbar(&p.app, "Foto nicht da"));
 }
 
 #[test]

@@ -54,7 +54,9 @@ fn text(app: &App, i: usize) -> String {
 }
 
 fn nachgeladen(app: &App) -> bool {
-    app.meldung.as_ref().is_some_and(|m| m.text == NACHGELADEN)
+    app.meldung
+        .as_ref()
+        .is_some_and(|m| m.text == NACHGELADEN.t())
 }
 
 #[test]

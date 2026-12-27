@@ -38,25 +38,32 @@ use crate::inspektor_unsicher::{eintrag, gezeigte_stelle};
 use crate::task::blockierend;
 
 /// Tooltip, solange kein Zeichen gewählt ist.
-pub const GLOSSAR_INFO_LEER: &str =
-    "Zeichen = Bedeutung, Sicherheit … – steht hier, sobald ein Glossarzeichen gewählt ist";
+pub const GLOSSAR_INFO_LEER: sprache::Wort = sprache::Wort::neu(
+    "Zeichen = Bedeutung, Sicherheit … – steht hier, sobald ein Glossarzeichen gewählt ist",
+    "Character = meaning, certainty … – appears here once a glossary character is chosen",
+);
 /// Platzhalter im Suchfeld des Glossarzeichens.
-pub const SUCHEN: &str = "Zeichen suchen";
+pub const SUCHEN: sprache::Wort = sprache::Wort::neu("Zeichen suchen", "Search character");
 /// Tooltip des Feldes.
-pub const FELD_TIPP: &str = "Zeichen aus dem Glossar des Projekts, das hier gemeint ist; so lassen sich alle Vorkommen eines Zeichens zusammen ansehen";
+pub const FELD_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Zeichen aus dem Glossar des Projekts, das hier gemeint ist; so lassen sich alle Vorkommen eines Zeichens zusammen ansehen",
+    "The character from the project’s glossary that is meant here; this way all occurrences of a character can be viewed together",
+);
 
 /// Tooltip von „Gruppen verwalten“ (Stufe C, hier deaktiviert).
-pub const GRUPPEN_TIPP: &str =
-    "Zeichen benennen, ausblenden und in Gruppen ordnen – kommt in einer späteren Stufe";
+pub const GRUPPEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Zeichen benennen, ausblenden und in Gruppen ordnen – kommt in einer späteren Stufe",
+    "Name characters, hide them and sort them into groups – coming in a later stage",
+);
 
 /// Unterseite „Gruppen verwalten“ des Zeichenkatalogs im Reiter Nachschlagen: in dieser
 /// Stufe nur der deaktivierte Knopf mit Tooltip.
 fn gruppen_verwalten<'a>() -> Element<'a, Message> {
     gestalt::hinweis(
-        button(text("Gruppen verwalten").size(13))
+        button(text(tr!("Gruppen verwalten", "Manage groups")).size(13))
             .padding([4, 10])
             .style(stil::knopf),
-        GRUPPEN_TIPP,
+        GRUPPEN_TIPP.t(),
     )
 }
 
@@ -78,7 +85,11 @@ impl Glossarzeichen {
     pub fn info_text(&self) -> String {
         let mut t = format!("{} = {}", self.zeichen, self.bedeutung);
         if !self.sicherheit.is_empty() {
-            t.push_str(&format!(" (Sicherheit {})", self.sicherheit));
+            t.push_str(&trf!(
+                " (Sicherheit {})",
+                " (certainty {})",
+                self.sicherheit
+            ));
         }
         t
     }
@@ -128,12 +139,22 @@ pub fn glossar_lesen(pfad: &Path, frist: Duration) -> Result<Vec<Glossarzeichen>
         Err(Lesefehler::Fehlt(_)) => Ok(Vec::new()),
         Err(e) => Err(e.to_string()),
         Ok(b) => serde_json::from_slice::<Value>(&b)
-            .map_err(|e| format!("{} ist kein gültiges JSON: {e}", pfad.display()))
+            .map_err(|e| {
+                trf!(
+                    "{} ist kein gültiges JSON: {e}",
+                    "{} is not valid JSON: {e}",
+                    pfad.display()
+                )
+            })
             .and_then(|v| {
                 if v.is_array() {
                     Ok(glossar_aus_json(&v))
                 } else {
-                    Err(format!("{} ist keine Liste", pfad.display()))
+                    Err(trf!(
+                        "{} ist keine Liste",
+                        "{} is not a list",
+                        pfad.display()
+                    ))
                 }
             }),
     }
@@ -228,18 +249,17 @@ impl Zeichenkatalog {
                 anzeige: id.to_owned(),
             })
         });
-        let tipp = self
-            .zeichen
-            .iter()
-            .find(|g| g.id == id)
-            .map_or_else(|| GLOSSAR_INFO_LEER.to_owned(), Glossarzeichen::info_text);
+        let tipp = self.zeichen.iter().find(|g| g.id == id).map_or_else(
+            || GLOSSAR_INFO_LEER.t().to_owned(),
+            Glossarzeichen::info_text,
+        );
         let mut c = Column::new().spacing(6).width(Length::Fill);
         c = c.push(
             Row::new()
                 .spacing(6)
                 .align_y(Alignment::Center)
                 .push(
-                    text("Glossarzeichen")
+                    text(tr!("Glossarzeichen", "Glossary character"))
                         .size(12)
                         .font(stil::SANS_HALBFETT)
                         .color(stil::GEDAEMPFT),
@@ -247,7 +267,7 @@ impl Zeichenkatalog {
                 .push(info(tipp)),
         );
         c = c.push(
-            combo_box(&self.optionen, SUCHEN, gewaehlt.as_ref(), |w: Wahl| {
+            combo_box(&self.optionen, SUCHEN.t(), gewaehlt.as_ref(), |w: Wahl| {
                 Message::Zusatz(ZusatzNachricht::Zeichenkatalog(Nachricht::ZeichenGewaehlt(
                     w.id,
                 )))
@@ -263,7 +283,7 @@ impl Zeichenkatalog {
                     .align_y(Alignment::Center)
                     .push(text(id).size(13).font(stil::MONO).width(Length::Fill))
                     .push(
-                        button(text("entfernen").size(12))
+                        button(text(tr!("entfernen", "remove")).size(12))
                             .padding([3, 8])
                             .style(stil::knopf)
                             .on_press(Message::Zusatz(ZusatzNachricht::Zeichenkatalog(
@@ -278,13 +298,13 @@ impl Zeichenkatalog {
                     .spacing(8)
                     .align_y(Alignment::Center)
                     .push(
-                        text(format!("Glossar nicht gelesen: {f}"))
+                        text(trf!("Glossar nicht gelesen: {f}", "Glossary not read: {f}"))
                             .size(12)
                             .color(stil::FEHLER_TEXT)
                             .width(Length::Fill),
                     )
                     .push(
-                        button(text("Erneut versuchen").size(12))
+                        button(text(tr!("Erneut versuchen", "Try again")).size(12))
                             .padding([3, 8])
                             .style(stil::knopf)
                             .on_press(Message::Zusatz(ZusatzNachricht::Zeichenkatalog(
@@ -314,7 +334,7 @@ impl Zusatz for Zeichenkatalog {
     }
 
     fn name(&self) -> &'static str {
-        "Zeichenkatalog"
+        tr!("Zeichenkatalog", "Character catalogue")
     }
 
     fn felder(&self) -> &'static [Feld] {
@@ -412,17 +432,23 @@ impl Zeichenkatalog {
             .seite()
             .map(|o| crate::editor::zeilen_nummer(&o.seite, zi))
             .unwrap_or_default();
-        k.seite_aendern_als(&format!("Glossarzeichen in Zeile {n}"), |s| {
-            if let Some(u) = s
-                .zeile_mut(zi)
-                .and_then(|z| z.get_mut("unsicher"))
-                .and_then(Value::as_array_mut)
-                .and_then(|l| l.get_mut(ki))
-                .and_then(Value::as_object_mut)
-            {
-                u.insert("zeichen".into(), neu);
-            }
-        });
+        k.seite_aendern_als(
+            &trf!(
+                "Glossarzeichen in Zeile {n}",
+                "Glossary character in line {n}"
+            ),
+            |s| {
+                if let Some(u) = s
+                    .zeile_mut(zi)
+                    .and_then(|z| z.get_mut("unsicher"))
+                    .and_then(Value::as_array_mut)
+                    .and_then(|l| l.get_mut(ki))
+                    .and_then(Value::as_object_mut)
+                {
+                    u.insert("zeichen".into(), neu);
+                }
+            },
+        );
         Task::none()
     }
 }

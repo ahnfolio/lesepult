@@ -57,20 +57,34 @@ use gestalt::stil;
 pub const EDITOR: Id = Id::new("zeilen-editor");
 
 /// Meldung, wenn das Modell eine Eingabe ablehnt.
-pub const ABGELEHNT: &str = "Nicht übernommen: Hier ginge Auszeichnung verloren. Klammern setzt das Feld nicht – Auszeichnung über die Knöpfe.";
+pub const ABGELEHNT: sprache::Wort = sprache::Wort::neu(
+    "Nicht übernommen: Hier ginge Auszeichnung verloren. Klammern setzt das Feld nicht – Auszeichnung über die Knöpfe.",
+    "Not applied: markup would be lost here. The field does not insert brackets – use the buttons for markup.",
+);
 
 /// Meldung, wenn während des Bearbeitens etwas die ganze Seite ändern soll (Rückgängig).
-pub const ERST_FERTIG: &str = "Erst die Zeile mit „Fertig“ übernehmen oder „Abbrechen“.";
+pub const ERST_FERTIG: sprache::Wort = sprache::Wort::neu(
+    "Erst die Zeile mit „Fertig“ übernehmen oder „Abbrechen“.",
+    "First apply the line with “Done” or choose “Cancel”.",
+);
 
 /// Meldung, wenn mit Markierungen des Prüfers in den Quelltext gewechselt werden soll.
-pub const MARKIERT: &str = "Erst „Fertig“: Markierungen (ich unsicher, falsch gelesen) kennt nur das Feld, im Quelltext gingen sie verloren.";
+pub const MARKIERT: sprache::Wort = sprache::Wort::neu(
+    "Erst „Fertig“: Markierungen (ich unsicher, falsch gelesen) kennt nur das Feld, im Quelltext gingen sie verloren.",
+    "“Done” first: only the field knows the marks (I’m unsure, misread); they would be lost in the source text.",
+);
 
 /// Meldung, wenn die Zeile des Editors nach dem Neuladen fehlt (R55).
-pub const ZEILE_WEG: &str = "Diese Zeile gibt es in der geladenen Fassung nicht mehr – nichts übernommen. Dein Text bleibt im Feld; „Abbrechen“ verwirft ihn.";
+pub const ZEILE_WEG: sprache::Wort = sprache::Wort::neu(
+    "Diese Zeile gibt es in der geladenen Fassung nicht mehr – nichts übernommen. Dein Text bleibt im Feld; „Abbrechen“ verwirft ihn.",
+    "This line no longer exists in the loaded version – nothing applied. Your text stays in the field; “Cancel” discards it.",
+);
 
 /// Meldung, wenn im Quelltext ein Formatknopf gedrückt wird.
-pub const IM_QUELLTEXT: &str =
-    "Im Quelltext gibt es die Knöpfe nicht – Auszeichnung dort mit Klammern schreiben.";
+pub const IM_QUELLTEXT: sprache::Wort = sprache::Wort::neu(
+    "Im Quelltext gibt es die Knöpfe nicht – Auszeichnung dort mit Klammern schreiben.",
+    "The buttons are not available in the source text – write markup there with brackets.",
+);
 
 /// Die Knöpfe, die der Kern selbst hat (Lesung, Schrift, Lage). Alle anderen
 /// ([`FormatArt::Kurzschrift`], [`FormatArt::AusKurzschrift`]) bringt ein Zusatz mit
@@ -92,19 +106,19 @@ pub const KERN_FORMATE: [FormatArt; 11] = [
 /// Name eines Knopfs (wie `#editleiste`, pruefen.html:351-367).
 pub fn knopf_name(art: FormatArt) -> &'static str {
     match art {
-        FormatArt::IchUnsicher => "ich unsicher",
-        FormatArt::Falsch => "falsch gelesen",
-        FormatArt::Unterstrichen => "unterstrichen",
-        FormatArt::Doppelt => "doppelt",
-        FormatArt::Blei => "Bleistift",
-        FormatArt::Rot => "rote Tinte",
-        FormatArt::Kurzschrift => "∿ Kurzschrift",
-        FormatArt::AusKurzschrift => "aus Kurzschrift",
-        FormatArt::Gestrichen => "gestrichen",
-        FormatArt::Darueber => "darüber",
-        FormatArt::Darunter => "darunter",
-        FormatArt::Umrahmt => "umrahmt",
-        FormatArt::Kreis => "eingekreist",
+        FormatArt::IchUnsicher => tr!("ich unsicher", "I’m unsure"),
+        FormatArt::Falsch => tr!("falsch gelesen", "misread"),
+        FormatArt::Unterstrichen => tr!("unterstrichen", "underlined"),
+        FormatArt::Doppelt => tr!("doppelt", "double"),
+        FormatArt::Blei => tr!("Bleistift", "pencil"),
+        FormatArt::Rot => tr!("rote Tinte", "red ink"),
+        FormatArt::Kurzschrift => tr!("∿ Kurzschrift", "∿ shorthand"),
+        FormatArt::AusKurzschrift => tr!("aus Kurzschrift", "from shorthand"),
+        FormatArt::Gestrichen => tr!("gestrichen", "struck out"),
+        FormatArt::Darueber => tr!("darüber", "above"),
+        FormatArt::Darunter => tr!("darunter", "below"),
+        FormatArt::Umrahmt => tr!("umrahmt", "framed"),
+        FormatArt::Kreis => tr!("eingekreist", "circled"),
     }
 }
 
@@ -144,7 +158,10 @@ pub fn mit_kurzschrift(z: &Map<String, Value>) -> bool {
 }
 
 /// Meldung, wenn die Liste eine Zeile mit Kurzschrift nicht öffnet.
-pub const KURZ_NICHT_IN_LISTE: &str = "Diese Zeile hat Kurzschrift – sie lässt sich nur auf der Spiegelseite bearbeiten, dort bleibt ∿ geschützt.";
+pub const KURZ_NICHT_IN_LISTE: sprache::Wort = sprache::Wort::neu(
+    "Diese Zeile hat Kurzschrift – sie lässt sich nur auf der Spiegelseite bearbeiten, dort bleibt ∿ geschützt.",
+    "This line contains shorthand – it can only be edited on the facing page, where ∿ stays protected.",
+);
 
 impl Editor {
     /// Feld für Zeile `zeile` mit dem Inhalt `z`: Modell frisch aus der Seite
@@ -357,7 +374,7 @@ impl Editor {
             _ => return Ok(()),
         };
         if !ok {
-            return Err(ABGELEHNT);
+            return Err(ABGELEHNT.t());
         }
         // Eingefügtes: hinter das Eingefügte (`bis` plus die Änderung der Länge).
         let marke = marke.unwrap_or_else(|| (bis + self.modell.len()).saturating_sub(vorher));
@@ -423,7 +440,7 @@ impl Editor {
     /// Einträge der Stellen ordnet dann der Text zu, nicht das Modell).
     pub fn quelltext_umschalten(&mut self) -> Result<(), String> {
         if !self.quelltext && unsicher::markiert(&self.modell) {
-            return Err(MARKIERT.into());
+            return Err(MARKIERT.t().into());
         }
         if !self.quelltext {
             self.quelltext = true;
@@ -432,14 +449,15 @@ impl Editor {
         }
         let text = self.inhalt.text();
         if let Err(e) = Zeilenmodell::aus_auszeichnung(&text) {
-            return Err(format!(
+            return Err(trf!(
                 "Diese Zeile lässt sich nicht ohne Klammern zeigen ({}) – sie bleibt im Quelltext.",
+                "This line cannot be shown without brackets ({}) – it stays in the source text.",
                 e.grund
             ));
         }
         if text != self.modell.zu_auszeichnung() {
             return Err(
-                "Im Quelltext geändert – erst mit „Fertig“ übernehmen, dann ohne Klammern weiter."
+                tr!("Im Quelltext geändert – erst mit „Fertig“ übernehmen, dann ohne Klammern weiter.", "Changed in the source text – apply with “Done” first, then continue without brackets.")
                     .into(),
             );
         }
@@ -750,11 +768,15 @@ impl App {
                 self.spiegel_zeichen(matches!(m, Message::KreismarkeEinfuegen));
                 Task::none()
             }
-            Message::FormatEntfernen => {
-                self.knopf(|e| e.format_entfernen(), "Hier ist keine Formatierung.")
-            }
-            Message::KreismarkeEinfuegen => self.knopf(Editor::kreismarke, ABGELEHNT),
-            Message::TabEinfuegen => self.knopf(Editor::tab, ABGELEHNT),
+            Message::FormatEntfernen => self.knopf(
+                |e| e.format_entfernen(),
+                tr!(
+                    "Hier ist keine Formatierung.",
+                    "There is no formatting here."
+                ),
+            ),
+            Message::KreismarkeEinfuegen => self.knopf(Editor::kreismarke, ABGELEHNT.t()),
+            Message::TabEinfuegen => self.knopf(Editor::tab, ABGELEHNT.t()),
             Message::QuelltextUmschalten => {
                 let Some(e) = self.editor_mut() else {
                     return Task::none();
@@ -800,7 +822,7 @@ impl App {
         };
         if mit_kurzschrift(z) {
             o.zeile_waehlen(Some(i));
-            self.melden(KURZ_NICHT_IN_LISTE, false, None);
+            self.melden(KURZ_NICHT_IN_LISTE.t(), false, None);
             return Task::none();
         }
         let mut e = Editor::oeffnen(i, z);
@@ -819,7 +841,7 @@ impl App {
             return Task::none();
         };
         if e.quelltext {
-            self.melden(IM_QUELLTEXT, false, None);
+            self.melden(IM_QUELLTEXT.t(), false, None);
         } else if !f(e) {
             self.melden(nein, false, None);
         }
@@ -852,8 +874,9 @@ impl App {
             });
             if !angeboten {
                 self.melden(
-                    format!(
+                    trf!(
                         "„{}“ ist in diesem Projekt nicht eingeschaltet.",
+                        "“{}” is not turned on in this project.",
                         knopf_name(art)
                     ),
                     false,
@@ -866,8 +889,9 @@ impl App {
             self.spiegel_formatieren(Some(art));
             return Task::none();
         }
-        let nein = format!(
+        let nein = trf!(
             "„{}“ geht hier nicht, ohne Auszeichnung zu verlieren.",
+            "“{}” is not possible here without losing markup.",
             knopf_name(art)
         );
         self.knopf(|e| e.formatieren(art), &nein)
@@ -901,7 +925,7 @@ impl App {
             return true;
         };
         if laedt {
-            self.melden(SEITE_LAEDT, false, None);
+            self.melden(SEITE_LAEDT.t(), false, None);
             return false;
         }
         if o.gesperrt() {
@@ -921,7 +945,14 @@ impl App {
         };
         let Some(zi) = zi else {
             let text = e.text_fuer_meldung();
-            self.melden(format!("{ZEILE_WEG} Dein Text: „{text}“"), true, None);
+            self.melden(
+                trf!(
+                    "{ZEILE_WEG} Dein Text: „{text}“",
+                    "{ZEILE_WEG} Your text: “{text}”"
+                ),
+                true,
+                None,
+            );
             return false;
         };
         let mut probe = o.seite.clone();
@@ -961,7 +992,9 @@ impl App {
                 o.editor = None;
                 // Die Zusätze finden die bearbeitete Zeile als gewählte.
                 o.zeile_waehlen(Some(zi));
-                o.aendern_als(&format!("Zeile {n} bearbeitet"), |s| *s = probe);
+                o.aendern_als(&trf!("Zeile {n} bearbeitet", "Line {n} edited"), |s| {
+                    *s = probe
+                });
                 if let Some((alt, neu)) = woerter {
                     self.wort_geaendert(tab, zi, &alt, &neu);
                 }

@@ -185,7 +185,7 @@ pub fn knopf<'a>(an: bool) -> Element<'a, Message> {
     let b = button(
         row![
             symbol(pfad::RASTER, 16.0, stil::BLAU_DUNKEL),
-            halbfett("Seiten", 14).wrapping(text::Wrapping::None),
+            halbfett(tr!("Seiten", "Pages"), 14).wrapping(text::Wrapping::None),
         ]
         .spacing(7)
         .height(Length::Fill)
@@ -199,9 +199,12 @@ pub fn knopf<'a>(an: bool) -> Element<'a, Message> {
     hinweis(
         container(b).id(KNOPF),
         if an {
-            "Seitenleiste ausblenden"
+            tr!("Seitenleiste ausblenden", "Hide sidebar")
         } else {
-            "Seitenleiste mit allen Seiten zeigen"
+            tr!(
+                "Seitenleiste mit allen Seiten zeigen",
+                "Show sidebar with all pages"
+            )
         },
     )
 }
@@ -238,31 +241,40 @@ pub fn mit_leiste<'a>(
 fn ansicht(tab: &ProjektTab) -> Element<'_, Message> {
     let l = &tab.leiste;
     let kopf = row![
-        halbfett("Seiten", 15).width(Length::Fill),
+        halbfett(tr!("Seiten", "Pages"), 15).width(Length::Fill),
         hinweis(
             button(
-                row![symbol(pfad::GANZ, 15.0, stil::TEXT2), t("Übersicht")]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
+                row![
+                    symbol(pfad::GANZ, 15.0, stil::TEXT2),
+                    t(tr!("Übersicht", "Overview"))
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
             )
             .padding([4, 8])
             .style(stil::flach)
             .on_press(Message::WorkspaceWaehlen(Workspace::Seiten)),
-            "Alle Seiten als Kacheln oder Karten",
+            tr!(
+                "Alle Seiten als Kacheln oder Karten",
+                "All pages as tiles or cards"
+            ),
         ),
     ]
     .align_y(Alignment::Center);
-    let suche = text_input("Seite oder Wort suchen", &l.suche)
-        .on_input(|q| senden(LeisteNachricht::Suche(q)))
-        .padding([8, 10])
-        .size(14)
-        .font(stil::SANS)
-        .style(stil::suchfeld);
+    let suche = text_input(
+        tr!("Seite oder Wort suchen", "Search page or word"),
+        &l.suche,
+    )
+    .on_input(|q| senden(LeisteNachricht::Suche(q)))
+    .padding([8, 10])
+    .size(14)
+    .font(stil::SANS)
+    .style(stil::suchfeld);
     let chips = [
-        (SeitenFilter::Alle, "Alle"),
-        (SeitenFilter::Offen, "Offen"),
-        (SeitenFilter::Bearbeitung, "In Arbeit"),
-        (SeitenFilter::Geprueft, "Geprüft"),
+        (SeitenFilter::Alle, tr!("Alle", "All")),
+        (SeitenFilter::Offen, tr!("Offen", "Open")),
+        (SeitenFilter::Bearbeitung, tr!("In Arbeit", "In progress")),
+        (SeitenFilter::Geprueft, tr!("Geprüft", "Reviewed")),
     ]
     .into_iter()
     .fold(Row::new().spacing(5), |r, (f, name)| {
@@ -278,18 +290,25 @@ fn ansicht(tab: &ProjektTab) -> Element<'_, Message> {
     let n = tab.ladefehler.len();
     if n > 0 {
         let satz = if n == 1 {
-            "1 Seite lässt sich nicht lesen.".to_owned()
+            tr!("1 Seite lässt sich nicht lesen.", "1 page cannot be read.").to_owned()
         } else {
-            format!("{n} Seiten lassen sich nicht lesen.")
+            trf!(
+                "{n} Seiten lassen sich nicht lesen.",
+                "{n} pages cannot be read."
+            )
         };
         unten = unten.push(
             row![
                 symbol(pfad::WARN, 15.0, stil::BERNSTEIN),
                 t(satz).size(13).color(stil::BERNSTEIN),
-                button(t("Ansehen").size(13).color(stil::BERNSTEIN))
-                    .padding([1, 3])
-                    .style(stil::flach)
-                    .on_press(Message::WorkspaceWaehlen(Workspace::Seiten)),
+                button(
+                    t(tr!("Ansehen", "Look at them"))
+                        .size(13)
+                        .color(stil::BERNSTEIN)
+                )
+                .padding([1, 3])
+                .style(stil::flach)
+                .on_press(Message::WorkspaceWaehlen(Workspace::Seiten)),
             ]
             .spacing(4)
             .align_y(Alignment::Center),
@@ -300,7 +319,7 @@ fn ansicht(tab: &ProjektTab) -> Element<'_, Message> {
             button(
                 row![
                     symbol(pfad::PLUS, 14.0, stil::TINTE),
-                    halbfett("Neue Fotos einlesen", 13),
+                    halbfett(tr!("Neue Fotos einlesen", "Import new photos"), 13),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -349,7 +368,7 @@ fn baum(tab: &ProjektTab) -> Element<'_, Message> {
     }
     gruppen.sort_by_key(|(g, _)| gruppen_folge(g).0);
     if gruppen.is_empty() {
-        return container(t("Keine Seite passt.").style(stil::text2))
+        return container(t(tr!("Keine Seite passt.", "No page matches.")).style(stil::text2))
             .padding([4, 14])
             .into();
     }
@@ -395,7 +414,7 @@ fn ast<'a>(tab: &'a ProjektTab, a: &Ast<'a>) -> Element<'a, Message> {
         Ast::Alles => (
             row![
                 space().width(14),
-                halbfett("Ganzes Projekt", 14).wrapping(text::Wrapping::None),
+                halbfett(tr!("Ganzes Projekt", "Whole project"), 14).wrapping(text::Wrapping::None),
             ],
             tab.seiten.len().to_string(),
             *umfang == Umfang::Alles,
@@ -477,21 +496,21 @@ fn punkt<'a>(k: &SeiteKurz) -> Element<'a, Message> {
 
 fn stand_text(tab: &ProjektTab, k: &SeiteKurz) -> String {
     if k.fehler.is_some() {
-        return "nicht lesbar".into();
+        return tr!("nicht lesbar", "not readable").into();
     }
     match k.stand {
-        SeitenStand::Offen => "offen".into(),
-        SeitenStand::Bearbeitung => "in Arbeit".into(),
+        SeitenStand::Offen => tr!("offen", "open").into(),
+        SeitenStand::Bearbeitung => tr!("in Arbeit", "in progress").into(),
         SeitenStand::Geprueft
             if tab.workspace == Workspace::Aufbereiten
                 && tab.aufbereiten.ansicht() != Ansicht::Abkuerzungen =>
         {
             match tab.aufbereiten.fragen_der_seite(&k.pfad) {
                 None => String::new(),
-                Some(0) => "geklärt".into(),
-                Some(n) => anzahl(n, "Frage", "Fragen"),
+                Some(0) => tr!("geklärt", "settled").into(),
+                Some(n) => anzahl(n, tr!("Frage", "question"), tr!("Fragen", "Questions")),
             }
         }
-        SeitenStand::Geprueft => "geprüft".into(),
+        SeitenStand::Geprueft => tr!("geprüft", "reviewed").into(),
     }
 }

@@ -365,10 +365,23 @@ pub fn vorlaeufig(id: &str) -> Option<usize> {
     id.strip_prefix('#')?.parse::<usize>().ok()?.checked_sub(1)
 }
 
-/// Inhalt eines Eintrags ohne seine id.
+/// Inhalt eines Eintrags ohne seine id und die seiner Personen und Listenzeilen.
 pub fn abdruck(s: &Seite, stelle: usize) -> Option<Value> {
     let mut e = s.doc().get("eintraege")?.get(stelle)?.clone();
     e.as_object_mut()?.remove("id");
+    let mut teile: Vec<&mut Value> = Vec::new();
+    for (k, v) in e.as_object_mut()? {
+        match (k.as_str(), v) {
+            ("personen", Value::Array(l)) => teile.extend(l),
+            ("listen", Value::Object(l)) => {
+                teile.extend(l.values_mut().filter_map(Value::as_array_mut).flatten());
+            }
+            _ => {}
+        }
+    }
+    for t in teile.into_iter().filter_map(Value::as_object_mut) {
+        t.shift_remove("id");
+    }
     Some(e)
 }
 
@@ -458,7 +471,11 @@ pub fn aus_antwort(
         Wahl::Wert(w) | Wahl::Haus { haus: w, .. } => {
             let w = w.trim();
             if w.is_empty() {
-                return Err("Bitte erst etwas eintragen.".into());
+                return Err(tr!(
+                    "Bitte erst etwas eintragen.",
+                    "Please enter something first."
+                )
+                .into());
             }
             Some(w)
         }
@@ -476,7 +493,10 @@ pub fn aus_antwort(
         (PunktArt::Haus { .. }, None) if nein => abgelehnt(GemeintFeld::Hausnummer),
         (PunktArt::Haus { moeglich }, Some(w)) => {
             let nr = normalisieren(w).ok_or_else(|| {
-                format!("„{w}“ ist keine Hausnummer. Richtig wäre zum Beispiel „114“ oder „101 ½“.")
+                trf!(
+                    "„{w}“ ist keine Hausnummer. Richtig wäre zum Beispiel „114“ oder „101 ½“.",
+                    "“{w}” is not a house number. Correct would be, for example, “114” or “101 ½”."
+                )
             })?;
             let art = if moeglich.contains(&nr) {
                 AntwortArt::Bestaetigt
@@ -511,7 +531,10 @@ pub fn aus_antwort(
         }
         (PunktArt::Datum, Some(w)) => {
             let d = datum_lesen(w).ok_or_else(|| {
-                format!("„{w}“ ist kein Datum. Richtig wäre zum Beispiel „30.5.1809“ oder „1809“.")
+                trf!(
+                    "„{w}“ ist kein Datum. Richtig wäre zum Beispiel „30.5.1809“ oder „1809“.",
+                    "“{w}” is not a date. Correct would be, for example, “30 May 1809” or “1809”."
+                )
             })?;
             Ok(jede(GemeintFeld::Datum, &d, AntwortArt::Ueberschrieben))
         }
