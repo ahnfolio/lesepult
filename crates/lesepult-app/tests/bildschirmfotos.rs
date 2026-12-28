@@ -1347,3 +1347,70 @@ fn eintraege() {
     }
     foto(&mut app, "64-eintrag-brandkataster");
 }
+
+/// Seite ohne Foto anlegen, abschreiben (auch neben dem Browser im schmalen Fenster), Quelle
+/// und Projekt ohne Fotos.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn ohne_foto_anlegen() {
+    use lesepult_app::neu::NeuNachricht;
+    use lesepult_app::ohne_foto::{Angabe, OhneFotoNachricht as N};
+    let d = tempfile::tempdir().unwrap();
+    let daten = d.path().join("Pfarrei Musterdorf");
+    std::fs::create_dir_all(daten.join("Taufbuch 1790–1812")).unwrap();
+    std::fs::write(
+        daten.join("projekt.json"),
+        json!({"titel": "Pfarrei Musterdorf", "muster": "frei"}).to_string(),
+    )
+    .unwrap();
+    let zeilen: Vec<Value> = [
+        "Den 4ten Jänner 1791 ist getauft worden",
+        "Anna Maria, Tochter des Georg Beispiel,",
+        "Häckers dahier, und der Eva geb. Muster.",
+        "Pathin war Anna Probe von Beispielheim.",
+    ]
+    .iter()
+    .zip(1..)
+    .map(|(t, n)| json!({"n": n, "text": t}))
+    .collect();
+    let quelle = json!({"archiv": "Pfarrarchiv Musterdorf", "signatur": "KB 004-01",
+        "link": "https://example.org/musterdorf/004-01/?pg=13"});
+    std::fs::write(
+        daten.join("Taufbuch 1790–1812/013.json"),
+        json!({"zeilen": zeilen, "status": "offen", "fundort": quelle}).to_string(),
+    )
+    .unwrap();
+    let (_a, mut app) = leere_app();
+    senden(&mut app, Message::OeffnenGewaehlt(Some(daten)));
+    foto(&mut app, "53-ohne-foto-uebersicht");
+    senden(
+        &mut app,
+        Message::SeiteOeffnen("Taufbuch 1790–1812/013.json".into()),
+    );
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Abschreiben));
+    foto(&mut app, "54-ohne-foto-quelle");
+    for breite in [640.0, 720.0, 800.0] {
+        let name = format!("55-ohne-foto-schmal-{breite}");
+        foto_bei(&mut app, &name, (breite, 900.0));
+    }
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Seiten));
+    foto_bei(&mut app, "56-schmal-uebersicht", (640.0, 900.0));
+    foto_bei(&mut app, "56-mittel-uebersicht", (1000.0, 700.0));
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+    foto_bei(&mut app, "56-schmal-pruefen", (640.0, 900.0));
+    senden(&mut app, Message::OhneFoto(N::Quelle));
+    foto(&mut app, "57-ohne-foto-inspektor");
+    foto_bei(&mut app, "57-ohne-foto-inspektor-schmal", (640.0, 900.0));
+    senden(&mut app, Message::OhneFoto(N::Naechste));
+    foto(&mut app, "58-ohne-foto-dialog");
+    foto_bei(&mut app, "58-ohne-foto-dialog-schmal", (640.0, 900.0));
+    senden(&mut app, Message::MenueSchliessen);
+    senden(&mut app, Message::Neu(NeuNachricht::Zeigen));
+    senden(&mut app, Message::Neu(NeuNachricht::OhneFotos(true)));
+    senden(
+        &mut app,
+        Message::Neu(NeuNachricht::ErsteSeite(Angabe::Seite, "001".into())),
+    );
+    foto(&mut app, "59-projekt-ohne-fotos");
+    assert!(app.meldung.is_none(), "{:?}", app.meldung);
+}

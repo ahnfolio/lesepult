@@ -46,7 +46,7 @@ Lesepult ist nicht bei Apple oder Microsoft angemeldet. Deshalb warnen Mac und W
 
 **Zu zweit arbeiten:** denselben Projektordner auf beiden Rechnern öffnen, etwa über eine Nextcloud. Nur nicht zugleich an derselben Seite: Wurde sie anderswo geändert, fragt Lesepult nach und überschreibt nichts.
 
-**Diktat:** Beim Anlegen des Projekts ankreuzen, dann in „Abschreiben“ das Mikrofon oder **F2**. Beim ersten Mal lädt Lesepult auf Nachfrage ein Sprachmodell (490 MB): Parakeet TDT 0.6B v3 von NVIDIA, Lizenz CC BY 4.0. Alte Schreibweisen und seltene Namen versteht es oft falsch, also immer gegenlesen.
+**Diktat:** In „Abschreiben“ auf das Mikrofon klicken oder **F2** drücken, in jedem Projekt. Beim ersten Mal lädt Lesepult auf Nachfrage ein Sprachmodell (490 MB): Parakeet TDT 0.6B v3 von NVIDIA, Lizenz CC BY 4.0. Alte Schreibweisen und seltene Namen versteht es oft falsch, also immer gegenlesen.
 
 ## KI anbinden (optional)
 

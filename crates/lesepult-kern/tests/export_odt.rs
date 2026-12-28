@@ -913,3 +913,25 @@ fn gedrehte_zeilen_so_hoch_wie_gerade() {
     let d = (von(2).0 - 0.25 * 29.7) - (von(1).0 - 0.2 * 29.7);
     assert!(d.abs() < 0.01, "{d} cm");
 }
+
+/// Die Quelle steht klein am unteren Rand der Seite.
+#[test]
+fn quelle_unten_auf_der_seite() {
+    let mut s = feldseite();
+    let f = odt(OdtJe::Block, None);
+    let o = ExportOptionen::default();
+    assert_eq!(content(&f, &s, &o), {
+        let ohne = ExportOptionen {
+            quelle: false,
+            ..ExportOptionen::default()
+        };
+        content(&f, &s, &ohne)
+    });
+    s.doc_mut().insert(
+        "fundort".into(),
+        json!({"archiv": "Archiv A & B", "link": "https://example.org/13"}),
+    );
+    let c = content(&f, &s, &o);
+    assert!(frames(&c).contains(&"A.json#quelle".to_owned()), "{c}");
+    assert!(c.contains("Quelle: Archiv A &amp; B, https://example.org/13"));
+}

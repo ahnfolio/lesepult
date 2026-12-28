@@ -3,17 +3,20 @@
 //! Spaltenanfänge als Text („0.40, 0.63“ → `tabstopps`), Fragen; darunter die Abschnitte der
 //! Zusätze (Einträge: Summen).
 
-use iced::widget::{Column, row, text, text_input};
+use iced::widget::{Column, button, row, text, text_input};
 use iced::{Alignment, Element, Task};
+use lesepult_kern::fundort::{Fundort, link_pruefen};
+use lesepult_kern::ort::Muster;
 use serde_json::Value;
 
 use crate::app::{App, Message};
 use crate::inspektor::{
-    InspektorNachricht as N, InspektorReiter, Puffer, abschnitte, spalte, ueberschrift,
+    InspektorNachricht as N, InspektorReiter, Puffer, abschnitte, klappe, spalte, ueberschrift,
 };
+use crate::ohne_foto::{Angabe, FOTO_ERGAENZEN, OhneFotoNachricht};
 use crate::projekt::ProjektTab;
 use crate::pruefen::OffeneSeite;
-use gestalt::{info, stil};
+use gestalt::{hinweis, info, stil};
 
 /// Ein Textfeld der Seite.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +124,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
             ),
         );
     }
+    c = c.push(quelle(tab, o));
     let jetzt = d.get("tabstopps").cloned().unwrap_or(Value::Null);
     let wert = o
         .inspektor_zustand
@@ -171,6 +175,55 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
     c.into()
 }
 
+/// Woher das Bild ist. Auf Seiten mit Foto zugeklappt, solange nichts dasteht.
+fn quelle<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Message> {
+    let mut f = Fundort::von(&o.seite);
+    let offen = o.ohne_foto() || !f.ist_leer();
+    let auf = offen || o.inspektor_zustand.quelle;
+    let mut c = Column::new().spacing(6).push(if offen {
+        ueberschrift(tr!("Quelle", "Source"))
+    } else {
+        klappe(
+            tr!("Quelle angeben", "Add source"),
+            auf,
+            N::QuelleUmschalten,
+        )
+    });
+    if auf {
+        for a in [Angabe::Archiv, Angabe::Signatur, Angabe::Link] {
+            let wert = std::mem::take(a.quelle(&mut f));
+            let ungueltig = a == Angabe::Link && !wert.is_empty();
+            let ungueltig = ungueltig.then(|| link_pruefen(&wert).err()).flatten();
+            c = c.push(
+                Column::new()
+                    .spacing(2)
+                    .push(text(a.titel()).size(12).style(stil::text2))
+                    .push(
+                        text_input("", &wert)
+                            .size(13)
+                            .padding([5, 8])
+                            .style(stil::feld)
+                            .on_input(move |s| nachricht(N::Quelle(a, s))),
+                    )
+                    .push(ungueltig.map(|e| text(e).size(12).color(stil::ROT))),
+            );
+        }
+    }
+    if o.ohne_foto() && tab.projekt.muster == Muster::Frei {
+        c = c.push(hinweis(
+            button(text(FOTO_ERGAENZEN.t()).size(13))
+                .padding([6, 12])
+                .style(stil::knopf)
+                .on_press(Message::OhneFoto(OhneFotoNachricht::FotoWaehlen)),
+            tr!(
+                "Kopiert eine Bilddatei in den Fotoordner und zeigt sie neben dem Text; der Text bleibt",
+                "Copies an image file into the photo folder and shows it next to the text; the text stays"
+            ),
+        ));
+    }
+    c.into()
+}
+
 impl App {
     pub(crate) fn seite_nachricht(&mut self, n: N) -> Task<Message> {
         if self.inspektor_bereit().is_none() {
@@ -194,6 +247,17 @@ impl App {
                 o.aendern_als(f.titel(), |s| {
                     s.doc_mut().insert(f.schluessel().into(), neu);
                 });
+            }
+            N::QuelleUmschalten => o.inspektor_zustand.quelle = !o.inspektor_zustand.quelle,
+            N::Quelle(a, wert) => {
+                let mut f = Fundort::von(&o.seite);
+                if *a.quelle(&mut f) == wert {
+                    return Task::none();
+                }
+                *a.quelle(&mut f) = wert;
+                // Leer getippt klappt das Feld nicht unter der Hand zu.
+                o.inspektor_zustand.quelle = true;
+                o.aendern_als(tr!("Quelle", "Source"), |s| f.setzen(s));
             }
             // Wie `#stoppsFeld`: leer entfernt das Feld (`shift_remove`).
             N::StoppsGeaendert(t) => {

@@ -1,5 +1,7 @@
 //! Namensliste, WAV und (nur auf Wunsch, mit echtem Modell) die Erkennung.
 
+use std::sync::atomic::AtomicBool;
+
 use lesepult_diktat::erkennung::Erkenner;
 use lesepult_diktat::{modell, namen, wav};
 use lesepult_kern::seite::Seite;
@@ -55,7 +57,7 @@ fn wav_lesen() {
 }
 
 /// Mit dem echten Modell: `LESEPULT_MODELLE=… cargo test -p lesepult-diktat --release --
-/// --ignored` (ohne die Variable: die Ablage der App).
+/// --ignored` (ohne die Variable: die Ablage der App). Fehlt das Modell dort, wird es geladen.
 #[test]
 #[ignore = "braucht das Sprachmodell (490 MB)"]
 fn erkennt_die_probe() {
@@ -63,7 +65,8 @@ fn erkennt_die_probe() {
         .map(Into::into)
         .or_else(modell::ablage)
         .unwrap();
-    let e = Erkenner::laden(&modell::pfad(&ablage), 2).unwrap();
+    let ordner = modell::laden(&ablage, &AtomicBool::new(false), |_| ()).unwrap();
+    let e = Erkenner::laden(&ordner, 2).unwrap();
     let ton = wav::lesen(PROBE).unwrap();
     for namen in [vec![], vec!["Zellingen".to_owned()]] {
         let t = e.erkennen(&ton, &namen);

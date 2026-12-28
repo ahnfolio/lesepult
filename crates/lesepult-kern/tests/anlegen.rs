@@ -68,7 +68,7 @@ impl Ort {
             fotos: self.fotos.clone(),
             daten: ablage_vorschlag("Tagebuch", &self.fotos),
             doppelseiten: Doppelseiten::Auto,
-            diktat: true,
+            erste_seite: None,
         }
     }
 

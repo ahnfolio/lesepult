@@ -43,6 +43,12 @@ Ab 0.3.0 meldet sich Lesepult selbst: Gibt es eine neue Fassung, erscheint oben 
 
 Von Hand, auch von einer älteren Fassung aus: Lesepult schließen und die neue Datei genauso öffnen; sie ersetzt die alte Fassung (auf dem Mac beim Ziehen **Ersetzen** wählen). Einstellungen und Abschriften bleiben erhalten.
 
+## Neu in 0.7.1
+
+- **Diktat behoben:** Beim ersten Laden des Sprachmodells kam „Die geladene Datei ist beschädigt“. Der Anbieter hatte die Datei ausgetauscht. Lesepult lädt das Modell jetzt von einer eigenen, festen Stelle. Wer es schon hat, muss nichts neu laden. In 0.7.0 und älter lässt es sich nicht mehr laden.
+- **Diktat in jedem Projekt:** Das Mikrofon in „Abschreiben“ gibt es jetzt überall, ohne es vorher einzuschalten.
+- **Seiten ohne Foto anlegen:** Ein Projekt lässt sich auch ohne Fotos anfangen, etwa für eine Quelle, die nur online steht. Woher die Seite stammt, hältst du als Quelle fest, auch mit Link; der Export nimmt sie mit. Ein Foto lässt sich später ergänzen. Den Link öffnet nur dein Browser, Lesepult ruft ihn nie selbst ab.
+
 ## Neu in 0.7.0
 
 - **Eigene Eintragsarten:** Welche Einträge es gibt und welche Felder, Rollen und Listen sie haben, legst du je Projekt selbst fest: **Bearbeiten › Eintragsarten …**. Vorlagen gibt es unter anderem für Brandkataster und Bürgerbuch. „Aufbereiten“ richtet sich danach.

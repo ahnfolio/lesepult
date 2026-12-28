@@ -448,6 +448,7 @@ pub fn dialog<'a>(app: &'a App, d: &'a Dialog) -> Element<'a, Message> {
         Dialog::Export(e) => crate::export::dialog(app, e),
         Dialog::Eintragsarten(f) => crate::eintragsarten::dialog(f),
         Dialog::NeuesProjekt(d) => crate::neu::dialog(d),
+        Dialog::SeiteOhneFoto(d) => crate::ohne_foto::dialog(d),
         Dialog::Lauf => crate::neu::lauf_dialog(app),
         Dialog::Bericht(b) => crate::neu::bericht_dialog(b),
         Dialog::Weitergeben(d) => crate::weitergabe::weitergeben_dialog(app, d),

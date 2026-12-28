@@ -103,6 +103,8 @@ pub enum ExportOption {
     NurGeprueft,
     /// Seitenköpfe mit Fotonummer.
     Seitenkoepfe,
+    /// Im Seitenkopf auch die Quelle.
+    Quelle,
     /// Nur ODT: ein Feld je Block oder je Zeile.
     OdtJe(OdtJe),
     /// Nur ODT: Foto als Hintergrund.
@@ -119,6 +121,7 @@ pub struct Wahl {
     pub platzhalter: bool,
     pub nur_geprueft: bool,
     pub seitenkoepfe: bool,
+    pub quelle: bool,
     pub odt_je: OdtJe,
     pub foto_hintergrund: bool,
 }
@@ -134,6 +137,7 @@ impl Default for Wahl {
             platzhalter: o.platzhalter,
             nur_geprueft: o.nur_geprueft,
             seitenkoepfe: o.seitenkoepfe,
+            quelle: o.quelle,
             odt_je: OdtJe::Block,
             foto_hintergrund: o.foto_hintergrund,
         }
@@ -160,6 +164,7 @@ impl Wahl {
             ExportOption::Platzhalter => self.platzhalter = an,
             ExportOption::NurGeprueft => self.nur_geprueft = an,
             ExportOption::Seitenkoepfe => self.seitenkoepfe = an,
+            ExportOption::Quelle => self.quelle = an,
             ExportOption::OdtJe(j) if an => self.odt_je = j,
             ExportOption::OdtJe(_) => {}
             ExportOption::FotoHintergrund => self.foto_hintergrund = an,
@@ -180,6 +185,7 @@ impl Wahl {
             platzhalter: self.platzhalter,
             nur_geprueft: self.nur_geprueft,
             seitenkoepfe: self.seitenkoepfe,
+            quelle: self.quelle,
             foto_hintergrund: self.foto_hintergrund,
         }
     }
@@ -193,6 +199,7 @@ impl Wahl {
             "platzhalter": self.platzhalter,
             "nur_geprueft": self.nur_geprueft,
             "seitenkoepfe": self.seitenkoepfe,
+            "quelle": self.quelle,
             "odt_je": match self.odt_je { OdtJe::Block => "block", OdtJe::Zeile => "zeile" },
             "foto_hintergrund": self.foto_hintergrund,
         })
@@ -211,6 +218,7 @@ impl Wahl {
         w.platzhalter = b("platzhalter", w.platzhalter);
         w.nur_geprueft = b("nur_geprueft", w.nur_geprueft);
         w.seitenkoepfe = b("seitenkoepfe", w.seitenkoepfe);
+        w.quelle = b("quelle", w.quelle);
         w.foto_hintergrund = b("foto_hintergrund", w.foto_hintergrund);
         w.auszeichnung = match v.get("auszeichnung").and_then(Value::as_str) {
             Some("apparat") => AuszeichnungAls::Apparat,
@@ -1408,6 +1416,16 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
             tr!(
                 "Überschrift und „Band · Foto“ über jeder Seite",
                 "Heading and “volume · photo” above every page"
+            )
+        ),
+        kaestchen(
+            tr!("Quelle im Seitenkopf", "Source in the page header"),
+            w.quelle,
+            ExportOption::Quelle,
+            w.seitenkoepfe || d.format == FORMAT_ODT,
+            tr!(
+                "Archiv, Signatur und Link, soweit bei der Seite angegeben",
+                "Archive, reference and link, as far as given for the page"
             )
         ),
     ]

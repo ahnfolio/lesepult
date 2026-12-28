@@ -179,10 +179,12 @@ fn zusatzseiten_im_fenster() {
             "Ansicht",
             "Projekt",
             "Bildausschnitte",
-            "Einträge"
+            "Einträge",
+            "Diktat"
         ]
     );
-    // Projekt: die Zusätze als Schalter, nur Anzeige.
+    // Projekt: die Zusätze als Schalter, nur Anzeige. Das Diktat steht
+    // nur links, nicht noch einmal als Schalter.
     senden(&mut app, Message::EinstellungenBereich(2));
     {
         let mut s = ui(&app);
@@ -200,12 +202,12 @@ fn zusatzseiten_im_fenster() {
     for t in ["Eintragsarten", "Taufe", "Buchbeschreibung", "Bearbeiten …"] {
         assert!(ui(&app).find(t).is_ok(), "„{t}“ fehlt");
     }
-    // Ein freies Projekt ohne Zusätze hat nur die drei Bereiche des Kerns.
+    // Ein freies Projekt ohne Zusätze hat die drei Bereiche des Kerns und das Diktat.
     let (_d2, mut frei, _o) = app_mit_projekt();
     senden(&mut frei, Message::EinstellungenZeigen);
     assert_eq!(
         fenster::bereiche(&frei),
-        ["Allgemein", "Ansicht", "Projekt"]
+        ["Allgemein", "Ansicht", "Projekt", "Diktat"]
     );
     // Ein Bereich, den es (nicht mehr) gibt, zeigt „Allgemein“.
     senden(&mut frei, Message::EinstellungenBereich(4));

@@ -49,7 +49,7 @@ impl Exportformat for Text {
             if i > 0 {
                 aus.push('\n');
             }
-            let kopf = [&b.ueberschrift, &b.foto];
+            let kopf = [&b.ueberschrift, &b.foto, &b.quelle];
             for k in kopf.iter().filter_map(|k| k.as_ref()) {
                 aus.push_str(k);
                 aus.push('\n');

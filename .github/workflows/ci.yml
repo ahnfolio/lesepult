@@ -1,4 +1,5 @@
-# Formatierung, Clippy und alle Tests auf Linux, Windows und macOS.
+# Formatierung, Clippy und alle Tests auf Linux, Windows und macOS. Von Hand gestartet, erkennt
+# zusätzlich das Diktat eine Probe mit dem echten Sprachmodell.
 name: CI
 
 on:
@@ -6,6 +7,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      modell_url:
+        description: Archiv des Sprachmodells von hier statt von der Adresse im Programm
+        type: string
+        default: ""
+      modell_ablegen:
+        description: Dieses Archiv als Entwurf eines Releases ablegen (veröffentlicht nichts)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,3 +63,57 @@ jobs:
 
       - name: Tests
         run: cargo test --workspace --no-fail-fast
+
+  diktat:
+    name: Diktat mit Sprachmodell (${{ matrix.os }})
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      LESEPULT_MODELLE: ${{ github.workspace }}/target/modelle
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: ALSA
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libasound2-dev
+      # Liegt das Archiv schon da, lädt das Programm nicht, sondern prüft es und packt es aus.
+      - name: Archiv von der angegebenen Adresse
+        if: inputs.modell_url != ''
+        env:
+          URL: ${{ inputs.modell_url }}
+        run: |
+          ORDNER=$(sed -n 's/^const ORDNER: &str = "\(.*\)";/\1/p' crates/lesepult-diktat/src/modell.rs)
+          mkdir -p "$LESEPULT_MODELLE"
+          curl -fsSL --retry 3 -o "$LESEPULT_MODELLE/$ORDNER.tar.bz2.teil" "$URL"
+      - name: Laden, auspacken, Probe erkennen
+        run: cargo test -p lesepult-diktat --release --test erkennung -- --ignored --nocapture
+
+  modell-ablegen:
+    name: Sprachmodell als Entwurf ablegen
+    if: github.event_name == 'workflow_dispatch' && inputs.modell_ablegen
+    needs: diktat
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Holen, prüfen, ablegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ inputs.modell_url }}
+        run: |
+          SUMME=$(sed -n 's/^const SHA256: &str = "\(.*\)";/\1/p' crates/lesepult-diktat/src/modell.rs)
+          TAG=$(sed -n 's|.*releases/download/\(sprachmodell-[0-9]*\)/.*|\1|p' crates/lesepult-diktat/src/modell.rs)
+          DATEI=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+          curl -fsSL --retry 3 -o "$DATEI" "$URL"
+          echo "$SUMME  $DATEI" | sha256sum -c -
+          gh release create "$TAG" "$DATEI" --repo "$GITHUB_REPOSITORY" --target main --draft --prerelease \
+            --title "Sprachmodell für das Diktat" --notes-file packaging/sprachmodell-hinweise.md

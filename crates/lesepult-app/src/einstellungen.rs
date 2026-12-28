@@ -499,8 +499,10 @@ fn projekt(app: &App) -> Element<'_, Message> {
         "Nur Anzeige: Solange die Python-App projekt.json liest, schaltet Lesepult Zusätze dort nicht um.",
         "Display only: as long as the Python app reads projekt.json, Lesepult does not switch add-ons there."
     );
+    // Das Diktat gibt es in jedem Projekt, also ohne Schalter.
     let liste = crate::zusaetze::alle()
         .into_iter()
+        .filter(|z| z.id() != ZusatzId::Diktat)
         .fold(Column::new().spacing(12), |c, z| {
             let an = ein.contains(&z.id());
             let schalter = toggler(an).size(18).style(stil::schalter);

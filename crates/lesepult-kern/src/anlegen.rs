@@ -22,6 +22,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::bilder;
 use crate::datei::{FristFehler, lesen, mit_frist_ergebnis};
 use crate::format::formatieren;
+use crate::fundort::{Fundort, link_pruefen};
 use crate::layout::{Doppelseiten, Layout, anwenden, layout, zuordnen};
 use crate::ort::{self, Muster, Projekt};
 use crate::seite::Seite;
@@ -48,7 +49,18 @@ pub struct Auftrag {
     /// Ordner der Abschriften.
     pub daten: PathBuf,
     pub doppelseiten: Doppelseiten,
-    pub diktat: bool,
+    /// Ein Projekt ohne Fotos entsteht zusammen mit seiner ersten Seite; `fotos` zählt dann
+    /// nicht.
+    pub erste_seite: Option<NeueSeite>,
+}
+
+/// Eine Seite ohne Foto: Das Bild steht zum Beispiel nur auf der Webseite eines Archivs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NeueSeite {
+    /// Ordner der Seite, darf leer sein.
+    pub buch: String,
+    pub seite: String,
+    pub fundort: Fundort,
 }
 
 /// Was beim Einlesen herauskam.
@@ -242,14 +254,15 @@ pub fn ordnername_belegt<'a>(
 /// Lesepult auf diesem Rechner kennt. Ein zweiter Lauf mit denselben Angaben ist erlaubt.
 pub fn vorpruefen(a: &Auftrag, bekannt: &[PathBuf]) -> Result<Fotoliste, String> {
     let name = name_pruefen(&a.name)?;
-    if a.fotos.as_os_str().is_empty() {
+    if let Some(s) = &a.erste_seite {
+        neue_seite_pruefen(s)?;
+    } else if a.fotos.as_os_str().is_empty() {
         return Err(tr!(
             "Bitte einen Fotoordner wählen.",
             "Please choose a photo folder."
         )
         .into());
-    }
-    if !a.fotos.is_dir() {
+    } else if !a.fotos.is_dir() {
         return Err(trf!(
             "Fotoordner nicht gefunden: {}",
             "Photo folder not found: {}",
@@ -304,6 +317,9 @@ pub fn vorpruefen(a: &Auftrag, bekannt: &[PathBuf]) -> Result<Fotoliste, String>
             ));
         }
     }
+    if a.erste_seite.is_some() {
+        return Ok(Fotoliste::default());
+    }
     let liste = fotos_finden(&a.fotos)?;
     if liste.fotos.is_empty() {
         return Err(if liste.fremd.is_empty() {
@@ -356,21 +372,32 @@ pub fn anlegen(
     let daten_neu = !a.daten.exists();
     std::fs::create_dir_all(&a.daten).map_err(|e| format!("{}: {e}", a.daten.display()))?;
     let datei = a.daten.join("projekt.json");
-    let zusaetze: &[&str] = if a.diktat {
-        &["diktat", "eintraege"]
-    } else {
-        &["eintraege"]
-    };
     let inhalt = formatieren(&json!({
         "titel": name,
         "muster": "frei",
-        "zusaetze": zusaetze,
+        // Lesepult braucht „diktat“ nicht mehr, ältere Fassungen und die Python-App schon.
+        "zusaetze": ["diktat", "eintraege"],
         "doppelseiten": a.doppelseiten.als_text(),
     }));
     // Schon da (zweiter Lauf, anderer Rechner): Ihre Angaben gelten.
     let datei_neu = neu_schreiben(&datei, inhalt.as_bytes())?;
-    let p = ort::projekt_aus_ordner(&a.daten, Some(&a.fotos), arbeit).map_err(|e| e.to_string())?;
-    let bericht = einlesen(&p, liste, frist, abbrechen, fortschritt);
+    let fotos = a.erste_seite.is_none().then_some(a.fotos.as_path());
+    let p = ort::projekt_aus_ordner(&a.daten, fotos, arbeit).map_err(|e| e.to_string())?;
+    let bericht = match &a.erste_seite {
+        None => einlesen(&p, liste, frist, abbrechen, fortschritt),
+        Some(s) => {
+            let mut b = Bericht::default();
+            match seite_ohne_foto(&p, s) {
+                Ok((rel, neu)) => {
+                    b.angelegt = usize::from(neu);
+                    b.vorhanden = usize::from(!neu);
+                    b.seiten.push(rel);
+                }
+                Err(e) => b.fehler.push(e),
+            }
+            b
+        }
+    };
     if bericht.angelegt + bericht.vorhanden == 0 {
         if datei_neu {
             let _ = std::fs::remove_file(&datei);
@@ -843,4 +870,181 @@ fn seite_anlegen(
     } else {
         Stand::Vorhanden
     })
+}
+
+// ---------- Seiten ohne Foto ----------
+
+/// Buch und Seite als Pfad der Seitendatei. Ein „/“ im Buch meint nur bei vorhandenen Ordnern
+/// einen Unterordner (`ordner`), sonst wäre etwa „KB 12/3“ unbemerkt zwei Ordner tief.
+fn rel_bilden(s: &NeueSeite, ordner: impl Fn(&str) -> bool) -> Result<String, String> {
+    let (buch, seite) = (nfc(s.buch.trim()), nfc(s.seite.trim()));
+    if seite.is_empty() {
+        return Err(tr!(
+            "Bitte angeben, welche Seite es ist, zum Beispiel 013.",
+            "Please say which page it is, for example 013."
+        )
+        .into());
+    }
+    let mut teile: Vec<&str> = if buch.is_empty() {
+        Vec::new()
+    } else if ordner(&buch) {
+        buch.split('/').collect()
+    } else {
+        vec![&buch]
+    };
+    teile.push(&seite);
+    for t in &teile {
+        if !name_geht(t) || t.starts_with(['.', '~', '_', ' ']) || t.chars().count() > 80 {
+            return Err(trf!(
+                "„{t}“ geht nicht als Name: höchstens 80 Zeichen, nicht mit . ~ _ am Anfang, ohne Punkt am Ende und ohne < > : \" / \\ | ? *",
+                "“{t}” does not work as a name: 80 characters at most, not starting with . ~ _, no dot at the end and none of < > : \" / \\ | ? *"
+            ));
+        }
+    }
+    Ok(format!("{}.json", teile.join("/")))
+}
+
+fn neue_seite_pruefen(s: &NeueSeite) -> Result<(), String> {
+    let rel = rel_bilden(s, |_| false)?;
+    if ort::NICHT_SEITE.contains(&rel.to_lowercase().as_str()) || ort::ist_konflikt(&rel) {
+        return Err(name_vergeben(&s.seite));
+    }
+    if !s.fundort.link.trim().is_empty() {
+        link_pruefen(&s.fundort.link)?;
+    }
+    Ok(())
+}
+
+fn name_vergeben(seite: &str) -> String {
+    trf!(
+        "„{}“ geht hier nicht als Name einer Seite. Bitte einen anderen wählen.",
+        "“{}” does not work as the name of a page here. Please choose another.",
+        seite.trim()
+    )
+}
+
+/// Pfad der Seite im Projekt; gibt es sie in anderer Schreibweise schon (auf Mac und Windows
+/// dieselbe Datei), deren Pfad. Liest nur.
+fn rel_im_projekt(p: &Projekt, s: &NeueSeite) -> Result<(String, bool), String> {
+    if p.muster != Muster::Frei {
+        return Err(tr!(
+            "In diesem Projekt gehört zu jeder Seite ein Foto.",
+            "In this project every page belongs to a photo."
+        )
+        .into());
+    }
+    let rel = rel_bilden(s, |b| p.daten.join(b).is_dir())?;
+    if !ort::ist_seite(p, &rel) || ort::NICHT_SEITE.contains(&rel.to_lowercase().as_str()) {
+        return Err(name_vergeben(&s.seite));
+    }
+    let klein = |r: &str| nfc(r).to_lowercase();
+    let da = ort::seitendateien(p)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(r, _)| r)
+        .find(|r| klein(r) == klein(&rel));
+    Ok(match da {
+        Some(r) => (r, true),
+        None => (rel, false),
+    })
+}
+
+/// Legt eine Seite ohne Foto an und gibt ihren Pfad im Projekt zurück; `false`: Es gab sie schon,
+/// sie bleibt unverändert.
+pub fn seite_ohne_foto(p: &Projekt, s: &NeueSeite) -> Result<(String, bool), String> {
+    let mut fundort = s.fundort.clone();
+    fundort.archiv = fundort.archiv.trim().to_owned();
+    fundort.signatur = fundort.signatur.trim().to_owned();
+    fundort.link = match fundort.link.trim() {
+        "" => String::new(),
+        l => link_pruefen(l)?,
+    };
+    let (rel, da) = rel_im_projekt(p, s)?;
+    if da {
+        return Ok((rel, false));
+    }
+    let mut seite = Seite::aus_bytes(br#"{"zeilen": []}"#).map_err(|e| e.to_string())?;
+    fundort.setzen(&mut seite);
+    seite.doc_mut().insert("status".into(), json!("offen"));
+    let neu = neu_schreiben(&p.daten.join(&rel), &seite.zu_bytes())?;
+    Ok((rel, neu))
+}
+
+/// Die nächste Seite nach `name`: die letzte Zahl darin eins höher, mit so vielen Stellen wie
+/// bisher („013“ → „014“, „Blatt 9r“ → „Blatt 10r“). Ohne Zahl leer.
+pub fn naechste_nummer(name: &str) -> String {
+    let ziffer = |c: char| c.is_ascii_digit();
+    let Some(ende) = name.rfind(ziffer).map(|i| i + 1) else {
+        return String::new();
+    };
+    let anfang = name[..ende].rfind(|c| !ziffer(c)).map_or(0, |i| {
+        i + name[i..].chars().next().map_or(1, char::len_utf8)
+    });
+    let zahl = &name[anfang..ende];
+    match zahl.parse::<u64>().ok().and_then(|n| n.checked_add(1)) {
+        Some(n) => format!(
+            "{}{n:0breite$}{}",
+            &name[..anfang],
+            &name[ende..],
+            breite = zahl.len()
+        ),
+        None => String::new(),
+    }
+}
+
+/// Kopiert das Foto `quelle` für die Seite `rel` (bisher ohne Foto) in den Fotoordner, unter dem
+/// Namen der Seite – so legt „Neue Fotos einlesen“ keine zweite an –, und baut die Arbeitskopie.
+/// Gibt den Pfad im Fotoordner zurück; in die Seite kommt er mit [`foto_eintragen`]. Ein anderes
+/// Foto gleichen Namens wird nie ersetzt; geht etwas nicht, bleibt keine Kopie zurück.
+pub fn foto_ergaenzen(p: &Projekt, rel: &str, quelle: &Path) -> Result<String, String> {
+    let fotos = p.fotos.as_deref().filter(|f| f.is_dir()).ok_or(tr!(
+        "Fotoordner nicht gefunden – in den Projekteinstellungen festlegen",
+        "Photo folder not found – set it in the project settings"
+    ))?;
+    let endung = quelle
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .filter(|e| FOTOS.contains(&e.as_str()))
+        .ok_or(tr!(
+            "Nur JPG und PNG gehen. Bitte das Bild erst so speichern.",
+            "Only JPG and PNG work. Please save the image as one of these first."
+        ))?;
+    let stamm = rel.trim_end_matches(".json");
+    let foto = format!("{stamm}.{endung}");
+    let schon_da = trf!(
+        "Im Fotoordner liegt schon ein anderes Foto für diese Seite: {}",
+        "The photo folder already has another photo for this page: {}",
+        foto
+    );
+    let bytes = std::fs::read(quelle).map_err(|e| format!("{}: {e}", quelle.display()))?;
+    for e in FOTOS {
+        let da = fotos.join(format!("{stamm}.{e}"));
+        if da.is_file() && std::fs::read(&da).ok().as_ref() != Some(&bytes) {
+            return Err(schon_da);
+        }
+    }
+    let ziel = fotos.join(&foto);
+    let neu = neu_schreiben(&ziel, &bytes)?;
+    if !neu && std::fs::read(&ziel).ok().as_ref() != Some(&bytes) {
+        return Err(schon_da);
+    }
+    let mut probe = Seite::aus_bytes(br#"{"zeilen": []}"#).map_err(|e| e.to_string())?;
+    foto_eintragen(&mut probe, rel, &foto);
+    if let Err(e) = bilder::arbeitskopie_anlegen(p, &probe) {
+        if neu {
+            let _ = std::fs::remove_file(&ziel);
+        }
+        return Err(e);
+    }
+    Ok(foto)
+}
+
+/// Trägt das Foto aus [`foto_ergaenzen`] in die Seite `rel` ein; der Text bleibt.
+pub fn foto_eintragen(s: &mut Seite, rel: &str, foto: &str) {
+    let bild = foto.rsplit('/').next().unwrap_or(foto);
+    let kopie = format!("_bilder/{}.jpg", rel.trim_end_matches(".json"));
+    let d = s.doc_mut();
+    d.insert("bild".into(), json!(bild));
+    d.insert("foto".into(), json!(foto));
+    d.insert("arbeitskopie".into(), json!(kopie));
 }

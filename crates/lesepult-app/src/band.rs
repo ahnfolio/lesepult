@@ -382,7 +382,7 @@ pub fn gruppen(tab: &ProjektTab) -> Vec<Gruppe> {
             }),
     );
 
-    if tab.workspace == Workspace::Abschreiben && crate::diktat::eingeschaltet(tab) {
+    if tab.workspace == Workspace::Abschreiben {
         zusaetze.push(diktat(tab));
     }
 

@@ -51,6 +51,7 @@ pub mod menueleiste;
 pub mod nachladen;
 pub mod nachschlagen;
 pub mod neu;
+pub mod ohne_foto;
 pub mod projekt;
 pub mod pruefen;
 pub mod rahmen;
