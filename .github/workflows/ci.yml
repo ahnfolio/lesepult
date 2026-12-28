@@ -99,7 +99,6 @@ jobs:
   modell-ablegen:
     name: Sprachmodell als Entwurf ablegen
     if: github.event_name == 'workflow_dispatch' && inputs.modell_ablegen
-    needs: diktat
     runs-on: ubuntu-latest
     permissions:
       contents: write
