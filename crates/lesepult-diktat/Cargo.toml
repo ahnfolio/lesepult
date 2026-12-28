@@ -12,6 +12,7 @@ name = "lesepult-diktat-messen"
 path = "src/bin/messen.rs"
 
 [dependencies]
+sprache = { path = "../sprache" }
 lesepult-kern = { path = "../lesepult-kern" }
 bzip2.workspace = true
 cpal.workspace = true

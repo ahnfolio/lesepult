@@ -61,12 +61,19 @@ pub const FORMAT_WORD: usize = 1;
 pub const FORMAT_ODT: usize = 2;
 /// Formate, die später kommen (deaktiviert, Tooltip [`KOMMT_SPAETER`]).
 pub const SPAETER: [&str; 3] = ["PDF", "TEI", "PAGE-XML"];
-pub const KOMMT_SPAETER: &str = "kommt später";
+pub const KOMMT_SPAETER: sprache::Wort = sprache::Wort::neu("kommt später", "coming later");
 /// Meldung, solange vor dem Export gespeichert wird.
-pub const VOR_DEM_EXPORT: &str = "Wird vorher gespeichert …";
+pub const VOR_DEM_EXPORT: sprache::Wort =
+    sprache::Wort::neu("Wird vorher gespeichert …", "Saving first …");
 
-const UNTERZEILE: &str = "Schreibt eine Datei aus den Abschriften; die Seiten bleiben unverändert.";
-const RUECKFRAGE_TIPP: &str = "Nicht lesbare Seiten fehlen im Export. „Erneut versuchen“ in der Seitenübersicht liest sie noch einmal.";
+const UNTERZEILE: sprache::Wort = sprache::Wort::neu(
+    "Schreibt eine Datei aus den Abschriften; die Seiten bleiben unverändert.",
+    "Writes a file from the transcriptions; the pages stay unchanged.",
+);
+const RUECKFRAGE_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Nicht lesbare Seiten fehlen im Export. „Erneut versuchen“ in der Seitenübersicht liest sie noch einmal.",
+    "Unreadable pages are missing from the export. “Try again” in the page overview reads them once more.",
+);
 
 /// Umfang des Exports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -307,13 +314,16 @@ impl Was {
     fn meldung(&self) -> (&'static str, (&'static str, Message)) {
         match self {
             Was::Export { .. } => (
-                "Nicht exportiert",
-                ("Erneut exportieren …", Message::ExportZeigen),
+                tr!("Nicht exportiert", "Not exported"),
+                (
+                    tr!("Erneut exportieren …", "Export again …"),
+                    Message::ExportZeigen,
+                ),
             ),
             Was::Paket { .. } => (
-                "Nicht weitergegeben",
+                tr!("Nicht weitergegeben", "Not shared"),
                 (
-                    "Erneut versuchen …",
+                    tr!("Erneut versuchen …", "Try again …"),
                     Message::Weitergabe(WeitergabeNachricht::Zeigen),
                 ),
             ),
@@ -361,6 +371,12 @@ pub fn formate(tab: &ProjektTab) -> Vec<&'static str> {
                 .map(|f| f.name()),
         )
         .collect()
+}
+
+/// Unter diesem Namen steht das Format in den Einstellungen, gleich in welcher Sprache.
+fn gemerkter_name(name: &'static str) -> &'static str {
+    let odt = lesepult_kern::export::ODT_NAME;
+    if name == odt.t() { odt.de } else { name }
 }
 
 fn odt(je: OdtJe, foto: Option<FotoQuelle>) -> OdtFelder {
@@ -470,11 +486,14 @@ fn schreiben(
     }) {
         Ok(Ok(())) => Ok(seiten.len()),
         Ok(Err(e)) => Err(e.to_string()),
-        Err(FristFehler::Abgelaufen) => Err(format!(
+        Err(FristFehler::Abgelaufen) => Err(trf!(
             "Der Speicherort antwortet nicht (nach {} s).",
+            "The storage location is not responding (after {} s).",
             frist.as_secs()
         )),
-        Err(FristFehler::Abgestuerzt) => Err("Das Schreiben ist abgestürzt.".into()),
+        Err(FristFehler::Abgestuerzt) => {
+            Err(tr!("Das Schreiben ist abgestürzt.", "Writing crashed.").into())
+        }
     }
 }
 
@@ -497,9 +516,11 @@ fn dateiname(tab: &ProjektTab, d: &ExportDialog) -> String {
     let name = tab.anzeigename();
     let zusatz = match &d.umfang {
         ExportUmfang::Projekt => None,
-        ExportUmfang::Gruppe(g) if g.is_empty() => Some("ohne Ordner".to_string()),
+        ExportUmfang::Gruppe(g) if g.is_empty() => {
+            Some(tr!("ohne Ordner", "without folder").to_string())
+        }
         ExportUmfang::Gruppe(g) => Some(gruppen_titel(g)),
-        ExportUmfang::Filter => Some("Auswahl".to_string()),
+        ExportUmfang::Filter => Some(tr!("Auswahl", "Selection").to_string()),
         ExportUmfang::Seite => d.seite.as_deref().map(|r| {
             let datei = r.rsplit('/').next().unwrap_or(r);
             datei.strip_suffix(".json").unwrap_or(datei).to_string()
@@ -598,7 +619,7 @@ impl App {
         let format = gemerkt
             .and_then(|g| g.get("format"))
             .and_then(Value::as_str)
-            .and_then(|n| formate(tab).iter().position(|f| *f == n))
+            .and_then(|n| formate(tab).iter().position(|f| gemerkter_name(f) == n))
             .unwrap_or(FORMAT_TEXT);
         let seite = tab
             .offen
@@ -637,7 +658,10 @@ impl App {
             return Task::none();
         };
         let name = tab.projekt.name.clone();
-        let format = formate(tab).get(d.format).copied().unwrap_or("Text");
+        let format = formate(tab)
+            .get(d.format)
+            .copied()
+            .unwrap_or(tr!("Text", "Text"));
         let optionen = d.wahl.als_json();
         let umfang = umfang_als_json(&d.umfang);
         let eintrag = self
@@ -649,7 +673,7 @@ impl App {
             *eintrag = Value::Object(Map::new());
         }
         if let Some(m) = eintrag.as_object_mut() {
-            m.insert("format".into(), json!(format));
+            m.insert("format".into(), json!(gemerkter_name(format)));
             m.insert("optionen".into(), optionen);
             m.insert("umfang".into(), umfang);
             if let Some(o) = ordner {
@@ -676,9 +700,10 @@ impl App {
         }
         let unlesbar = d.unlesbar(tab);
         if unlesbar > 0 && d.rueckfrage.is_none() {
-            let frage = format!(
+            let frage = trf!(
                 "{} nicht lesbar – ohne sie exportieren?",
-                anzahl(unlesbar, "Seite", "Seiten")
+                "{} not readable – export without them?",
+                anzahl(unlesbar, tr!("Seite", "page"), tr!("Seiten", "pages"))
             );
             if let Some(d) = self.export_dialog_mut() {
                 d.rueckfrage = Some(frage);
@@ -700,7 +725,7 @@ impl App {
         Task::perform(
             async move {
                 let mut dialog = rfd::AsyncFileDialog::new()
-                    .set_title("Exportieren")
+                    .set_title(tr!("Exportieren", "Export"))
                     .set_file_name(datei);
                 if !endung.is_empty() {
                     dialog = dialog.add_filter(name, &[endung]);
@@ -738,8 +763,11 @@ impl App {
         self.dialog = None;
         if !self.offenes_uebernehmen(
             d.tab,
-            "Nicht exportiert",
-            ("Erneut exportieren …", Message::ExportZeigen),
+            tr!("Nicht exportiert", "Not exported"),
+            (
+                tr!("Erneut exportieren …", "Export again …"),
+                Message::ExportZeigen,
+            ),
         ) {
             return merken;
         }
@@ -767,7 +795,7 @@ impl App {
         fotos: bool,
     ) -> Task<Message> {
         if self.export.beschaeftigt() || self.lauf.is_some() {
-            self.melden(crate::neu::LAEUFT_SCHON, false, None);
+            self.melden(crate::neu::LAEUFT_SCHON.t(), false, None);
             return Task::none();
         }
         let mit = mit_endung(ziel.clone(), lesepult_kern::paket::ENDUNG);
@@ -808,7 +836,14 @@ impl App {
         }
         let (grund, aktion) = match &self.meldung {
             Some(m) if self.meldung_nr != nr => (m.text.clone(), m.aktion.clone()),
-            _ => ("Die offene Zeile ist nicht übernommen.".to_string(), None),
+            _ => (
+                tr!(
+                    "Die offene Zeile ist nicht übernommen.",
+                    "The open line has not been applied."
+                )
+                .to_string(),
+                None,
+            ),
         };
         let (titel, nachricht) = aktion.unwrap_or_else(|| (erneut.0.into(), erneut.1));
         self.melden(
@@ -836,20 +871,26 @@ impl App {
             return Task::none();
         };
         let Some(tab) = self.tab_ref(a.tab) else {
-            self.export_abbrechen("Das Projekt ist geschlossen.");
+            self.export_abbrechen(tr!(
+                "Das Projekt ist geschlossen.",
+                "The project is closed."
+            ));
             return Task::none();
         };
         // Änderungen anderer Seiten aus „Fundstellen“/„Ersetzen“ erreichen den Bestand erst
         // mit `FundSeite`: bis dahin warten (danach läuft dies wieder).
         if self.fund_offen_fuer(a.tab) {
             if self.meldung.is_none() {
-                self.melden(VOR_DEM_EXPORT, false, None);
+                self.melden(VOR_DEM_EXPORT.t(), false, None);
             }
             return Task::none();
         }
         if matches!(a.was, Was::Paket { .. }) {
             if tab.nachschlagen.karte_ungespeichert().is_some() {
-                self.export_abbrechen("Ein Eintrag im Nachschlagen ist nicht gespeichert.");
+                self.export_abbrechen(tr!(
+                    "Ein Eintrag im Nachschlagen ist nicht gespeichert.",
+                    "An entry in the reference is not saved."
+                ));
                 return Task::none();
             }
             let wartet = tab.nachschlagen.ausstehend().is_some();
@@ -873,15 +914,21 @@ impl App {
         };
         match speicher {
             SpeicherStatus::Konflikt => {
-                self.export_abbrechen("Die offene Seite hat einen Konflikt beim Speichern.");
+                self.export_abbrechen(tr!(
+                    "Die offene Seite hat einen Konflikt beim Speichern.",
+                    "The open page has a saving conflict."
+                ));
                 Task::none()
             }
             SpeicherStatus::Haengt => {
-                self.export_abbrechen(HAENGT);
+                self.export_abbrechen(HAENGT.t());
                 Task::none()
             }
             SpeicherStatus::Fehler { text, .. } if a.angestossen => {
-                self.export_abbrechen(&format!("Die offene Seite ist nicht gespeichert – {text}"));
+                self.export_abbrechen(&trf!(
+                    "Die offene Seite ist nicht gespeichert – {text}",
+                    "The open page is not saved – {text}"
+                ));
                 Task::none()
             }
             _ if unterwegs => Task::none(),
@@ -899,11 +946,14 @@ impl App {
                         o.unterwegs.is_some() || o.speicher == SpeicherStatus::FrueherLaeuft
                     });
                 if t.units() == 0 && !wartet_auf_frueher {
-                    self.export_abbrechen("Die offene Seite lässt sich gerade nicht speichern.");
+                    self.export_abbrechen(tr!(
+                        "Die offene Seite lässt sich gerade nicht speichern.",
+                        "The open page cannot be saved right now."
+                    ));
                     return Task::none();
                 }
                 if self.meldung.is_none() {
-                    self.melden(VOR_DEM_EXPORT, false, None);
+                    self.melden(VOR_DEM_EXPORT.t(), false, None);
                 }
                 t
             }
@@ -930,7 +980,7 @@ impl App {
         if self
             .meldung
             .as_ref()
-            .is_some_and(|m| m.text == VOR_DEM_EXPORT)
+            .is_some_and(|m| m.text == VOR_DEM_EXPORT.t())
         {
             self.meldung = None;
         }
@@ -961,7 +1011,10 @@ impl App {
                 .collect(),
         );
         let Some(format) = format_bauen(tab, format, &wahl, &seiten, frist) else {
-            self.export_abbrechen("Das Format ist nicht mehr verfügbar.");
+            self.export_abbrechen(tr!(
+                "Das Format ist nicht mehr verfügbar.",
+                "The format is no longer available."
+            ));
             return Task::none();
         };
         self.export.wartet = None;
@@ -986,15 +1039,27 @@ impl App {
                     .and_then(Path::parent)
                     .map(Path::to_path_buf);
                 self.melden(
-                    format!("{} exportiert", anzahl(n, "Seite", "Seiten")),
+                    trf!(
+                        "{} exportiert",
+                        "{} exported",
+                        anzahl(n, tr!("Seite", "page"), tr!("Seiten", "pages"))
+                    ),
                     false,
-                    ordner.map(|o| ("Im Ordner zeigen", Message::ImOrdnerZeigen(o))),
+                    ordner.map(|o| {
+                        (
+                            tr!("Im Ordner zeigen", "Show in folder"),
+                            Message::ImOrdnerZeigen(o),
+                        )
+                    }),
                 );
             }
             Err(e) => self.melden(
-                format!("Nicht exportiert: {e}"),
+                trf!("Nicht exportiert: {e}", "Not exported: {e}"),
                 true,
-                Some(("Erneut exportieren …", Message::ExportZeigen)),
+                Some((
+                    tr!("Erneut exportieren …", "Export again …"),
+                    Message::ExportZeigen,
+                )),
             ),
         }
     }
@@ -1009,7 +1074,7 @@ struct GruppenWahl(String);
 impl fmt::Display for GruppenWahl {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.0.is_empty() {
-            f.write_str("ohne Ordner")
+            f.write_str(tr!("ohne Ordner", "without folder"))
         } else {
             f.write_str(&gruppen_titel(&self.0))
         }
@@ -1069,16 +1134,21 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
     if let Some(frage) = &d.rueckfrage {
         return gestalt::dialog(
             frage,
-            Some(RUECKFRAGE_TIPP),
+            Some(RUECKFRAGE_TIPP.t()),
             column![].into(),
             vec![
                 knopf(
-                    "Zurück",
+                    tr!("Zurück", "Back"),
                     Some(Message::ExportUmfang(d.umfang.clone())),
                     false,
                 )
                 .into(),
-                knopf("Ohne sie exportieren …", Some(Message::ExportZiel), true).into(),
+                knopf(
+                    tr!("Ohne sie exportieren …", "Export without them …"),
+                    Some(Message::ExportZiel),
+                    true,
+                )
+                .into(),
             ],
             520.0,
             Message::ExportSchliessen,
@@ -1098,10 +1168,15 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
         _ => None,
     };
     let filter_tipp = if tab.seiten_suche.trim().is_empty() {
-        format!("Filter „{}“ der Seitenübersicht", tab.filter.name())
+        trf!(
+            "Filter „{}“ der Seitenübersicht",
+            "Filter “{}” of the page overview",
+            tab.filter.name()
+        )
     } else {
-        format!(
+        trf!(
             "Filter „{}“ und Suche „{}“ der Seitenübersicht",
+            "Filter “{}” and search “{}” of the page overview",
             tab.filter.name(),
             tab.seiten_suche.trim()
         )
@@ -1111,11 +1186,13 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
         .as_deref()
         .and_then(|r| tab.seiten.iter().find(|k| k.pfad == r))
         .map(seiten::seiten_titel)
-        .unwrap_or_else(|| "Keine Seite offen oder gewählt".into());
+        .unwrap_or_else(|| {
+            tr!("Keine Seite offen oder gewählt", "No page open or selected").into()
+        });
     let n = d.seiten(tab).len();
     let umfang = row![
         chip(
-            "Ganzes Projekt",
+            tr!("Ganzes Projekt", "Whole project"),
             d.umfang == ExportUmfang::Projekt,
             Some(Message::ExportUmfang(ExportUmfang::Projekt))
         ),
@@ -1123,16 +1200,19 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
             pick_list(gruppen, gewaehlt, |g: GruppenWahl| {
                 Message::ExportUmfang(ExportUmfang::Gruppe(g.0))
             })
-            .placeholder("Band / Ordner")
+            .placeholder(tr!("Band / Ordner", "Volume / folder"))
             .text_size(13)
             .padding([3, 8])
             .style(stil::auswahl)
             .into(),
-            "Nur die Seiten eines Bandes bzw. Ordners",
+            tr!(
+                "Nur die Seiten eines Bandes bzw. Ordners",
+                "Only the pages of one volume or folder"
+            ),
         ),
         hinweis(
             chip(
-                "Aktueller Filter",
+                tr!("Aktueller Filter", "Current filter"),
                 d.umfang == ExportUmfang::Filter,
                 Some(Message::ExportUmfang(ExportUmfang::Filter))
             ),
@@ -1140,7 +1220,7 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
         ),
         hinweis(
             chip(
-                "Diese Seite",
+                tr!("Diese Seite", "This page"),
                 d.umfang == ExportUmfang::Seite,
                 d.seite
                     .is_some()
@@ -1149,7 +1229,7 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
             seite_tipp
         ),
         space().width(Length::Fill),
-        halbfett(anzahl(n, "Seite", "Seiten"), 14),
+        halbfett(anzahl(n, tr!("Seite", "page"), tr!("Seiten", "pages")), 14),
     ]
     .spacing(6)
     .align_y(Alignment::Center);
@@ -1160,7 +1240,7 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
         format = format.push(chip(name, d.format == i, Some(Message::ExportFormat(i))));
     }
     for name in SPAETER {
-        format = format.push(tipp(chip(name, false, None), KOMMT_SPAETER));
+        format = format.push(tipp(chip(name, false, None), KOMMT_SPAETER.t()));
     }
     let mut format_spalte = Column::new().spacing(8).push(format.wrap());
     if d.format == FORMAT_ODT {
@@ -1169,32 +1249,41 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
             row![
                 tipp(
                     chip(
-                        "Ein Feld je Block",
+                        tr!("Ein Feld je Block", "One box per block"),
                         w.odt_je == OdtJe::Block,
                         Some(Message::ExportOption(
                             ExportOption::OdtJe(OdtJe::Block),
                             true
                         ))
                     ),
-                    "Ein Textrahmen je Feld, die Zeilen als Absätze darin"
+                    tr!(
+                        "Ein Textrahmen je Feld, die Zeilen als Absätze darin",
+                        "One text frame per region, with the lines as paragraphs inside"
+                    )
                 ),
                 tipp(
                     chip(
-                        "Ein Feld je Zeile",
+                        tr!("Ein Feld je Zeile", "One box per line"),
                         w.odt_je == OdtJe::Zeile,
                         Some(Message::ExportOption(
                             ExportOption::OdtJe(OdtJe::Zeile),
                             true
                         ))
                     ),
-                    "Ein Textrahmen je Zeile, gedreht nach der Grundlinie"
+                    tr!(
+                        "Ein Textrahmen je Zeile, gedreht nach der Grundlinie",
+                        "One text frame per line, rotated along the baseline"
+                    )
                 ),
                 kaestchen(
-                    "Foto als Hintergrund",
+                    tr!("Foto als Hintergrund", "Photo as background"),
                     w.foto_hintergrund,
                     ExportOption::FotoHintergrund,
                     true,
-                    "Das Foto blass hinter dem Text (gesperrt)"
+                    tr!(
+                        "Das Foto blass hinter dem Text (gesperrt)",
+                        "The photo faintly behind the text (locked)"
+                    )
                 ),
             ]
             .spacing(10)
@@ -1207,120 +1296,147 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
     let zeilen = row![
         tipp(
             chip(
-                "Zeilengetreu",
+                tr!("Zeilengetreu", "Line by line"),
                 w.zeilengetreu,
                 Some(Message::ExportOption(ExportOption::Zeilengetreu, true))
             ),
-            "Jede Zeile wie im Original"
+            tr!(
+                "Jede Zeile wie im Original",
+                "Every line as in the original"
+            )
         ),
         tipp(
             chip(
-                "Fließend",
+                tr!("Fließend", "Continuous"),
                 !w.zeilengetreu,
                 Some(Message::ExportOption(ExportOption::Zeilengetreu, false))
             ),
-            "Eine Seite als Absatz; Trennungen am Zeilenende werden zusammengeführt"
+            tr!(
+                "Eine Seite als Absatz; Trennungen am Zeilenende werden zusammengeführt",
+                "One page as a paragraph; hyphenations at line ends are joined"
+            )
         ),
     ]
     .spacing(6);
     let auszeichnung = row![
-        text("Auszeichnung").size(13).style(stil::text2),
+        text(tr!("Auszeichnung", "Markup")).size(13).style(stil::text2),
         tipp(
             chip(
-                "als Formatierung",
+                tr!("als Formatierung", "as formatting"),
                 w.auszeichnung == AuszeichnungAls::Formatierung,
                 Some(Message::ExportOption(
                     ExportOption::Auszeichnung(AuszeichnungAls::Formatierung),
                     true
                 ))
             ),
-            "Gestrichen, unterstrichen, hochgestellt … als Formatierung (im Text als Klammerschrift)"
+            tr!("Gestrichen, unterstrichen, hochgestellt … als Formatierung (im Text als Klammerschrift)", "Struck out, underlined, superscript … as formatting (in plain text as bracket notation)")
         ),
         tipp(
             chip(
-                "als Apparat",
+                tr!("als Apparat", "as apparatus"),
                 w.auszeichnung == AuszeichnungAls::Apparat,
                 Some(Message::ExportOption(
                     ExportOption::Auszeichnung(AuszeichnungAls::Apparat),
                     true
                 ))
             ),
-            "Lesetext; Streichungen, Einfügungen und Überschreibungen in Fußnoten"
+            tr!("Lesetext; Streichungen, Einfügungen und Überschreibungen in Fußnoten", "Reading text; deletions, insertions and overwritings in footnotes")
         ),
         tipp(
             chip(
-                "weglassen",
+                tr!("weglassen", "omit"),
                 w.auszeichnung == AuszeichnungAls::Weglassen,
                 Some(Message::ExportOption(
                     ExportOption::Auszeichnung(AuszeichnungAls::Weglassen),
                     true
                 ))
             ),
-            "Nur der Wortlaut"
+            tr!("Nur der Wortlaut", "Wording only")
         ),
     ]
     .spacing(6)
     .align_y(Alignment::Center);
     let kaesten = column![
         kaestchen(
-            "Unsichere Stellen kennzeichnen",
+            tr!("Unsichere Stellen kennzeichnen", "Mark unclear passages"),
             w.unsicher,
             ExportOption::Unsicher,
             true,
-            "Hinter unsicheren Wörtern steht [?]"
+            tr!(
+                "Hinter unsicheren Wörtern steht [?]",
+                "Unclear words are followed by [?]"
+            )
         ),
         kaestchen(
-            "Lesarten als Fußnote",
+            tr!("Lesarten als Fußnote", "Readings as footnote"),
             w.unsicher && w.lesarten,
             ExportOption::Lesarten,
             w.unsicher,
-            "Die gespeicherten Lesarten einer unsicheren Stelle als Fußnote „Lesarten: a | b“"
+            tr!(
+                "Die gespeicherten Lesarten einer unsicheren Stelle als Fußnote „Lesarten: a | b“",
+                "The stored readings of an unclear passage as a footnote “Readings: a | b”"
+            )
         ),
         kaestchen(
-            "Platzhalter",
+            tr!("Platzhalter", "Placeholders"),
             w.platzhalter,
             ExportOption::Platzhalter,
             true,
-            "Ungelesene Kurzschrift als ⟨?⟩; sonst steht dort ein neutrales „…“"
+            tr!(
+                "Ungelesene Kurzschrift als ⟨?⟩; sonst steht dort ein neutrales „…“",
+                "Unread shorthand as ⟨?⟩; otherwise a neutral “…” stands there"
+            )
         ),
         kaestchen(
-            "Nur geprüfte Seiten",
+            tr!("Nur geprüfte Seiten", "Reviewed pages only"),
             w.nur_geprueft,
             ExportOption::NurGeprueft,
             true,
-            "Seiten mit dem Stand „geprüft“"
+            tr!(
+                "Seiten mit dem Stand „geprüft“",
+                "Pages with the status “reviewed”"
+            )
         ),
         kaestchen(
-            "Seitenköpfe mit Fotonummer",
+            tr!(
+                "Seitenköpfe mit Fotonummer",
+                "Page headers with photo number"
+            ),
             w.seitenkoepfe,
             ExportOption::Seitenkoepfe,
             true,
-            "Überschrift und „Band · Foto“ über jeder Seite"
+            tr!(
+                "Überschrift und „Band · Foto“ über jeder Seite",
+                "Heading and “volume · photo” above every page"
+            )
         ),
     ]
     .spacing(6);
 
     let inhalt = column![
-        abschnitt("Umfang", umfang.into()),
-        abschnitt("Format", format_spalte.into()),
+        abschnitt(tr!("Umfang", "Scope"), umfang.into()),
+        abschnitt(tr!("Format", "Format"), format_spalte.into()),
         abschnitt(
-            "Optionen",
+            tr!("Optionen", "Options"),
             column![zeilen, auszeichnung, kaesten].spacing(10).into()
         ),
     ]
     .spacing(16);
 
     let warum = if app.export.beschaeftigt() {
-        Some("Ein Export läuft noch")
+        Some(tr!("Ein Export läuft noch", "An export is still running"))
     } else if tab.laedt.is_some() {
-        Some("Die Seiten werden noch gelesen")
+        Some(tr!(
+            "Die Seiten werden noch gelesen",
+            "The pages are still being read"
+        ))
     } else if n == 0 {
-        Some("Keine Seite im Umfang")
+        Some(tr!("Keine Seite im Umfang", "No page in scope"))
     } else {
         None
     };
     let exportieren = knopf(
-        "Exportieren …",
+        tr!("Exportieren …", "Export …"),
         warum.is_none().then_some(Message::ExportZiel),
         true,
     );
@@ -1329,11 +1445,16 @@ pub fn dialog<'a>(app: &'a App, d: &'a ExportDialog) -> Element<'a, Message> {
         None => exportieren.into(),
     };
     gestalt::dialog(
-        "Exportieren",
-        Some(UNTERZEILE),
+        tr!("Exportieren", "Export"),
+        Some(UNTERZEILE.t()),
         inhalt.into(),
         vec![
-            knopf("Abbrechen", Some(Message::ExportSchliessen), false).into(),
+            knopf(
+                tr!("Abbrechen", "Cancel"),
+                Some(Message::ExportSchliessen),
+                false,
+            )
+            .into(),
             exportieren,
         ],
         680.0,

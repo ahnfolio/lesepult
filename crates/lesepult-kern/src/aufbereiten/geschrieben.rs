@@ -2,8 +2,9 @@
 //! darüber eingesetzt. Gedeutet wird hier nichts.
 
 use super::antworten::GemeintFeld;
-use super::{EintragOrt, PersonOrt};
+use super::{EintragOrt, KEINE_PERSON, PersonOrt};
 use crate::auszeichnung::{Format, Teil, ohne_auszeichnung, zerlegen};
+use crate::eintragsarten::{self, Arten, Aufbereiten, Feldbedeutung, Wo, listenzeilen};
 use crate::kurzschrift::{klammern, kurz_eintraege, kurz_stellen, text_verdeckt};
 use crate::nachschlagen::{aufgeloest_von_pruefer, menschliche_lesung};
 use crate::seite::{EintragAnsicht, Seite};
@@ -41,12 +42,33 @@ pub struct Angabe {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeschriebenePerson {
     pub ort: PersonOrt,
+    /// Kennung in der Seitendatei, falls sie schon eine hat.
+    pub id: Option<String>,
+    /// Das übliche Wort für die Rolle: Wie sie im Projekt auch heißt, die Regeln fragen nach
+    /// diesem. Bei den mitgelieferten Rollen dasselbe wie im `ort`.
+    pub rolle: String,
+    /// So heißt die Rolle im Projekt.
+    pub rolle_name: String,
+    /// „gemeinsam“ mit der Person davor oder „danach“; `None`: eigenständig.
+    pub folge: Option<String>,
     pub bezeichnung: Angabe,
     pub vorname: Angabe,
     pub name: Angabe,
     pub beruf: Angabe,
     pub stand: Angabe,
     pub herkunft: Angabe,
+    /// Eigene Felder ohne Beruf und Zusatz: Schlüssel und Wert, so weit ausgefüllt.
+    pub werte: Vec<(String, Angabe)>,
+}
+
+/// Eine Zeile einer Liste, etwa ein Gebäude.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listenzeile {
+    /// Schlüssel der Liste.
+    pub liste: String,
+    /// Ohne `id` vorläufig `#<Stelle ab 1>`.
+    pub id: String,
+    pub werte: Vec<(String, Angabe)>,
 }
 
 /// Womit die Hausnummer geschrieben ist.
@@ -64,15 +86,21 @@ pub struct GeschriebenerEintrag {
     /// Ohne `id` (oder mit einer schon vergebenen) steht dort vorläufig `#<Stelle ab 1>`.
     pub ort: EintragOrt,
     pub art: String,
+    /// So heißt die Art im Projekt.
+    pub art_name: String,
     pub zeilen: Vec<i64>,
     /// Wie im Eintrag; nur ein Wiederholungszeichen ist schon aufgelöst.
     pub datum: Angabe,
     pub hausnummer: Angabe,
     pub nummer_art: NummerArt,
     pub personen: Vec<GeschriebenePerson>,
+    /// Eigene Felder des Eintrags ohne Haus und Datum.
+    pub werte: Vec<(String, Angabe)>,
+    pub listen: Vec<Listenzeile>,
+    /// Alle Angaben mit der Bedeutung „Gebäude“, wo sie auch stehen. `rolle` im Ort ist
+    /// `<Feld>@<id der Listenzeile>`, bei der Person deren Platz und beim Eintrag nichts.
+    pub gebaeude: Vec<(PersonOrt, Angabe)>,
 }
-
-const ARTEN: [&str; 5] = ["Taufe", "Tod", "Trauung", "Konfirmation", "Jahrtag"];
 
 static WIEDERHOLUNG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)〃|\b(?:dto|ditto|dito|detto|ders)\b").unwrap());
@@ -334,12 +362,36 @@ struct Davor {
     andere_seite: bool,
 }
 
+/// Schlüssel der eigenen Felder an dieser Stelle, deren Wert nicht schon anderswo gelesen ist.
+fn eigene_felder<'a>(
+    arten: &'a Arten,
+    art: &str,
+    wo: &'a Wo,
+    schon: &'a [Option<&str>],
+) -> impl Iterator<Item = &'a str> {
+    let felder = arten.art(art).map_or(&[][..], |a| &a.felder);
+    felder
+        .iter()
+        .filter(move |f| f.wo == *wo)
+        .map(|f| f.schluessel.as_str())
+        .filter(|k| !eintragsarten::ist_fest(k) && !schon.contains(&Some(*k)))
+}
+
 fn eintrag_lesen(
     s: &Seite,
     e: &EintragAnsicht,
     ort: EintragOrt,
     davor: Option<&Davor>,
+    arten: &Arten,
 ) -> GeschriebenerEintrag {
+    let leer = Map::new();
+    let roh = s.doc().get("eintraege").and_then(|l| l.get(e.index));
+    let roh = roh.and_then(Value::as_object).unwrap_or(&leer);
+    let art = e.art.as_str();
+    let wert = |o: &Map<String, Value>, feld: Option<&str>| {
+        let v = eintragsarten::wert(o, feld?)?;
+        v.as_str().map(str::to_owned)
+    };
     let z = Zeilen::neu(s, &e.zeilen);
     let andere_seite = davor.is_some_and(|d| d.andere_seite);
     let davor = davor.map(|d| &d.eintrag);
@@ -347,9 +399,33 @@ fn eintrag_lesen(
         angabe,
         nur_vorschlag: andere_seite,
     };
-    let hausnummer = z.angabe(e.hausnummer.as_deref(), davor.map(|d| oben(&d.hausnummer)));
+    // Eigene Felder wiederholen, was im selben Feld davor steht.
+    let eigene = |o: &Map<String, Value>, felder: &[&str], vor: Option<(&[_], bool)>| {
+        let mut aus: Vec<(String, Angabe)> = Vec::new();
+        for f in felder {
+            let vor = vor.and_then(|(w, nur_vorschlag)| {
+                let (_, angabe) = w.iter().find(|(k, _): &&(String, Angabe)| k == f)?;
+                Some(Oben {
+                    angabe,
+                    nur_vorschlag,
+                })
+            });
+            let a = z.angabe(wert(o, Some(f)).as_deref(), vor);
+            if a != Angabe::default() {
+                aus.push(((*f).to_owned(), a));
+            }
+        }
+        aus
+    };
+    let haus = arten.feld_mit(art, &Wo::Eintrag, Feldbedeutung::Haus);
+    let hausnummer = z.angabe(
+        wert(roh, haus).as_deref(),
+        davor.map(|d| oben(&d.hausnummer)),
+    );
     // Das Datum steht im Eintrag in fester Form, der Vergleich mit der Zeile sagt nichts.
-    let datum = e.datum.as_deref().unwrap_or("").trim();
+    let tag = arten.feld_mit(art, &Wo::Eintrag, Feldbedeutung::Datum);
+    let datum = wert(roh, tag).unwrap_or_default();
+    let datum = datum.trim();
     let datum = if ist_wiederholung(datum) {
         aufloesen(datum, false, false, davor.map(|d| oben(&d.datum)))
     } else {
@@ -358,46 +434,115 @@ fn eintrag_lesen(
             ..Angabe::default()
         }
     };
-    let personen = e
+    let beruf = arten.feld_mit(art, &Wo::Person, Feldbedeutung::Beruf);
+    let zusatz = arten.feld_mit(art, &Wo::Person, Feldbedeutung::Zusatz);
+    let schon = [beruf, zusatz];
+    let person_eigen: Vec<&str> = eigene_felder(arten, art, &Wo::Person, &schon).collect();
+    let personen: Vec<GeschriebenePerson> = e
         .personen
         .iter()
         .enumerate()
         .map(|(platz, p)| {
-            let wert = |k: &str| p.get(k).and_then(Value::as_str);
-            let rolle = wert("rolle").unwrap_or("");
+            let fest = |k: &str| p.get(k).and_then(Value::as_str);
+            let rolle = fest("rolle").unwrap_or("");
             let gleich = davor.and_then(|d| d.personen.iter().find(|o| o.ort.rolle == rolle));
             let andere = || davor.and_then(|d| d.personen.get(platz));
             let person = gleich.or_else(andere);
-            let lesen = |k: &str, feld: fn(&GeschriebenePerson) -> &Angabe| {
+            let nur_vorschlag = andere_seite || gleich.is_none();
+            let lesen = |roh: Option<&str>, feld: fn(&GeschriebenePerson) -> &Angabe| {
                 let oben = person.map(|o| Oben {
                     angabe: feld(o),
-                    nur_vorschlag: andere_seite || gleich.is_none(),
+                    nur_vorschlag,
                 });
-                z.angabe(wert(k), oben)
+                z.angabe(roh, oben)
             };
+            let bekannt = arten.art(art).and_then(|a| a.rolle(rolle));
             GeschriebenePerson {
                 ort: PersonOrt {
                     eintrag: ort.clone(),
                     platz,
                     rolle: rolle.into(),
                 },
-                bezeichnung: lesen("bezeichnung", |o| &o.bezeichnung),
-                vorname: lesen("vorname", |o| &o.vorname),
-                name: lesen("name", |o| &o.name),
-                beruf: lesen("beruf", |o| &o.beruf),
-                stand: lesen("stand", |o| &o.stand),
-                herkunft: lesen("herkunft", |o| &o.herkunft),
+                id: fest("id").filter(|i| !i.is_empty()).map(str::to_owned),
+                rolle: arten.uebliche_rolle(art, rolle).into_owned(),
+                rolle_name: bekannt.map_or(rolle, |r| &r.name).to_owned(),
+                folge: fest("folge").filter(|f| !f.is_empty()).map(str::to_owned),
+                bezeichnung: lesen(fest("bezeichnung"), |o| &o.bezeichnung),
+                vorname: lesen(fest("vorname"), |o| &o.vorname),
+                name: lesen(fest("name"), |o| &o.name),
+                beruf: lesen(wert(p, beruf).as_deref(), |o| &o.beruf),
+                stand: lesen(wert(p, zusatz).as_deref(), |o| &o.stand),
+                herkunft: lesen(fest("herkunft"), |o| &o.herkunft),
+                werte: eigene(
+                    p,
+                    &person_eigen,
+                    person.map(|o| (o.werte.as_slice(), nur_vorschlag)),
+                ),
             }
         })
         .collect();
+    let schon = [haus, tag];
+    let eintrag_eigen: Vec<&str> = eigene_felder(arten, art, &Wo::Eintrag, &schon).collect();
+    let werte = eigene(
+        roh,
+        &eintrag_eigen,
+        davor.map(|d| (d.werte.as_slice(), andere_seite)),
+    );
+
+    let mut listen: Vec<Listenzeile> = Vec::new();
+    for l in arten.art(art).map_or(&[][..], |a| &a.listen) {
+        let wo = Wo::Liste(l.schluessel.clone());
+        let felder: Vec<&str> = eigene_felder(arten, art, &wo, &[]).collect();
+        // Über der ersten Zeile steht die letzte des Eintrags davor.
+        let letzte = davor.and_then(|d| d.listen.iter().rfind(|z| z.liste == l.schluessel));
+        let mut vor = letzte.map(|z| (z.werte.clone(), andere_seite));
+        for (i, o) in listenzeilen(roh, &l.schluessel).enumerate() {
+            let da = vor.as_ref().map(|(w, n)| (w.as_slice(), *n));
+            let zeile = Listenzeile {
+                liste: l.schluessel.clone(),
+                id: (o.get("id").and_then(Value::as_str))
+                    .filter(|i| !i.is_empty())
+                    .map_or_else(|| format!("#{}", i + 1), str::to_owned),
+                werte: eigene(o, &felder, da),
+            };
+            vor = Some((zeile.werte.clone(), false));
+            listen.push(zeile);
+        }
+    }
+
+    let mut gebaeude: Vec<(PersonOrt, Angabe)> = Vec::new();
+    let mut sammeln = |wo: &Wo, werte: &[(String, Angabe)], woran: &str| {
+        let feld = arten.feld_mit(art, wo, Feldbedeutung::Gebaeude);
+        let da = werte.iter().find(|(k, _)| Some(k.as_str()) == feld);
+        if let Some((k, a)) = da {
+            let o = PersonOrt {
+                eintrag: ort.clone(),
+                platz: KEINE_PERSON + gebaeude.len(),
+                rolle: format!("{k}@{woran}"),
+            };
+            gebaeude.push((o, a.clone()));
+        }
+    };
+    sammeln(&Wo::Eintrag, &werte, "");
+    for p in &personen {
+        sammeln(&Wo::Person, &p.werte, &p.ort.platz.to_string());
+    }
+    for l in &listen {
+        sammeln(&Wo::Liste(l.liste.clone()), &l.werte, &l.id);
+    }
+
     GeschriebenerEintrag {
         nummer_art: z.nummer_art(&hausnummer.text),
         ort,
         art: e.art.clone(),
+        art_name: arten.name(art).to_owned(),
         zeilen: e.zeilen.clone(),
         datum,
         hausnummer,
         personen,
+        werte,
+        listen,
+        gebaeude,
     }
 }
 
@@ -426,26 +571,31 @@ fn antworten_einsetzen(e: &mut GeschriebenerEintrag, antwort: AntwortZu) {
     }
 }
 
-/// Aufbereitet werden Taufe, Tod, Trauung, Konfirmation, Jahrtag und Notizen, die eine Person
-/// mit Hausnummer nennen (die Berufslisten).
-fn von_selbst_dabei(e: &GeschriebenerEintrag) -> bool {
-    ARTEN.contains(&e.art.as_str())
-        || (e.art == "Notiz" && !e.personen.is_empty() && e.hausnummer != Angabe::default())
+/// Ob ein Eintrag aufbereitet wird, legt seine Art fest.
+fn von_selbst_dabei(e: &GeschriebenerEintrag, arten: &Arten) -> bool {
+    match arten.art(&e.art).map(|a| a.aufbereiten) {
+        Some(Aufbereiten::Immer) => true,
+        Some(Aufbereiten::MitPersonUndHaus) => {
+            !e.personen.is_empty() && e.hausnummer != Angabe::default()
+        }
+        Some(Aufbereiten::Nie) | None => false,
+    }
 }
 
 /// Liest die aufzubereitenden Einträge aller Seiten, in ihrer Reihenfolge. `aufnahme` sagt, ob
-/// jemand einen Eintrag von Hand auf- oder ausgenommen hat.
+/// jemand einen Eintrag von Hand auf- oder ausgenommen hat. Es gelten die mitgelieferten Arten.
 pub fn eintraege_lesen(
     bestand: &BTreeMap<String, Seite>,
     aufnahme: &dyn Fn(&EintragOrt) -> Option<bool>,
 ) -> Vec<GeschriebenerEintrag> {
-    eintraege_lesen_mit(bestand, aufnahme, &|_, _, _| None)
+    eintraege_lesen_mit(bestand, &Arten::mitgeliefert(), aufnahme, &|_, _, _| None)
 }
 
-/// Wie [`eintraege_lesen`]. Hat jemand gesagt, was ein Wiederholungszeichen meint, gilt das auch
+/// Wie [`eintraege_lesen`], mit den Arten des Projekts. Hat jemand gesagt, was ein Wiederholungszeichen meint, gilt das auch
 /// für die Zeichen darunter.
 pub fn eintraege_lesen_mit(
     bestand: &BTreeMap<String, Seite>,
+    arten: &Arten,
     aufnahme: &dyn Fn(&EintragOrt) -> Option<bool>,
     antwort: AntwortZu,
 ) -> Vec<GeschriebenerEintrag> {
@@ -471,7 +621,7 @@ pub fn eintraege_lesen_mit(
                 id,
             };
             // Wiederholt werden kann auch, was in einem nicht aufbereiteten Eintrag steht.
-            let neu = eintrag_lesen(s, &e, ort, davor.as_ref());
+            let neu = eintrag_lesen(s, &e, ort, davor.as_ref(), arten);
             let mut eintrag = neu.clone();
             antworten_einsetzen(&mut eintrag, antwort);
             davor = Some(Davor {
@@ -485,7 +635,7 @@ pub fn eintraege_lesen_mit(
             andere_seite: true,
             ..d
         });
-        seite.retain(|e| aufnahme(&e.ort).unwrap_or_else(|| von_selbst_dabei(e)));
+        seite.retain(|e| aufnahme(&e.ort).unwrap_or_else(|| von_selbst_dabei(e, arten)));
         aus.append(&mut seite);
     }
     aus

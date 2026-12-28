@@ -3,14 +3,20 @@
 //! Dateizugriffe laufen nie im Oberflächen-Thread, sondern über [`task::blockierend`];
 //! ihr Ergebnis kommt als eigene Nachricht zurück (siehe [`task`]).
 
-/// Das Tastenkürzel („Strg+O“ bzw. „Cmd+O“) als `&'static str`; nur für
+#[macro_use]
+extern crate sprache;
+
+/// Das Tastenkürzel („Strg+O“ bzw. „Cmd+O“) in beiden Sprachen; nur für
 /// [`hilfe::KUERZEL`] (Tooltips holen ihre Taste von dort).
 macro_rules! kuerzel {
     ($taste:literal) => {
+        kuerzel!($taste, $taste)
+    };
+    ($taste:literal, $en:literal) => {
         if cfg!(target_os = "macos") {
-            concat!("Cmd+", $taste)
+            sprache::Wort::neu(concat!("Cmd+", $taste), concat!("Cmd+", $en))
         } else {
-            concat!("Strg+", $taste)
+            sprache::Wort::neu(concat!("Strg+", $taste), concat!("Ctrl+", $en))
         }
     };
 }
@@ -25,6 +31,7 @@ pub mod bildspeicher;
 pub mod diktat;
 pub mod editor;
 pub mod einstellungen;
+pub mod eintragsarten;
 pub mod export;
 pub mod felder_werkzeug;
 pub mod foto;

@@ -853,11 +853,11 @@ fn text_hoeher_aus_wenn_darueber_text() {
     // jetzt hat die Zeile darüber Text: aus, mit Grund im Tooltip
     let e = hoeher(&app);
     assert_eq!(e.nachricht, None);
-    assert_eq!(e.tipp, HOEHER_GESPERRT);
+    assert_eq!(e.tipp, HOEHER_GESPERRT.t());
     let vorher = offen(&app).seite.clone();
     spiegel(&mut app, SpiegelNachricht::TextHoeher);
     assert_eq!(offen(&app).seite, vorher);
-    assert_eq!(meldung(&app), HOEHER_GESPERRT);
+    assert_eq!(meldung(&app), HOEHER_GESPERRT.t());
 }
 
 /// Tote Taste: `¨` und `a` ergeben über die Eingabemethode `ä`; der Vorschlag `¨` wird
@@ -945,7 +945,7 @@ fn gesperrt_tippen_meldet() {
     offen_mut(&mut app).notfassung = true;
     klick(&mut app, 0, 12, false);
     tippen(&mut app, "x");
-    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN);
+    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN.t());
     assert!(offen(&app).spiegel.zeile.is_none());
     assert_eq!(gezeigt(&app, 0), "Johann Bauer");
 
@@ -956,7 +956,7 @@ fn gesperrt_tippen_meldet() {
     pause(&mut app);
     assert_eq!(text(&app, 0), "Johann Bauer", "gesperrt: nicht übernommen");
     klick(&mut app, 2, 0, false);
-    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN);
+    assert_eq!(meldung(&app), NOTFASSUNG_OFFEN.t());
     assert_eq!(
         gezeigt(&app, 0),
         "Johann Bauerx",
@@ -1175,7 +1175,7 @@ fn spiegelseite_bleibt_stehen() {
     assert_eq!(lage(&app), vorher, "nach Esc");
     klick(&mut app, 0, 0, false);
     spiegel(&mut app, SpiegelNachricht::TextHoeher);
-    assert_eq!(meldung(&app), HOEHER_GESPERRT);
+    assert_eq!(meldung(&app), HOEHER_GESPERRT.t());
     assert_eq!(lage(&app), vorher, "mit Meldung");
     tippen(&mut app, "x");
     pause(&mut app);

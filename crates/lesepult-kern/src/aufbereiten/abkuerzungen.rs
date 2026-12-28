@@ -143,11 +143,20 @@ pub fn vorname(a: &Angabe, regeln: &Regelwerk) -> Gemeint {
 /// Eine unbekannte Abkürzung bleibt stehen und gilt trotzdem: Auch „Häck.“ und „Häck.“ sind
 /// derselbe Beruf.
 pub fn beruf(a: &Angabe, regeln: &Regelwerk) -> Gemeint {
+    stehen_lassen(a, KurzArt::Beruf, regeln)
+}
+
+/// Bezeichnung eines Gebäudes, Abkürzungen wie beim Beruf.
+pub fn gebaeude(a: &Angabe, regeln: &Regelwerk) -> Gemeint {
+    stehen_lassen(a, KurzArt::Gebaeude, regeln)
+}
+
+fn stehen_lassen(a: &Angabe, art: KurzArt, regeln: &Regelwerk) -> Gemeint {
     let g = wie_geschrieben(a);
     if g.sicherheit == Sicherheit::Fragen {
         return g;
     }
-    voll(a, KurzArt::Beruf, regeln, g)
+    voll(a, art, regeln, g)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,12 +195,15 @@ fn angaben<'a>(
     eintraege: impl Iterator<Item = &'a Aufbereitet>,
 ) -> impl Iterator<Item = (KurzArt, &'a PersonOrt, &'a Angabe, &'a Gemeint)> {
     eintraege
-        .flat_map(|e| &e.personen)
-        .flat_map(|p| {
-            [
-                (KurzArt::Vorname, &p.ort, &p.geschrieben.vorname, &p.vorname),
-                (KurzArt::Beruf, &p.ort, &p.geschrieben.beruf, &p.beruf),
-            ]
+        .flat_map(|e| {
+            let personen = e.personen.iter().flat_map(|p| {
+                [
+                    (KurzArt::Vorname, &p.ort, &p.geschrieben.vorname, &p.vorname),
+                    (KurzArt::Beruf, &p.ort, &p.geschrieben.beruf, &p.beruf),
+                ]
+            });
+            let gebaeude = e.geschrieben.gebaeude.iter().zip(&e.gebaeude);
+            personen.chain(gebaeude.map(|((ort, a), g)| (KurzArt::Gebaeude, ort, a, g)))
         })
         .filter(|(_, _, a, g)| {
             let da = matches!(

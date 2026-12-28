@@ -9,11 +9,11 @@ use crate::wav::RATE;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ErkennungsFehler {
-    #[error("Das Sprachmodell fehlt oder ist unvollständig")]
+    #[error("{}", tr!("Das Sprachmodell fehlt oder ist unvollständig", "The speech model is missing or incomplete"))]
     Fehlt,
-    #[error("Das Sprachmodell lässt sich nicht laden")]
+    #[error("{}", tr!("Das Sprachmodell lässt sich nicht laden", "The speech model cannot be loaded"))]
     Laden,
-    #[error("Das Sprachmodell liegt in einem Ordner mit Umlaut oder Sonderzeichen: {0}")]
+    #[error("{}", trf!("Das Sprachmodell liegt in einem Ordner mit Umlaut oder Sonderzeichen: {0}", "The speech model is in a folder with an umlaut or special character: {0}", .0))]
     Pfad(String),
 }
 

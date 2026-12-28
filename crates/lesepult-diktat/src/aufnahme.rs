@@ -11,13 +11,13 @@ use crate::wav::RATE;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AufnahmeFehler {
-    #[error("Kein Mikrofon gefunden")]
+    #[error("{}", tr!("Kein Mikrofon gefunden", "No microphone found"))]
     KeinMikrofon,
-    #[error("Das Mikrofon lässt sich nicht öffnen: {0}")]
+    #[error("{}", trf!("Das Mikrofon lässt sich nicht öffnen: {0}", "The microphone cannot be opened: {0}", .0))]
     Oeffnen(String),
-    #[error("Die Aufnahme ist abgebrochen: {0}")]
+    #[error("{}", trf!("Die Aufnahme ist abgebrochen: {0}", "The recording was interrupted: {0}", .0))]
     Abgebrochen(String),
-    #[error("Das Tonformat des Mikrofons ({0}) wird nicht unterstützt")]
+    #[error("{}", trf!("Das Tonformat des Mikrofons ({0}) wird nicht unterstützt", "The microphone’s audio format ({0}) is not supported", .0))]
     Format(String),
 }
 

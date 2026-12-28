@@ -13,9 +13,6 @@
 //! * Das Band nimmt jeden Klick auf seiner Fläche: Fokus und Auswahl der Spiegelseite
 //!   bleiben, die Formatknöpfe wirken auf die Auswahl dort.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use iced::widget::{
     Column, Id, Row, button, column, container, opaque, responsive, row, space, text,
 };
@@ -72,9 +69,18 @@ const MODUS_GRUPPE: f32 = crate::seitenleiste::KNOPF_BREITE + MODUS_ABSTAND + MO
 const MENUE_BREITE: f32 = 230.0;
 
 /// Gründe ausgeschalteter Knöpfe.
-pub const ERST_SEITE: &str = "Erst eine Seite öffnen (Modus „Seiten“).";
-pub const ERST_ZEILE: &str = "Erst in der Abschrift in eine Zeile klicken.";
-pub const ERST_BEARBEITEN: &str = "Erst eine Zeile der Liste bearbeiten (Doppelklick oder Enter).";
+pub const ERST_SEITE: sprache::Wort = sprache::Wort::neu(
+    "Erst eine Seite öffnen (Modus „Seiten“).",
+    "Open a page first (“Pages” mode).",
+);
+pub const ERST_ZEILE: sprache::Wort = sprache::Wort::neu(
+    "Erst in der Abschrift in eine Zeile klicken.",
+    "Click into a line of the transcription first.",
+);
+pub const ERST_BEARBEITEN: sprache::Wort = sprache::Wort::neu(
+    "Erst eine Zeile der Liste bearbeiten (Doppelklick oder Enter).",
+    "Edit a line of the list first (double-click or Enter).",
+);
 
 /// Die Gruppen des Bands (ohne „Modus“).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -89,11 +95,11 @@ pub enum GruppeArt {
 impl GruppeArt {
     pub fn name(self) -> &'static str {
         match self {
-            GruppeArt::Lesung => "Lesung",
-            GruppeArt::Schrift => "Schrift",
-            GruppeArt::Lage => "Lage im Text",
-            GruppeArt::Zusaetze => "Zusätze",
-            GruppeArt::Felder => "Felder und Zeilen",
+            GruppeArt::Lesung => tr!("Lesung", "Reading"),
+            GruppeArt::Schrift => tr!("Schrift", "Writing"),
+            GruppeArt::Lage => tr!("Lage im Text", "Position in text"),
+            GruppeArt::Zusaetze => tr!("Zusätze", "Add-ons"),
+            GruppeArt::Felder => tr!("Felder und Zeilen", "Regions and lines"),
         }
     }
 
@@ -183,7 +189,7 @@ impl BandKnopf {
         match &self.grund {
             Some(g) => g.clone(),
             None if self.taste.is_empty() => self.erklaerung.clone(),
-            None => format!("{} Taste: {}", self.erklaerung, self.taste),
+            None => trf!("{} Taste: {}", "{} Key: {}", self.erklaerung, self.taste),
         }
     }
 
@@ -221,22 +227,22 @@ pub fn gruppe_id(art: GruppeArt) -> Id {
 /// Warum die Formatknöpfe gerade nicht wirken.
 fn format_grund(tab: &ProjektTab) -> Option<&'static str> {
     let Some(o) = tab.offen.as_ref() else {
-        return Some(ERST_SEITE);
+        return Some(ERST_SEITE.t());
     };
     if let Some(g) = sperrgrund(tab) {
         return Some(g);
     }
     if let Some(e) = &o.editor {
-        return e.quelltext.then_some(IM_QUELLTEXT);
+        return e.quelltext.then_some(IM_QUELLTEXT.t());
     }
     if !spiegel_aktiv(tab) {
-        return Some(ERST_BEARBEITEN);
+        return Some(ERST_BEARBEITEN.t());
     }
     let marke = o
         .schreibmarke
         .as_ref()
         .is_some_and(|s| s.schwebend.is_none());
-    (!marke).then_some(ERST_ZEILE)
+    (!marke).then_some(ERST_ZEILE.t())
 }
 
 /// Die Formate, die auf der Auswahl schon liegen.
@@ -261,17 +267,32 @@ fn quelltext(tab: &ProjektTab) -> BandKnopf {
         None => (false, Message::Spiegel(SpiegelNachricht::ImQuelltext)),
     };
     let erklaerung = match editor.and_then(|e| e.nicht_darstellbar()) {
-        Some(grund) => format!(
-            "Diese Zeile lässt sich nicht ohne Klammern zeigen ({grund}); sie wird mit Klammern bearbeitet."
+        Some(grund) => trf!(
+            "Diese Zeile lässt sich nicht ohne Klammern zeigen ({grund}); sie wird mit Klammern bearbeitet.",
+            "This line cannot be shown without brackets ({grund}); it is edited with brackets."
         ),
-        None if an => "Zurück zur Ansicht ohne Klammern.".into(),
-        None => "Ausnahme: die Zeile mit Klammern bearbeiten.".into(),
+        None if an => tr!(
+            "Zurück zur Ansicht ohne Klammern.",
+            "Back to the view without brackets."
+        )
+        .into(),
+        None => tr!(
+            "Ausnahme: die Zeile mit Klammern bearbeiten.",
+            "Exception: edit the line with brackets."
+        )
+        .into(),
     };
     let grund = match editor {
         Some(_) => sperrgrund(tab),
         None => format_grund(tab),
     };
-    BandKnopf::neu(symbole::QUELLTEXT, "Quelltext", erklaerung, nachricht).werkzeug(an, grund)
+    BandKnopf::neu(
+        symbole::QUELLTEXT,
+        tr!("Quelltext", "Source text"),
+        erklaerung,
+        nachricht,
+    )
+    .werkzeug(an, grund)
 }
 
 /// Die Gruppen des Bands für den Zustand des Tabs (reine Rechnung).
@@ -282,10 +303,15 @@ pub fn gruppen(tab: &ProjektTab) -> Vec<Gruppe> {
         liste
             .iter()
             .map(|k| {
-                let mut b = BandKnopf::neu(k.symbol, k.wort, k.tipp, Message::Formatieren(k.art))
-                    .taste(kuerzel(k.art))
-                    .grund(grund)
-                    .gedrueckt(gilt.contains(&k.art));
+                let mut b = BandKnopf::neu(
+                    k.symbol,
+                    k.wort.t(),
+                    k.tipp.t(),
+                    Message::Formatieren(k.art),
+                )
+                .taste(kuerzel(k.art))
+                .grund(grund)
+                .gedrueckt(gilt.contains(&k.art));
                 b.farbe = (k.art == FormatArt::Rot).then_some(stil::ROT);
                 b
             })
@@ -299,8 +325,11 @@ pub fn gruppen(tab: &ProjektTab) -> Vec<Gruppe> {
     schrift.push(
         BandKnopf::neu(
             symbole::FORMAT_ENTFERNEN,
-            "Format entfernen",
-            "Formatierung an der markierten Stelle entfernen.",
+            tr!("Format entfernen", "Clear formatting"),
+            tr!(
+                "Formatierung an der markierten Stelle entfernen.",
+                "Remove the formatting at the selected position."
+            ),
             Message::FormatEntfernen,
         )
         .grund(grund),
@@ -310,11 +339,14 @@ pub fn gruppen(tab: &ProjektTab) -> Vec<Gruppe> {
         2,
         BandKnopf::neu(
             symbole::SPALTE,
-            "Spalte",
-            "Abstand zur nächsten Spalte einfügen.",
+            tr!("Spalte", "Column"),
+            tr!(
+                "Abstand zur nächsten Spalte einfügen.",
+                "Insert the gap to the next column."
+            ),
             Message::TabEinfuegen,
         )
-        .taste(hilfe::taste(hilfe::SPALTE))
+        .taste(hilfe::taste(hilfe::SPALTE.t()))
         .grund(grund),
     );
 
@@ -336,7 +368,7 @@ pub fn gruppen(tab: &ProjektTab) -> Vec<Gruppe> {
             .into_iter()
             .map(|w| {
                 let warum = if tab.offen.is_none() {
-                    Some(ERST_SEITE)
+                    Some(ERST_SEITE.t())
                 } else {
                     w.nachricht.is_none().then_some(w.hinweis)
                 };
@@ -388,16 +420,16 @@ fn diktat(tab: &ProjektTab) -> BandKnopf {
     let stimme = tab.diktat == Anzeige::An { stimme: true };
     let mut k = BandKnopf::neu(
         if stimme { pfad::MIKRO_STIMME } else { pfad::MIKRO },
-        "Diktat",
+        tr!("Diktat", "Dictation"),
         if an {
-            "Das Mikrofon ist an. Nach einer kurzen Pause erscheint das Gesprochene an der Schreibmarke; Satzzeichen ansagen („Komma“, „Punkt“, „neue Zeile“). Klick: aus."
+            tr!("Das Mikrofon ist an. Nach einer kurzen Pause erscheint das Gesprochene an der Schreibmarke; Satzzeichen ansagen („Komma“, „Punkt“, „neue Zeile“). Klick: aus.", "The microphone is on. After a short pause, what you said appears at the cursor; say the punctuation in German (“Komma”, “Punkt”, “neue Zeile”). Click: off.")
         } else {
-            "Sprechen statt tippen: Mikrofon einschalten. Der Ton bleibt auf diesem Rechner. Die Befehle stehen in den Einstellungen unter „Diktat“."
+            tr!("Sprechen statt tippen: Mikrofon einschalten. Der Ton bleibt auf diesem Rechner. Die Befehle stehen in den Einstellungen unter „Diktat“.", "Speak instead of typing: turn on the microphone. The sound stays on this computer. The commands are listed in the settings under “Dictation”.")
         },
         Message::Diktat(DiktatNachricht::Umschalten),
     )
-    .taste(hilfe::taste(hilfe::DIKTAT))
-    .werkzeug(an, (tab.diktat == Anzeige::Rest).then_some(REST).or_else(|| grund(tab)));
+    .taste(hilfe::taste(hilfe::DIKTAT.t()))
+    .werkzeug(an, (tab.diktat == Anzeige::Rest).then_some(REST.t()).or_else(|| grund(tab)));
     k.farbe = an.then_some(stil::ROT);
     k
 }
@@ -407,7 +439,7 @@ fn diktat(tab: &ProjektTab) -> BandKnopf {
 fn felder(tab: &ProjektTab) -> Vec<BandKnopf> {
     use felder_werkzeug as fw;
     let o = tab.offen.as_ref();
-    let ohne_seite = o.is_none().then_some(ERST_SEITE);
+    let ohne_seite = o.is_none().then_some(ERST_SEITE.t());
     // „Löschen“ braucht das Foto nicht; alles andere schreibt Lagen daraus (R102).
     let loeschen_grund = ohne_seite.or_else(|| sperrgrund(tab));
     let grund = ohne_seite.or_else(|| lage_sperrgrund(tab));
@@ -418,16 +450,16 @@ fn felder(tab: &ProjektTab) -> Vec<BandKnopf> {
     vec![
         BandKnopf::neu(
             symbole::RAHMEN_ZIEHEN,
-            fw::RAHMEN_TEXT,
-            "Im Foto einen Rahmen ziehen legt ein Feld an; Felder, die zur Hälfte darin liegen, werden ersetzt (ihre Zeilen wandern mit, kein Text geht verloren).",
+            fw::RAHMEN_TEXT.t(),
+            tr!("Im Foto einen Rahmen ziehen legt ein Feld an; Felder, die zur Hälfte darin liegen, werden ersetzt (ihre Zeilen wandern mit, kein Text geht verloren).", "Drag a frame in the photo to create a region; regions that lie at least half inside it are replaced (their lines move along, no text is lost)."),
             Message::Feld(FeldNachricht::RahmenModus),
         )
-        .taste(hilfe::taste(hilfe::RAHMEN))
+        .taste(hilfe::taste(hilfe::RAHMEN.t()))
         .werkzeug(an(|o| o.rahmen_modus), grund),
         BandKnopf::neu(
             symbole::ZUSCHNITT,
-            fw::ZUSCHNITT_TEXT,
-            "Das Foto zuschneiden: erkannt wird nur innerhalb, der Rest bleibt weg.",
+            fw::ZUSCHNITT_TEXT.t(),
+            tr!("Das Foto zuschneiden: erkannt wird nur innerhalb, der Rest bleibt weg.", "Crop the photo: only the inside is recognized, the rest is left out."),
             Message::Feld(if zuschnitt {
                 FeldNachricht::ZuschnittAbbrechen
             } else {
@@ -437,11 +469,11 @@ fn felder(tab: &ProjektTab) -> Vec<BandKnopf> {
         .werkzeug(zuschnitt, grund),
         BandKnopf::neu(
             symbole::ERKENNEN,
-            fw::ERKENNEN_KURZ,
+            fw::ERKENNEN_KURZ.t(),
             if mit_zuschnitt {
-                "Felder und Zeilen im Zuschnitt erkennen – erst eine Vorschau, die Seite ändert sich erst mit „Übernehmen“."
+                tr!("Felder und Zeilen im Zuschnitt erkennen – erst eine Vorschau, die Seite ändert sich erst mit „Übernehmen“.", "Detect regions and lines inside the crop – a preview first, the page only changes with “Apply”.")
             } else {
-                "Felder und Zeilen im Foto erkennen – erst eine Vorschau, die Seite ändert sich erst mit „Übernehmen“."
+                tr!("Felder und Zeilen im Foto erkennen – erst eine Vorschau, die Seite ändert sich erst mit „Übernehmen“.", "Detect regions and lines in the photo – a preview first, the page only changes with “Apply”.")
             },
             Message::Vorschau(if erkennt {
                 VorschauNachricht::Abbrechen
@@ -452,23 +484,23 @@ fn felder(tab: &ProjektTab) -> Vec<BandKnopf> {
         .werkzeug(erkennt, grund),
         BandKnopf::neu(
             symbole::NACHZEICHNEN,
-            fw::NACHZEICHNEN_TEXT,
-            "Mit gedrückter Maustaste die Schrift einer Zeile entlangfahren: das legt eine Zeile an (gerade von Anfang bis Ende), im Feld, in dem der Zug beginnt.",
+            fw::NACHZEICHNEN_TEXT.t(),
+            tr!("Mit gedrückter Maustaste die Schrift einer Zeile entlangfahren: das legt eine Zeile an (gerade von Anfang bis Ende), im Feld, in dem der Zug beginnt.", "Trace the writing of a line with the mouse button held down: this creates a line (straight from start to end) in the region where the stroke begins."),
             Message::Feld(FeldNachricht::NachzeichnenModus),
         )
         .werkzeug(an(|o| o.nachzeichnen), grund),
         BandKnopf::neu(
             symbole::LOESCHEN,
-            fw::LOESCHEN_TEXT,
-            "Löscht das im Foto gewählte Feld; ist keins gewählt, danach im Foto die Zeile oder das Feld anklicken. Die Taste nimmt ohne gewähltes Feld die gewählte Zeile. Kein Text geht verloren: Zeilen mit Text bleiben, ohne Lage oder im Feld davor.",
+            fw::LOESCHEN_TEXT.t(),
+            tr!("Löscht das im Foto gewählte Feld; ist keins gewählt, danach im Foto die Zeile oder das Feld anklicken. Die Taste nimmt ohne gewähltes Feld die gewählte Zeile. Kein Text geht verloren: Zeilen mit Text bleiben, ohne Lage oder im Feld davor.", "Deletes the region selected in the photo; if none is selected, then click the line or region in the photo. Without a selected region, the key takes the selected line. No text is lost: lines with text remain, without a position or in the previous region."),
             Message::Feld(FeldNachricht::LoeschenKnopf),
         )
-        .taste(hilfe::taste(hilfe::ZEILE_LOESCHEN))
+        .taste(hilfe::taste(hilfe::ZEILE_LOESCHEN.t()))
         .werkzeug(an(|o| o.loeschen_modus), loeschen_grund),
         BandKnopf::neu(
             symbole::DREHEN,
-            fw::DREHEN_TEXT,
-            "Steht das Foto auf dem Kopf oder quer? Hier drehen – Felder und Zeilen drehen mit.",
+            fw::DREHEN_TEXT.t(),
+            tr!("Steht das Foto auf dem Kopf oder quer? Hier drehen – Felder und Zeilen drehen mit.", "Is the photo upside down or sideways? Rotate it here – regions and lines rotate with it."),
             Message::Feld(FeldNachricht::DrehenZeigen),
         )
         .werkzeug(an(|o| o.drehen_offen), grund),
@@ -477,45 +509,7 @@ fn felder(tab: &ProjektTab) -> Vec<BandKnopf> {
 
 // ---------- Breiten ----------
 
-/// Breite von `wort` in der Schrift der App bei `groesse` (gemessen und gemerkt).
-pub fn wortbreite(wort: &str, groesse: f32) -> f32 {
-    thread_local! {
-        static MASS: RefCell<HashMap<String, f32>> = RefCell::default();
-    }
-    const GROB: f32 = 100.0;
-    let je = MASS.with(|m| {
-        if let Some(b) = m.borrow().get(wort) {
-            return *b;
-        }
-        crate::spiegelseite::schriften_laden();
-        let b = crate::spiegelseite::textbreite(wort, GROB);
-        m.borrow_mut().insert(wort.to_owned(), b);
-        b
-    });
-    je / GROB * groesse
-}
-
-/// `s` in Größe `groesse` auf höchstens `breite` Punkte gekürzt, dann mit „…“ am Ende.
-pub fn kuerzen(s: &str, groesse: f32, breite: f32) -> String {
-    let passt = |s: &str| crate::spiegelseite::textbreite(s, groesse) <= breite;
-    if passt(s) {
-        return s.to_owned();
-    }
-    let zeichen: Vec<char> = s.chars().collect();
-    // so viele Zeichen, wie gerade noch passen (Halbierung)
-    let (mut von, mut bis) = (0, zeichen.len());
-    while von + 1 < bis {
-        let m = (von + bis) / 2;
-        let probe: String = zeichen[..m].iter().chain(['…'].iter()).collect();
-        if passt(&probe) {
-            von = m;
-        } else {
-            bis = m;
-        }
-    }
-    let kurz: String = zeichen[..von].iter().collect();
-    format!("{}…", kurz.trim_end())
-}
+pub use gestalt::mass::{kuerzen, wortbreite};
 
 /// Breite der Spalte `spalte` (Knöpfe übereinander) in der Stufe.
 fn spaltenbreite(spalte: &[BandKnopf], stufe: Stufe) -> f32 {
@@ -692,7 +686,10 @@ fn gruppe_ansicht<'a>(g: Gruppe, stufe: Stufe) -> Element<'a, Message> {
         container(hinweis_mit_titel(
             container(knopf).id(gruppe_id(g.art)),
             name,
-            "Zeigt die Knöpfe dieser Gruppe.",
+            tr!(
+                "Zeigt die Knöpfe dieser Gruppe.",
+                "Shows the buttons of this group."
+            ),
         ))
         .center_y(ZEILE * REIHEN as f32)
         .into()
@@ -728,7 +725,12 @@ fn modus<'a>(ws: Workspace) -> Element<'a, Message> {
         .align_y(Alignment::Center),
     )
     .padding([0, 9])
-    .width(MODUS_BREITE)
+    // Nur „Prepare entries“ ist länger; dort steht rechts daneben genug Platz.
+    .width(if ws == Workspace::Aufbereiten && sprache::englisch() {
+        MODUS_BREITE + 34.0
+    } else {
+        MODUS_BREITE
+    })
     .height(MODUS_HOEHE)
     .style(stil::knopf)
     .on_press(Message::MenueUmschalten(Menue::Workspace));
@@ -770,7 +772,7 @@ fn schritt<'a>(
     hinweis_mit_titel(
         knopf,
         crate::hilfe::mit_taste(name, name),
-        was.unwrap_or("Noch keine Antwort"),
+        was.unwrap_or(tr!("Noch keine Antwort", "No answer yet")),
     )
 }
 
@@ -788,13 +790,13 @@ pub fn ansicht(tab: &ProjektTab, leiste: bool) -> Element<'_, Message> {
                 .push(space().width(Length::Fill))
                 .push(schritt(
                     pfad::RUECKGAENGIG,
-                    crate::hilfe::RUECKGAENGIG,
+                    crate::hilfe::RUECKGAENGIG.t(),
                     tab.rueckgaengig_text(),
                     Message::Rueckgaengig,
                 ))
                 .push(schritt(
                     pfad::WIEDERHOLEN,
-                    crate::hilfe::WIEDERHOLEN,
+                    crate::hilfe::WIEDERHOLEN.t(),
                     tab.wiederholen_text(),
                     Message::Wiederholen,
                 ))
@@ -812,7 +814,7 @@ pub fn ansicht(tab: &ProjektTab, leiste: bool) -> Element<'_, Message> {
             let gruppen = gruppen(tab);
             let stufen = stufen(&gruppen, platz.width);
             let mut reihe = Row::new().height(Length::Fill).push(gruppe_rahmen(
-                "Modus",
+                tr!("Modus", "Mode"),
                 MODUS_GRUPPE,
                 container(
                     row![crate::seitenleiste::knopf(leiste), modus(ws)].spacing(MODUS_ABSTAND),

@@ -9,12 +9,13 @@ use iced::{Alignment, Element, Length, Padding, Theme, mouse};
 use gestalt::{halbfett, linie, stil, t};
 use lesepult_kern::aufbereiten::abkuerzungen::Festgelegt;
 use lesepult_kern::aufbereiten::regelwerk::{KurzArt, mitgeliefert};
+use lesepult_kern::eintragsarten::Feldbedeutung;
 
 use super::abkuerzungen::{
     Eigenes, Filter, KurzNachricht as K, KurzOrt, KurzZeile, Neu, an_der_stelle,
 };
 use super::liste::{
-    STELLE_HOEHE, ausschnitt, gelb, ki_kasten, ki_marke, knopf_text, leer, reiter, seite_name,
+    STELLE_HOEHE, gelb, ki_kasten, ki_marke, knopf_text, leer, reiter, seite_name, stelle_zeigen,
     tabellenkopf, zeile_im_foto,
 };
 use super::{Aufbereiten, AufbereitenNachricht as N, senden};
@@ -40,14 +41,15 @@ fn oder(teile: &[String]) -> String {
     match teile {
         [] => String::new(),
         [eins] => eins.clone(),
-        [vorn @ .., letzt] => format!("{} oder {letzt}", vorn.join(", ")),
+        [vorn @ .., letzt] => trf!("{} oder {letzt}", "{} or {letzt}", vorn.join(", ")),
     }
 }
 
 fn art_name(a: KurzArt) -> &'static str {
     match a {
-        KurzArt::Vorname => "Vorname",
-        KurzArt::Beruf => "Beruf",
+        KurzArt::Vorname => tr!("Vorname", "First name"),
+        KurzArt::Beruf => tr!("Beruf", "Occupation"),
+        KurzArt::Gebaeude => tr!("Gebäude", "Building"),
     }
 }
 
@@ -93,14 +95,14 @@ pub(super) fn ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a
 // ---------- Links ----------
 
 fn links(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
-    let neu = knopf("+ Abkürzung", false, K::Neu);
+    let neu = knopf(tr!("+ Abkürzung", "+ Abbreviation"), false, K::Neu);
     let mut filter = Row::new().spacing(6).align_y(Alignment::Center);
     for f in Filter::ALLE {
         let name = match f {
-            Filter::Alle => "Alle",
-            Filter::Offen => "Offen",
-            Filter::VonDir => "Von dir",
-            Filter::Mitgeliefert => "Mitgeliefert",
+            Filter::Alle => tr!("Alle", "All"),
+            Filter::Offen => tr!("Offen", "Open"),
+            Filter::VonDir => tr!("Von dir", "By you"),
+            Filter::Mitgeliefert => tr!("Mitgeliefert", "Built in"),
         };
         filter = filter.push(
             button(
@@ -123,9 +125,12 @@ fn links(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
                 row![
                     filter,
                     space().width(Length::Fill),
-                    t("gilt für das ganze Projekt")
-                        .size(13)
-                        .style(stil::gedaempft)
+                    t(tr!(
+                        "gilt für das ganze Projekt",
+                        "applies to the whole project"
+                    ))
+                    .size(13)
+                    .style(stil::gedaempft)
                 ]
                 .align_y(Alignment::Center),
             );
@@ -135,22 +140,31 @@ fn links(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
     if zeilen.is_empty() {
         let inhalt = match a.kurz.filter {
             Filter::Alle => leer(
-                "Hier gibt es noch keine Abkürzungen",
-                Some("Sie erscheinen von selbst, sobald in einem Eintrag eine steht.".into()),
+                tr!(
+                    "Hier gibt es noch keine Abkürzungen",
+                    "There are no abbreviations here yet"
+                ),
+                Some(
+                    tr!(
+                        "Sie erscheinen von selbst, sobald in einem Eintrag eine steht.",
+                        "They appear by themselves as soon as an entry contains one."
+                    )
+                    .into(),
+                ),
                 None,
             ),
-            Filter::Offen => leer("Alles festgelegt", None, None),
-            _ => leer("Keine", None, None),
+            Filter::Offen => leer(tr!("Alles festgelegt", "Everything settled"), None, None),
+            _ => leer(tr!("Keine", "None"), None, None),
         };
         return column![kopf, inhalt].spacing(16).into();
     }
     let kopfwort = |s| halbfett(s, 13).color(stil::TEXT2);
     let titel = tabellenkopf(spalten(
-        kopfwort("Abkürzung").into(),
-        kopfwort("heißt").into(),
-        kopfwort("steht bei").into(),
-        kopfwort("Stellen").into(),
-        (!schmal).then(|| kopfwort("festgelegt").into()),
+        kopfwort(tr!("Abkürzung", "Abbreviation")).into(),
+        kopfwort(tr!("heißt", "means")).into(),
+        kopfwort(tr!("steht bei", "used for")).into(),
+        kopfwort(tr!("Stellen", "Places")).into(),
+        (!schmal).then(|| kopfwort(tr!("festgelegt", "set")).into()),
     ));
     let liste = zeilen.into_iter().fold(Column::new(), |c, z| {
         c.push(linie()).push(zeile(a, z, schmal))
@@ -204,16 +218,25 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a KurzZeile, schmal: bool) -> Element<'a, 
             .align_y(Alignment::Center)
             .wrap()
             .into(),
-        (None, Festgelegt::Offen) if z.moeglich.is_empty() => gelb("unbekannt".into()),
+        (None, Festgelegt::Offen) if z.moeglich.is_empty() => {
+            gelb(tr!("unbekannt", "unknown").into())
+        }
         (None, Festgelegt::Offen) => gelb(format!("{}?", oder(&z.moeglich))),
-        (None, Festgelegt::Einzeln) => t("an jeder Stelle einzeln festgelegt")
-            .style(stil::text2)
-            .into(),
+        (None, Festgelegt::Einzeln) => t(tr!(
+            "an jeder Stelle einzeln festgelegt",
+            "set separately in each place"
+        ))
+        .style(stil::text2)
+        .into(),
         _ => t(z.bedeutung().unwrap_or_default()).into(),
     });
     if hat_zusatz(z) {
         let was = if offen {
-            stellen_wort("KI schlägt an", ki_stellen(z), "etwas vor")
+            stellen_wort(
+                tr!("KI schlägt an", "AI suggests something for"),
+                ki_stellen(z),
+                tr!("etwas vor", ""),
+            )
         } else {
             abweichung(z)
         };
@@ -224,9 +247,9 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a KurzZeile, schmal: bool) -> Element<'a, 
     }
     let klein = |s: String| t(s).size(13).style(stil::gedaempft);
     let von = match z.festgelegt {
-        Festgelegt::Offen => "offen",
-        Festgelegt::Mitgeliefert => "mitgeliefert",
-        Festgelegt::Projekt | Festgelegt::Einzeln => "von dir",
+        Festgelegt::Offen => tr!("offen", "open"),
+        Festgelegt::Mitgeliefert => tr!("mitgeliefert", "built in"),
+        Festgelegt::Projekt | Festgelegt::Einzeln => tr!("von dir", "by you"),
     };
     let inhalt = container(spalten(
         halbfett(z.kurz.as_str(), 14).into(),
@@ -248,7 +271,11 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a KurzZeile, schmal: bool) -> Element<'a, 
 }
 
 fn stellen_wort(vor: &str, n: usize, nach: &str) -> String {
-    let wort = if n == 1 { "Stelle" } else { "Stellen" };
+    let wort = if n == 1 {
+        tr!("Stelle", "place")
+    } else {
+        tr!("Stellen", "places")
+    };
     format!("{vor} {n} {wort} {nach}").trim().to_owned()
 }
 
@@ -258,11 +285,19 @@ fn abweichung(z: &KurzZeile) -> String {
     let n = werte.len();
     werte.sort_unstable();
     werte.dedup();
-    let wort = if n == 1 { "Stelle" } else { "Stellen" };
-    if werte.len() > 3 {
-        format!("{n} {wort} anders")
+    let wort = if n == 1 {
+        tr!("Stelle", "place")
     } else {
-        format!("{n} {wort} anders: {}", werte.join(", "))
+        tr!("Stellen", "places")
+    };
+    if werte.len() > 3 {
+        trf!("{n} {wort} anders", "{n} {wort} different")
+    } else {
+        trf!(
+            "{n} {wort} anders: {}",
+            "{n} {wort} different: {}",
+            werte.join(", ")
+        )
     }
 }
 
@@ -271,7 +306,7 @@ fn bedeutungen<'a>(z: &KurzZeile) -> Row<'a, Message> {
     let mut r = Row::new().spacing(6);
     if let Some(ki) = &z.ki {
         r = r.push(knopf(
-            "ja",
+            tr!("ja", "yes"),
             false,
             K::Festlegen(z.schluessel(), ki.wert.clone()),
         ));
@@ -286,9 +321,9 @@ fn bedeutungen<'a>(z: &KurzZeile) -> Row<'a, Message> {
         );
     }
     let anderes = if z.moeglich.is_empty() && z.ki.is_none() {
-        "eintragen …"
+        tr!("eintragen …", "enter …")
     } else {
-        "anderes …"
+        tr!("anderes …", "something else …")
     };
     r.push(knopf(
         anderes,
@@ -311,23 +346,31 @@ fn feld<'a>(platzhalter: &str, wert: &str, n: fn(String) -> K, fertig: K) -> Ele
 
 fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Message> {
     if let Some(n) = &a.kurz.neu {
-        return neu_ansicht(n);
+        let arten = a.ablage.as_ref().map(|x| &x.arten);
+        let gebaeude = arten.is_some_and(|x| x.kennt(Feldbedeutung::Gebaeude));
+        return neu_ansicht(n, gebaeude);
     }
     let Some(z) = a.kurz.auswahl() else {
-        return container(t("Wähle links eine Abkürzung.").style(stil::text2))
-            .center(Length::Fill)
-            .into();
+        return container(
+            t(tr!(
+                "Wähle links eine Abkürzung.",
+                "Choose an abbreviation on the left."
+            ))
+            .style(stil::text2),
+        )
+        .center(Length::Fill)
+        .into();
     };
     let titel = match z.bedeutung() {
-        Some(b) => format!("„{}“ heißt {b}", z.kurz),
-        None => format!("Was heißt „{}“?", z.kurz),
+        Some(b) => trf!("„{}“ heißt {b}", "“{}” means {b}", z.kurz),
+        None => trf!("Was heißt „{}“?", "What does “{}” mean?", z.kurz),
     };
     let mut kopf = Row::new()
         .spacing(10)
         .align_y(Alignment::Center)
         .push(halbfett(titel, 16).width(Length::Fill));
     if z.festgelegt == Festgelegt::Projekt {
-        kopf = kopf.push(knopf("Löschen", false, K::Loeschen));
+        kopf = kopf.push(knopf(tr!("Löschen", "Delete"), false, K::Loeschen));
     }
     let mut c = Column::new().spacing(12).push(kopf);
     if let Some(ki) = &z.ki {
@@ -339,31 +382,39 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
     }
     let (n, anders) = (z.stellen.len(), z.abweichend());
     let gilt = match (n, z.bedeutung()) {
-        (0, _) => "Steht noch nirgends. Gilt, sobald sie vorkommt.".to_owned(),
-        (_, None) => format!(
+        (0, _) => tr!(
+            "Steht noch nirgends. Gilt, sobald sie vorkommt.",
+            "Not found anywhere yet. Applies as soon as it occurs."
+        )
+        .to_owned(),
+        (_, None) => trf!(
             "{} und für alles, was später dazukommt.",
+            "{} and to everything added later.",
             if n == 1 {
-                "Gilt für diese Stelle".to_owned()
+                tr!("Gilt für diese Stelle", "Applies to this place").to_owned()
             } else {
-                format!("Gilt für alle {n} Stellen")
+                trf!("Gilt für alle {n} Stellen", "Applies to all {n} places")
             }
         ),
-        _ if anders > 0 => format!(
+        _ if anders > 0 => trf!(
             "Gilt an {} von {n} Stellen und für alles, was später dazukommt.",
+            "Applies to {} of {n} places and to everything added later.",
             n - anders
         ),
-        _ => format!(
+        _ => trf!(
             "{} und für alles, was später dazukommt.",
-            stellen_wort("Gilt an", n, "")
+            "{} and to everything added later.",
+            stellen_wort(tr!("Gilt an", "Applies to"), n, "")
         ),
     };
     c = c.push(t(gilt).size(13).style(stil::text2));
     let punkt = if z.kurz.ends_with('.') { "" } else { "." };
     let fuss = if z.bedeutung().is_some() {
-        "Ändert sich die Bedeutung, bleiben Stellen, die du einzeln festgelegt hast. Die Abschrift bleibt immer, wie sie ist.".to_owned()
+        tr!("Ändert sich die Bedeutung, bleiben Stellen, die du einzeln festgelegt hast. Die Abschrift bleibt immer, wie sie ist.", "If the meaning changes, places you have set separately stay. The transcription always stays as it is.").to_owned()
     } else {
-        format!(
+        trf!(
             "Die Abschrift bleibt, wie sie ist: Dort steht weiter „{}“{punkt}",
+            "The transcription stays as it is: it still says “{}”{punkt}",
             z.kurz
         )
     };
@@ -372,7 +423,7 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
         return c.push(fuss()).into();
     }
     // Die Liste ist so hoch wie ihr Inhalt, höchstens so hoch, dass der Satz darunter passt.
-    c.push(halbfett("Wo es steht", 14))
+    c.push(halbfett(tr!("Wo es steht", "Where it appears"), 14))
         .push(responsive(move |platz| {
             let hoehe = (n as f32 * STELLE_HOEHE + 2.0).min(platz.height - FUSS);
             column![
@@ -385,37 +436,44 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
         .into()
 }
 
-fn wo(tab: &ProjektTab, o: &KurzOrt) -> (String, Option<[f64; 2]>) {
+fn wo(tab: &ProjektTab, o: &KurzOrt) -> (String, Option<i64>, Option<[f64; 2]>) {
     let s = &o.stelle;
     let (zeile, lage) = zeile_im_foto(tab, &s.eintrag.rel, &s.zeilen, Some(s));
     let seite = seite_name(&s.eintrag.rel);
     let wo = match zeile {
-        Some(n) => format!("{seite}, Zeile {n}"),
+        Some(n) => trf!("{seite}, Zeile {n}", "{seite}, line {n}"),
         None => seite.to_owned(),
     };
-    (wo, lage)
+    (wo, zeile, lage)
 }
 
 fn eigenes_feld<'a>(a: &'a Aufbereiten, z: &'a KurzZeile, e: &Eigenes) -> Element<'a, Message> {
     let (frage, primaer) = match e {
-        Eigenes::Alle => ("An allen Stellen heißt es:".to_owned(), "Übernehmen"),
+        Eigenes::Alle => (
+            tr!("An allen Stellen heißt es:", "In all places it means:").to_owned(),
+            tr!("Übernehmen", "Take over"),
+        ),
         Eigenes::Stelle(ort) => {
             let titel = z.stellen.iter().find(|s| s.person == *ort).map(|s| {
-                format!(
+                trf!(
                     "Nur hier, {} · {} („{}“):",
+                    "Only here, {} · {} (“{}”):",
                     seite_name(&s.stelle.eintrag.rel),
                     s.stelle.titel,
                     s.stelle.geschrieben
                 )
             });
-            (titel.unwrap_or_default(), "Nur hier übernehmen")
+            (
+                titel.unwrap_or_default(),
+                tr!("Nur hier übernehmen", "Take over only here"),
+            )
         }
     };
     let bereit = !a.kurz.eingabe.trim().is_empty();
     column![
         t(frage).size(13).style(stil::text2),
         feld(
-            "Was ist gemeint?",
+            tr!("Was ist gemeint?", "What is meant?"),
             &a.kurz.eingabe,
             K::Eingabe,
             K::EingabeFertig
@@ -440,11 +498,11 @@ enum Wie {
 impl std::fmt::Display for Wie {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Wie::Oben => f.write_str("wie oben"),
+            Wie::Oben => f.write_str(tr!("wie oben", "as above")),
             Wie::Hier(w) => f.write_str(w),
-            Wie::Ki(w) => write!(f, "{w} (KI schlägt vor)"),
-            Wie::Eigenes => f.write_str("anderes …"),
-            Wie::Jetzt(w) => write!(f, "hier: {w}"),
+            Wie::Ki(w) => f.write_str(&trf!("{w} (KI schlägt vor)", "{w} (AI suggests)")),
+            Wie::Eigenes => f.write_str(tr!("anderes …", "something else …")),
+            Wie::Jetzt(w) => f.write_str(&trf!("hier: {w}", "here: {w}")),
         }
     }
 }
@@ -489,7 +547,7 @@ fn stellen_liste<'a>(
     let (von, bis) = a.stellen_fenster(n);
     let mut liste = Column::new().push(space().height(von as f32 * STELLE_HOEHE));
     for o in &z.stellen[von..bis] {
-        let (wo, lage) = wo(tab, o);
+        let (wo, zeile, lage) = wo(tab, o);
         let rel = &o.stelle.eintrag.rel;
         let anders = o.hier.is_some();
         let inhalt = column![
@@ -506,7 +564,7 @@ fn stellen_liste<'a>(
             ]
             .spacing(6)
             .align_y(Alignment::Center),
-            ausschnitt(a.bild(rel, lage, false), 70.0),
+            stelle_zeigen(tab, a, rel, zeile, lage, false),
         ]
         .spacing(7);
         liste = liste.push(column![
@@ -535,8 +593,14 @@ fn stellen_liste<'a>(
     let weitere = a.weitere_stellen(n);
     if weitere > 0 {
         c = c.push(
-            container(t(format!("{weitere} weitere, nach unten blättern")).style(stil::text2))
-                .padding([9, 12]),
+            container(
+                t(trf!(
+                    "{weitere} weitere, nach unten blättern",
+                    "{weitere} more, scroll down"
+                ))
+                .style(stil::text2),
+            )
+            .padding([9, 12]),
         );
     }
     container(c)
@@ -546,9 +610,11 @@ fn stellen_liste<'a>(
         .into()
 }
 
-fn neu_ansicht(n: &Neu) -> Element<'_, Message> {
+/// `gebaeude`: Die Eintragsarten kennen ein Feld dafür.
+fn neu_ansicht(n: &Neu, gebaeude: bool) -> Element<'_, Message> {
     let mut arten = Row::new().spacing(6);
-    for art in KurzArt::ALLE {
+    let gibt_es = |a: &KurzArt| gebaeude || *a != KurzArt::Gebaeude;
+    for art in KurzArt::ALLE.into_iter().filter(gibt_es) {
         arten = arten.push(
             button(halbfett(art_name(art), 13))
                 .padding([6, 12])
@@ -558,33 +624,64 @@ fn neu_ansicht(n: &Neu) -> Element<'_, Message> {
     }
     let kurz = n.kurz.trim();
     let hinweis = match (n.stellen, n.mit_punkt, kurz) {
-        (_, _, "") => "Schreib sie so, wie sie in der Abschrift steht, mit Punkt.".to_owned(),
-        (0, 0, _) => format!("„{kurz}“ steht noch nirgends. Es gilt, sobald sie vorkommt."),
-        (0, p, _) => stellen_wort(&format!("Meinst du „{kurz}.“? Das steht an"), p, "") + ".",
-        (s, _, _) => stellen_wort(&format!("„{kurz}“ steht an"), s, "") + ".",
+        (_, _, "") => tr!(
+            "Schreib sie so, wie sie in der Abschrift steht, mit Punkt.",
+            "Write it as it appears in the transcription, with the full stop."
+        )
+        .to_owned(),
+        (0, 0, _) => trf!(
+            "„{kurz}“ steht noch nirgends. Es gilt, sobald sie vorkommt.",
+            "“{kurz}” is not found anywhere yet. It applies as soon as it occurs."
+        ),
+        (0, p, _) => {
+            stellen_wort(
+                &trf!(
+                    "Meinst du „{kurz}.“? Das steht an",
+                    "Do you mean “{kurz}.”? That appears in"
+                ),
+                p,
+                "",
+            ) + "."
+        }
+        (s, _, _) => stellen_wort(&trf!("„{kurz}“ steht an", "“{kurz}” appears in"), s, "") + ".",
     };
     let mut c = column![
-        halbfett("Neue Abkürzung", 16),
-        t("Abkürzung").size(13).style(stil::text2),
-        feld("Häck.", &n.kurz, K::NeuKurz, K::NeuFertig),
-        t("heißt").size(13).style(stil::text2),
-        feld("Häcker", &n.heisst, K::NeuHeisst, K::NeuFertig),
-        t("steht bei").size(13).style(stil::text2),
+        halbfett(tr!("Neue Abkürzung", "New abbreviation"), 16),
+        t(tr!("Abkürzung", "Abbreviation"))
+            .size(13)
+            .style(stil::text2),
+        feld(tr!("Häck.", "Häck."), &n.kurz, K::NeuKurz, K::NeuFertig),
+        t(tr!("heißt", "means")).size(13).style(stil::text2),
+        feld(
+            tr!("Häcker", "Häcker"),
+            &n.heisst,
+            K::NeuHeisst,
+            K::NeuFertig
+        ),
+        t(tr!("steht bei", "used for")).size(13).style(stil::text2),
         arten,
         t(hinweis).size(13).style(stil::text2),
     ]
     .spacing(8);
     let vorgabe = mitgeliefert(n.art, kurz);
     if !vorgabe.is_empty() {
-        let satz = format!("Mitgeliefert ist: {}.", vorgabe.join(" oder "));
+        let satz = trf!(
+            "Mitgeliefert ist: {}.",
+            "Built in: {}.",
+            vorgabe.join(tr!(" oder ", " or "))
+        );
         c = c.push(t(satz).size(13).style(stil::text2));
     }
     let bereit = !kurz.is_empty() && !n.heisst.trim().is_empty();
     c.push(space().height(4))
         .push(
             row![
-                knopf_text("Festlegen", true, bereit.then_some(N::Kurz(K::NeuFertig))),
-                knopf("Abbrechen", false, K::NeuAbbrechen),
+                knopf_text(
+                    tr!("Festlegen", "Set"),
+                    true,
+                    bereit.then_some(N::Kurz(K::NeuFertig))
+                ),
+                knopf(tr!("Abbrechen", "Cancel"), false, K::NeuAbbrechen),
             ]
             .spacing(8),
         )

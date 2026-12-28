@@ -27,10 +27,18 @@ pub enum Ort {
     Setup,
 }
 
-const ANDERER_ORT: &str = "Lesepult läuft hier nicht aus einer fertigen Installation und kann sich deshalb nicht selbst aktualisieren.";
-const MAC_ZIEHEN: &str =
-    "Lesepult liegt nicht im Ordner „Programme“. Zieh es erst dorthin und starte es von da.";
-const KEIN_RECHT: &str = "Lesepult darf in seinem Ordner nichts ändern.";
+const ANDERER_ORT: sprache::Wort = sprache::Wort::neu(
+    "Lesepult läuft hier nicht aus einer fertigen Installation und kann sich deshalb nicht selbst aktualisieren.",
+    "This copy of Lesepult is not a regular installation, so it cannot update itself.",
+);
+const MAC_ZIEHEN: sprache::Wort = sprache::Wort::neu(
+    "Lesepult liegt nicht im Ordner „Programme“. Zieh es erst dorthin und starte es von da.",
+    "Lesepult is not in the “Applications” folder. Move it there first and start it from there.",
+);
+const KEIN_RECHT: sprache::Wort = sprache::Wort::neu(
+    "Lesepult darf in seinem Ordner nichts ändern.",
+    "Lesepult is not allowed to change anything in its folder.",
+);
 
 /// Der Ort des laufenden Lesepults, oder warum es sich hier nicht aktualisieren kann.
 pub fn ort() -> Result<Ort, String> {
@@ -55,10 +63,10 @@ fn mac_ort(exe: &Path) -> Result<Ort, String> {
         .ancestors()
         .nth(3)
         .filter(|b| b.extension().is_some_and(|e| e == "app"))
-        .ok_or(ANDERER_ORT)?;
+        .ok_or(ANDERER_ORT.t())?;
     // Aus dem Abbild gestartet, oder von macOS an einen Ersatzort gestellt.
     if exe.starts_with("/Volumes") || exe.iter().any(|t| t == "AppTranslocation") {
-        return Err(MAC_ZIEHEN.into());
+        return Err(MAC_ZIEHEN.t().into());
     }
     Ok(Ort::Mac(buendel.to_path_buf()))
 }
@@ -66,7 +74,7 @@ fn mac_ort(exe: &Path) -> Result<Ort, String> {
 fn appimage_ort(datei: Option<&Path>) -> Result<Ort, String> {
     let datei = datei
         .filter(|d| d.is_absolute() && d.is_file())
-        .ok_or(ANDERER_ORT)?;
+        .ok_or(ANDERER_ORT.t())?;
     // Ein Verweis bleibt; getauscht wird die Datei dahinter.
     let echt = dunce::canonicalize(datei).map_err(|e| e.to_string())?;
     Ok(Ort::AppImage(echt))
@@ -76,13 +84,13 @@ fn setup_ort(exe: &Path) -> Result<Ort, String> {
     if exe.with_file_name("unins000.exe").is_file() {
         Ok(Ort::Setup)
     } else {
-        Err(ANDERER_ORT.into())
+        Err(ANDERER_ORT.t().into())
     }
 }
 
 fn beschreibbar(ziel: &Path) -> Result<(), String> {
     let probe = neben(ziel, "probe");
-    std::fs::write(&probe, "").map_err(|_| KEIN_RECHT)?;
+    std::fs::write(&probe, "").map_err(|_| KEIN_RECHT.t())?;
     let _ = std::fs::remove_file(probe);
     Ok(())
 }
@@ -165,7 +173,10 @@ pub fn vorbereiten(
 ) -> Result<Einbau, String> {
     let sperre = Sperre::nehmen(ablage)
         .map_err(|e| e.to_string())?
-        .ok_or("Ein anderes Fenster von Lesepult aktualisiert gerade.")?;
+        .ok_or(tr!(
+            "Ein anderes Fenster von Lesepult aktualisiert gerade.",
+            "Another Lesepult window is updating right now."
+        ))?;
     let datei = laden(f, ablage, abbrechen, melden)?;
     let art = match ort {
         Ort::Setup => Art::Setup(datei),
@@ -217,12 +228,19 @@ fn laden(
     let teil = ablage.join(format!("{}-{name}.teil", f.version));
     if !passt(&teil)? {
         netz::holen(&f.url, &teil, abbrechen, melden).map_err(|e| match e {
-            NetzFehler::Netz(grund) => format!("Laden nicht möglich ({grund})."),
+            NetzFehler::Netz(grund) => trf!(
+                "Laden nicht möglich ({grund}).",
+                "Download not possible ({grund})."
+            ),
             e => e.to_string(),
         })?;
         if !passt(&teil)? {
             let _ = std::fs::remove_file(&teil);
-            return Err("Die geladene Datei ist beschädigt und wurde gelöscht.".into());
+            return Err(tr!(
+                "Die geladene Datei ist beschädigt und wurde gelöscht.",
+                "The downloaded file was damaged and has been deleted."
+            )
+            .into());
         }
     }
     std::fs::rename(&teil, &datei).map_err(|e| e.to_string())?;
@@ -294,12 +312,20 @@ fn befehl(c: &mut Command) -> Result<String, String> {
 
 /// Startet das neue Programm hier, und ist es die erwartete Fassung?
 fn nennt(programm: &Path, version: &str) -> Result<(), String> {
-    let aus = befehl(ohne_appimage(&mut Command::new(programm)).arg("--version"))
-        .map_err(|e| format!("Die neue Fassung startet hier nicht ({e})."))?;
+    let aus = befehl(ohne_appimage(&mut Command::new(programm)).arg("--version")).map_err(|e| {
+        trf!(
+            "Die neue Fassung startet hier nicht ({e}).",
+            "The new version does not start here ({e})."
+        )
+    })?;
     if aus.trim() == format!("Lesepult {version}") {
         Ok(())
     } else {
-        Err("Die geladene Datei enthält eine andere Fassung.".into())
+        Err(tr!(
+            "Die geladene Datei enthält eine andere Fassung.",
+            "The downloaded file contains a different version."
+        )
+        .into())
     }
 }
 
@@ -469,7 +495,7 @@ mod tests {
             format!("/Volumes/Lesepult/{app}"),
             format!("/private/var/folders/x/AppTranslocation/Y/d/{app}"),
         ] {
-            assert_eq!(mac_ort(Path::new(&p)), Err(MAC_ZIEHEN.into()));
+            assert_eq!(mac_ort(Path::new(&p)), Err(MAC_ZIEHEN.t().into()));
         }
         assert!(mac_ort(Path::new("/x/target/release/lesepult")).is_err());
         assert!(mac_ort(Path::new("/lesepult")).is_err());

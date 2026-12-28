@@ -66,9 +66,13 @@ use crate::task::blockierend;
 use crate::zusaetze::zeichenkatalog;
 
 /// Fehler an einer Reihe, deren Änderung nicht gespeichert wurde (Web-App).
-pub const NICHT_GESPEICHERT: &str = "Nicht gespeichert – bitte noch einmal";
+pub const NICHT_GESPEICHERT: sprache::Wort = sprache::Wort::neu(
+    "Nicht gespeichert – bitte noch einmal",
+    "Not saved – please try again",
+);
 /// Meldung, wenn sich der Dialog von selbst schließt.
-pub const ALLE_ERLEDIGT: &str = "Alle Fundstellen erledigt";
+pub const ALLE_ERLEDIGT: sprache::Wort =
+    sprache::Wort::neu("Alle Fundstellen erledigt", "All places done");
 /// So lange bleibt der Dialog stehen, wenn alles erledigt ist (pruefen.html:1624).
 pub const SCHLIESSEN_NACH: Duration = Duration::from_millis(700);
 /// Höchstens so viele gleiche Stellen (`sammel.vorkommen`).
@@ -76,25 +80,44 @@ pub const GRENZE_GLEICH: usize = 200;
 /// Höchstens so viele Zeilen beim Ersetzen (`sammel.suche`).
 pub const GRENZE_ERSETZEN: usize = 400;
 /// Stelle, die sich inzwischen geändert hat.
-pub const STELLE_GEAENDERT: &str = "Nicht möglich – die Stelle hat sich inzwischen geändert";
+pub const STELLE_GEAENDERT: sprache::Wort = sprache::Wort::neu(
+    "Nicht möglich – die Stelle hat sich inzwischen geändert",
+    "Not possible – the passage has changed in the meantime",
+);
 /// Zeile, die sich inzwischen geändert hat.
-pub const ZEILE_GEAENDERT: &str = "Nicht möglich – die Zeile hat sich inzwischen geändert";
+pub const ZEILE_GEAENDERT: sprache::Wort = sprache::Wort::neu(
+    "Nicht möglich – die Zeile hat sich inzwischen geändert",
+    "Not possible – the line has changed in the meantime",
+);
 /// „unsicher“ ging nicht.
-pub const NICHT_MOEGLICH: &str = "Nicht möglich";
+pub const NICHT_MOEGLICH: sprache::Wort = sprache::Wort::neu("Nicht möglich", "Not possible");
 
 /// Tooltip „unsicher“.
-pub const UNSICHER_TIPP: &str =
-    "Ich bin mir hier unsicher – die Stelle bleibt offen und wird violett gekennzeichnet";
+pub const UNSICHER_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Ich bin mir hier unsicher – die Stelle bleibt offen und wird violett gekennzeichnet",
+    "I’m unsure here – the passage stays open and is marked violet",
+);
 /// Tooltip „lassen“.
-pub const LASSEN_TIPP: &str = "Stelle unverändert lassen";
+pub const LASSEN_TIPP: sprache::Wort =
+    sprache::Wort::neu("Stelle unverändert lassen", "Leave passage unchanged");
 /// Tooltip ⤢.
-pub const GROSS_TIPP: &str = "Ausschnitt größer/kleiner (Mausrad zoomt, Ziehen verschiebt)";
+pub const GROSS_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Ausschnitt größer/kleiner (Mausrad zoomt, Ziehen verschiebt)",
+    "Make detail larger/smaller (mouse wheel zooms, dragging moves)",
+);
 /// Tooltip an `∿`.
-pub const KURZ_TIPP: &str = "Kurzschrift – liest nur ein Mensch; hier nur „unsicher“ oder „lassen“";
+pub const KURZ_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Kurzschrift – liest nur ein Mensch; hier nur „unsicher“ oder „lassen“",
+    "Shorthand – only a person reads it; only “unsure” or “leave” here",
+);
 /// Tooltip „Alle lassen“.
-pub const ALLE_LASSEN_TIPP: &str = "Alle offenen Stellen unverändert lassen";
+pub const ALLE_LASSEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Alle offenen Stellen unverändert lassen",
+    "Leave all open passages unchanged",
+);
 /// Platzhalter der eigenen Lesung.
-pub const EIGENE_PLATZHALTER: &str = "andere Lesung ↵";
+pub const EIGENE_PLATZHALTER: sprache::Wort =
+    sprache::Wort::neu("andere Lesung ↵", "other reading ↵");
 
 /// Anlass des Dialogs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -513,14 +536,20 @@ pub(crate) fn ort(bild: &str, rel: &str, n: i64) -> String {
     } else {
         bild
     };
-    format!("{name} · Zeile {n}")
+    trf!("{name} · Zeile {n}", "{name} · line {n}")
 }
 
 fn titel(wort: &str, zahl: usize) -> String {
     if zahl == 1 {
-        format!("„{wort}“ steht noch an 1 Stelle")
+        trf!(
+            "„{wort}“ steht noch an 1 Stelle",
+            "“{wort}” still occurs in 1 place"
+        )
     } else {
-        format!("„{wort}“ steht noch an {zahl} Stellen")
+        trf!(
+            "„{wort}“ steht noch an {zahl} Stellen",
+            "“{wort}” still occurs in {zahl} places"
+        )
     }
 }
 
@@ -699,7 +728,10 @@ fn ausschnitt_von(bild: &::image::RgbaImage, lage: Lage, abstand: f64) -> Result
     let [x0, y0, x1, y1] = match lage.kasten {
         Some(k) => k,
         None => {
-            let y = lage.y.ok_or("Die Zeile hat keine Lage im Foto.")?;
+            let y = lage.y.ok_or(tr!(
+                "Die Zeile hat keine Lage im Foto.",
+                "The line has no position in the photo."
+            ))?;
             let x = lage.x.unwrap_or(0.08);
             [x, y - 0.62 * abstand, x + lage.breite, y + 0.62 * abstand]
         }
@@ -717,7 +749,7 @@ fn ausschnitt_von(bild: &::image::RgbaImage, lage: Lage, abstand: f64) -> Result
     };
     let c = bilder::ausschnitt(bild, &a, AUSSCHNITT_HOEHE);
     if c.width() == 0 || c.height() == 0 {
-        return Err("Der Ausschnitt ist leer.".into());
+        return Err(tr!("Der Ausschnitt ist leer.", "The detail is empty.").into());
     }
     let (w, h) = (c.width(), c.height());
     Ok(Handle::from_rgba(w, h, c.into_raw()))
@@ -753,11 +785,16 @@ where
     let fehler = match ergebnis {
         Ok(Ok(v)) => return v,
         Ok(Err(e)) => e,
-        Err(FristFehler::Abgelaufen) => format!(
+        Err(FristFehler::Abgelaufen) => trf!(
             "Das Foto kommt nicht (nach {} s) – der Speicherort antwortet nicht.",
+            "The photo is not arriving (after {} s) – the storage location is not responding.",
             frist.as_secs()
         ),
-        Err(FristFehler::Abgestuerzt) => "Laden des Fotos ist abgestürzt.".into(),
+        Err(FristFehler::Abgestuerzt) => tr!(
+            "Laden des Fotos ist abgestürzt.",
+            "Loading the photo crashed."
+        )
+        .into(),
     };
     nummern
         .into_iter()
@@ -836,12 +873,18 @@ impl App {
         }
         let gleich = reihen.iter().filter(|r| r.gleich).count();
         let aehnlich = reihen.len() - gleich;
-        let mut unterzeile = format!("{gleich} weitere Stellen „{stelle}“");
+        let mut unterzeile = trf!(
+            "{gleich} weitere Stellen „{stelle}“",
+            "{gleich} more passages “{stelle}”"
+        );
         if aehnlich > 0 {
-            unterzeile.push_str(&format!(" und {aehnlich} mit demselben Glossarzeichen"));
+            unterzeile.push_str(&trf!(
+                " und {aehnlich} mit demselben Glossarzeichen",
+                " and {aehnlich} with the same glossary character"
+            ));
         }
         unterzeile.push_str(
-            " auf ungeprüften Seiten. Je Stelle eine Lesart anklicken (oder eintippen + Enter), „unsicher“ oder „lassen“. Sind alle erledigt, schließt sich das Fenster. Im Ausschnitt: Mausrad zoomt, Ziehen verschiebt.",
+            tr!(" auf ungeprüften Seiten. Je Stelle eine Lesart anklicken (oder eintippen + Enter), „unsicher“ oder „lassen“. Sind alle erledigt, schließt sich das Fenster. Im Ausschnitt: Mausrad zoomt, Ziehen verschiebt.", " on unreviewed pages. For each passage, click a reading (or type one + Enter), “unsure” or “leave”. When all are done, the window closes. In the detail: mouse wheel zooms, dragging moves."),
         );
         let wort = ohne_auszeichnung(stelle);
         self.fund_oeffnen(
@@ -880,10 +923,15 @@ impl App {
         if reihen.is_empty() {
             return;
         }
-        let unterzeile = format!(
+        let unterzeile = trf!(
             "„{alt}“ → „{neu}“: „{alt}“ steht noch in {} Zeilen{}. Je Zeile eine Lesart anklicken (oder eintippen + Enter), „unsicher“ oder „lassen“; geprüfte Seiten (✓) stehen am Ende. Sind alle erledigt, schließt sich das Fenster. Im Ausschnitt: Mausrad zoomt, Ziehen verschiebt.",
+            "“{alt}” → “{neu}”: “{alt}” still occurs in {} lines{}. For each line, click a reading (or type one + Enter), “unsure” or “leave”; reviewed pages (✓) are at the end. When all are done, the window closes. In the detail: mouse wheel zooms, dragging moves.",
             reihen.len(),
-            if voll { " (die ersten 400)" } else { "" }
+            if voll {
+                tr!(" (die ersten 400)", " (the first 400)")
+            } else {
+                ""
+            }
         );
         self.fund_oeffnen(
             tab,
@@ -916,17 +964,24 @@ impl App {
         let bestand = bestand_von(t);
         let reihen = reihen_ersetzen(&bestand, treffer, alt, neu);
         if reihen.is_empty() {
-            self.melden(ZEILE_GEAENDERT, false, None);
+            self.melden(ZEILE_GEAENDERT.t(), false, None);
             return Task::none();
         }
         let zahl = reihen.len();
         let titel = if zahl == 1 {
-            format!("„{alt}“ → „{neu}“ in 1 Zeile")
+            trf!(
+                "„{alt}“ → „{neu}“ in 1 Zeile",
+                "“{alt}” → “{neu}” in 1 line"
+            )
         } else {
-            format!("„{alt}“ → „{neu}“ in {zahl} Zeilen")
+            trf!(
+                "„{alt}“ → „{neu}“ in {zahl} Zeilen",
+                "“{alt}” → “{neu}” in {zahl} lines"
+            )
         };
-        let unterzeile = format!(
-            "Ersetzt wird in den ausgewählten Zeilen, nur wo „{alt}“ als ganzes Wort steht, nie in Kurzschrift (∿). Vor dem Speichern wird eine Sicherung der vorigen Fassung angelegt; auf der offenen Seite holt Rückgängig die Zeile zurück. Eine Zeile, die nicht ging, bleibt offen: dort eine Lesart anklicken (oder eintippen + Enter), „unsicher“ oder „lassen“."
+        let unterzeile = trf!(
+            "Ersetzt wird in den ausgewählten Zeilen, nur wo „{alt}“ als ganzes Wort steht, nie in Kurzschrift (∿). Vor dem Speichern wird eine Sicherung der vorigen Fassung angelegt; auf der offenen Seite holt Rückgängig die Zeile zurück. Eine Zeile, die nicht ging, bleibt offen: dort eine Lesart anklicken (oder eintippen + Enter), „unsicher“ oder „lassen“.",
+            "Replacement happens in the selected lines, only where “{alt}” stands as a whole word, never in shorthand (∿). Before saving, a backup of the previous version is made; on the open page, Undo brings the line back. A line that did not work stays open: click a reading there (or type one + Enter), “unsure” or “leave”."
         );
         self.fund_oeffnen(
             tab,
@@ -946,7 +1001,7 @@ impl App {
                     Vorhaben {
                         erledigt: format!("✓ „{neu}“"),
                         meldung: None,
-                        nichts: ZEILE_GEAENDERT,
+                        nichts: ZEILE_GEAENDERT.t(),
                         aenderung: Aenderung::Ersetzen {
                             n,
                             alt: alt.to_owned(),
@@ -1013,7 +1068,7 @@ impl App {
                 Some(o) if o.rel == r.pfad => Some(o.seite.clone()),
                 _ => t.bestand.get(&r.pfad).cloned(),
             };
-            if let Some(seite) = seite {
+            if let Some(seite) = seite.filter(|s| !bilder::ohne_foto(s)) {
                 gruppen.push((r.pfad.clone(), seite, vec![(i, r.lage)]));
             }
         }
@@ -1083,7 +1138,7 @@ impl App {
                     && r.erledigt.is_none()
                     && !r.laeuft
                 {
-                    r.erledigt = Some("– gelassen".into());
+                    r.erledigt = Some(tr!("– gelassen", " – left as is").into());
                     r.fehler = None;
                     r.fehler_grund = None;
                     return self.fund_fertig_pruefen();
@@ -1093,7 +1148,7 @@ impl App {
                 if let Some(d) = self.fundstellen.as_mut() {
                     for r in &mut d.reihen {
                         if r.erledigt.is_none() && !r.laeuft {
-                            r.erledigt = Some("– gelassen".into());
+                            r.erledigt = Some(tr!("– gelassen", " – left as is").into());
                             r.fehler = None;
                             r.fehler_grund = None;
                         }
@@ -1126,7 +1181,7 @@ impl App {
                     .is_some_and(|d| d.nr == nr && d.offen() == 0)
                 {
                     self.fund_schliessen();
-                    self.melden(ALLE_ERLEDIGT, false, None);
+                    self.melden(ALLE_ERLEDIGT.t(), false, None);
                 }
             }
             Message::FundSeite { tab, rel, seite } => {
@@ -1165,9 +1220,16 @@ impl App {
         }
         let v = match &d.art {
             FundArt::GleicheStelle { .. } => Vorhaben {
-                erledigt: format!("✓ hier als „{lesung}“ übernommen"),
-                meldung: Some(format!("„{lesung}“ in {} übernommen", wo(r))),
-                nichts: STELLE_GEAENDERT,
+                erledigt: trf!(
+                    "✓ hier als „{lesung}“ übernommen",
+                    "✓ applied here as “{lesung}”"
+                ),
+                meldung: Some(trf!(
+                    "„{lesung}“ in {} übernommen",
+                    "“{lesung}” applied in {}",
+                    wo(r)
+                )),
+                nichts: STELLE_GEAENDERT.t(),
                 aenderung: Aenderung::Aufloesen {
                     n: r.n,
                     k: r.k,
@@ -1195,9 +1257,13 @@ impl App {
                     },
                 };
                 Vorhaben {
-                    erledigt: format!("✓ hier „{lesung}“"),
-                    meldung: Some(format!("„{lesung}“ in {} eingesetzt", wo(r))),
-                    nichts: ZEILE_GEAENDERT,
+                    erledigt: trf!("✓ hier „{lesung}“", "✓ here “{lesung}”"),
+                    meldung: Some(trf!(
+                        "„{lesung}“ in {} eingesetzt",
+                        "“{lesung}” inserted in {}",
+                        wo(r)
+                    )),
+                    nichts: ZEILE_GEAENDERT.t(),
                     aenderung,
                 }
             }
@@ -1221,9 +1287,9 @@ impl App {
             FundArt::GleicheStelle { .. } => None,
         };
         let v = Vorhaben {
-            erledigt: "◐ als unsicher gekennzeichnet".into(),
+            erledigt: tr!("◐ als unsicher gekennzeichnet", "◐ marked as unclear").into(),
             meldung: None,
-            nichts: NICHT_MOEGLICH,
+            nichts: NICHT_MOEGLICH.t(),
             aenderung: Aenderung::Unsicher {
                 n: r.n,
                 k: r.k,
@@ -1269,14 +1335,14 @@ impl App {
             return Task::batch([speichern, self.fund_weiter()]);
         }
         if laedt {
-            self.melden(SEITE_LAEDT, false, None);
+            self.melden(SEITE_LAEDT.t(), false, None);
             return Task::none();
         }
         // Eine Zeile im Feld der Liste erst mit „Fertig“ (ihr Wortpaar brächte ein neues
         // Angebot); eine offene Zeile der Spiegelseite wird übernommen wie in einer
         // Tipp-Pause (ohne Wortpaar, ihre Sitzung läuft weiter).
         if editor {
-            self.melden(ERST_FERTIG, false, None);
+            self.melden(ERST_FERTIG.t(), false, None);
             return Task::none();
         }
         if !self.spiegel_pause_uebernehmen_in(tab) {
@@ -1296,9 +1362,9 @@ impl App {
             return speichern;
         }
         let titel = match v.aenderung {
-            Aenderung::Aufloesen { .. } => "Lesart übernommen",
-            Aenderung::Unsicher { .. } => "Unsicher gelassen",
-            Aenderung::Ersetzen { .. } => "Ersetzt",
+            Aenderung::Aufloesen { .. } => tr!("Lesart übernommen", "Reading applied"),
+            Aenderung::Unsicher { .. } => tr!("Unsicher gelassen", "Left as unclear"),
+            Aenderung::Ersetzen { .. } => tr!("Ersetzt", "Replaced"),
         };
         o.schritt_abschliessen();
         o.aendern_als(titel, |s| *s = probe);
@@ -1442,7 +1508,7 @@ impl App {
             match (ergebnis, v) {
                 (Ok((zahl, _)), Some(v)) if zahl > 0 => folgen.push(self.fund_erledigt(i, v)),
                 (Ok(_), Some(v)) => self.fund_fehler(i, v.nichts, None),
-                (Err(e), _) => self.fund_fehler(i, NICHT_GESPEICHERT, Some(e)),
+                (Err(e), _) => self.fund_fehler(i, NICHT_GESPEICHERT.t(), Some(e)),
                 _ => {}
             }
         } else if let Some(l) = laufend {
@@ -1598,7 +1664,12 @@ fn markiert<'a>(text: &'a str, alt: &str) -> Element<'a, Message> {
     rich_text(teile).size(14).into()
 }
 
-fn reihe_ansicht<'a>(d: &'a FundstellenDialog, i: usize, r: &'a FundReihe) -> Element<'a, Message> {
+fn reihe_ansicht<'a>(
+    d: &'a FundstellenDialog,
+    i: usize,
+    r: &'a FundReihe,
+    ohne_foto: bool,
+) -> Element<'a, Message> {
     let (breite, hoehe) = if r.gross {
         (Length::Fill, 220.0)
     } else {
@@ -1627,7 +1698,7 @@ fn reihe_ansicht<'a>(d: &'a FundstellenDialog, i: usize, r: &'a FundReihe) -> El
             .padding([0, 5])
             .style(stil::foto_knopf(r.gross))
             .on_press(Message::FundGross(i)),
-        GROSS_TIPP,
+        GROSS_TIPP.t(),
     );
     let bildbox = stack![
         bild,
@@ -1642,13 +1713,17 @@ fn reihe_ansicht<'a>(d: &'a FundstellenDialog, i: usize, r: &'a FundReihe) -> El
 
     let mut ort = Row::new().spacing(6).align_y(Alignment::Center);
     if r.geprueft {
-        ort = ort.push(text("✓ geprüfte Seite ·").size(12).color(stil::GEDAEMPFT));
+        ort = ort.push(
+            text(tr!("✓ geprüfte Seite ·", "✓ reviewed page ·"))
+                .size(12)
+                .color(stil::GEDAEMPFT),
+        );
     }
     ort = ort.push(text(r.ort.as_str()).size(12).color(stil::GEDAEMPFT));
     let inhalt: Element<'a, Message> = if r.kurz {
         hinweis(
             text("∿").size(18).font(stil::MONO).color(stil::VIOLETT),
-            KURZ_TIPP,
+            KURZ_TIPP.t(),
         )
     } else {
         match &d.art {
@@ -1674,7 +1749,11 @@ fn reihe_ansicht<'a>(d: &'a FundstellenDialog, i: usize, r: &'a FundReihe) -> El
                 .color(stil::GRUEN),
         );
     } else if r.laeuft {
-        info_spalte = info_spalte.push(text("Wird gespeichert …").size(12).color(stil::GEDAEMPFT));
+        info_spalte = info_spalte.push(
+            text(tr!("Wird gespeichert …", "Saving …"))
+                .size(12)
+                .color(stil::GEDAEMPFT),
+        );
     } else {
         let mut knoepfe = Row::new().spacing(5).align_y(Alignment::Center);
         for (j, w) in r.wahl.iter().enumerate() {
@@ -1683,12 +1762,12 @@ fn reihe_ansicht<'a>(d: &'a FundstellenDialog, i: usize, r: &'a FundReihe) -> El
                     .padding([3, 9])
                     .style(stil::chip(j == 0))
                     .on_press(Message::FundLesart(i, j)),
-                format!("Hier „{w}“ übernehmen"),
+                trf!("Hier „{w}“ übernehmen", "Apply “{w}” here"),
             ));
         }
         if !r.kurz {
             knoepfe = knoepfe.push(
-                text_input(EIGENE_PLATZHALTER, &r.eigene)
+                text_input(EIGENE_PLATZHALTER.t(), &r.eigene)
                     .width(150)
                     .size(13)
                     .padding([4, 8])
@@ -1699,18 +1778,18 @@ fn reihe_ansicht<'a>(d: &'a FundstellenDialog, i: usize, r: &'a FundReihe) -> El
         }
         knoepfe = knoepfe
             .push(hinweis(
-                button(text("unsicher").size(13))
+                button(text(tr!("unsicher", "unsure")).size(13))
                     .padding([3, 10])
                     .style(unsicher_knopf)
                     .on_press(Message::FundUnsicher(i)),
-                UNSICHER_TIPP,
+                UNSICHER_TIPP.t(),
             ))
             .push(hinweis(
-                button(text("lassen").size(13))
+                button(text(tr!("lassen", "leave")).size(13))
                     .padding([3, 10])
                     .style(stil::knopf)
                     .on_press(Message::FundLassen(i)),
-                LASSEN_TIPP,
+                LASSEN_TIPP.t(),
             ));
         info_spalte = info_spalte.push(knoepfe.wrap().vertical_spacing(5));
     }
@@ -1724,7 +1803,9 @@ fn reihe_ansicht<'a>(d: &'a FundstellenDialog, i: usize, r: &'a FundReihe) -> El
         }
         info_spalte = info_spalte.push(z);
     }
-    let zeile: Element<'a, Message> = if r.gross {
+    let zeile: Element<'a, Message> = if ohne_foto {
+        info_spalte.into()
+    } else if r.gross {
         column![bildbox, info_spalte].spacing(8).into()
     } else {
         row![bildbox, info_spalte].spacing(12).into()
@@ -1738,7 +1819,10 @@ const LISTE_HOEHE: f32 = 380.0;
 const FELD_BREITE: f32 = 820.0;
 
 /// Tooltip ✕.
-pub const SCHLIESSEN_TIPP: &str = "Angebot schließen (Esc, wenn das Feld den Fokus hat)";
+pub const SCHLIESSEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Angebot schließen (Esc, wenn das Feld den Fokus hat)",
+    "Close suggestion (Esc when the field has focus)",
+);
 
 /// Das Feld „Fundstellen“: eine Karte unten rechts über dem Inhalt (R81: nicht modal, es
 /// nimmt nie den Fokus, Tippen und Diktat gehen weiter an Spiegelseite bzw. Feld). Nur im
@@ -1758,10 +1842,13 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
             aehnlich = true;
             liste = liste.push(
                 container(
-                    text("Gleiches Glossarzeichen, anders gelesen")
-                        .size(12)
-                        .font(stil::SANS_HALBFETT)
-                        .color(stil::GEDAEMPFT),
+                    text(tr!(
+                        "Gleiches Glossarzeichen, anders gelesen",
+                        "Same glossary character, read differently"
+                    ))
+                    .size(12)
+                    .font(stil::SANS_HALBFETT)
+                    .color(stil::GEDAEMPFT),
                 )
                 .padding([8, 0]),
             );
@@ -1769,11 +1856,15 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
         if i > 0 {
             liste = liste.push(linie());
         }
-        liste = liste.push(reihe_ansicht(d, i, r));
+        let ohne_foto = app
+            .projekt()
+            .and_then(|t| t.bestand.get(&r.pfad))
+            .is_some_and(bilder::ohne_foto);
+        liste = liste.push(reihe_ansicht(d, i, r, ohne_foto));
     }
     let offen = d.offen();
     let rest = if offen > 0 {
-        format!("noch {offen} offen")
+        trf!("noch {offen} offen", "{offen} still open")
     } else {
         String::new()
     };
@@ -1786,7 +1877,7 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
                 .padding([2, 8])
                 .style(stil::flach)
                 .on_press(Message::FundSchliessen),
-            SCHLIESSEN_TIPP,
+            SCHLIESSEN_TIPP.t(),
         ),
     ]
     .spacing(8)
@@ -1795,13 +1886,13 @@ pub fn ansicht(app: &App) -> Element<'_, Message> {
         space().width(Length::Fill),
         text(rest).size(13).color(stil::GEDAEMPFT),
         hinweis(
-            button(text("Alle lassen").size(13))
+            button(text(tr!("Alle lassen", "Leave all")).size(13))
                 .padding([5, 12])
                 .style(stil::knopf)
                 .on_press_maybe((offen > 0).then_some(Message::FundAlleLassen)),
-            ALLE_LASSEN_TIPP,
+            ALLE_LASSEN_TIPP.t(),
         ),
-        button(text("Schließen").size(13))
+        button(text(tr!("Schließen", "Close")).size(13))
             .padding([5, 12])
             .style(stil::knopf)
             .on_press(Message::FundSchliessen),

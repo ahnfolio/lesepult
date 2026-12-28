@@ -23,8 +23,17 @@ use crate::app::{App, Dialog, Message, Tab, Workspace};
 use crate::aufbereiten::AufbereitenNachricht as HausN;
 use crate::aufbereiten::uebergeben::UebergabeNachricht;
 use crate::kopplung::Quelle;
+use crate::task::blockierend_ergebnis;
 use crate::zusaetze::kontext::Kontext;
-use gestalt::{halbfett, hinweis, info, stil, t};
+use lesepult_kern::einstellungen::SprachWahl;
+use lesepult_kern::ort;
+use lesepult_kern::zusatz::ZusatzId;
+use sprache::{Sprache, Wort};
+
+use gestalt::{
+    einstellungs_schalter as schalter, einstellungs_titel as titel, einstellungs_zeile as zeile,
+    hinweis, stil, t,
+};
 
 /// Kleinste und größte Frist in Sekunden. Weniger als eine Sekunde meldet jeden
 /// langsamen Speicherort als hängend; mehr als zehn Minuten hieße, dass die App bei einem
@@ -33,7 +42,10 @@ pub const FRIST_MIN: u64 = 1;
 pub const FRIST_MAX: u64 = 600;
 
 /// Sichtbare Ablehnung einer ungültigen Frist.
-pub const FRIST_UNGUELTIG: &str = "Eine ganze Zahl von 1 bis 600 eingeben – nicht gespeichert.";
+pub const FRIST_UNGUELTIG: sprache::Wort = sprache::Wort::neu(
+    "Eine ganze Zahl von 1 bis 600 eingeben – nicht gespeichert.",
+    "Enter a whole number from 1 to 600 – not saved.",
+);
 
 /// Schriftgröße der Abschrift in Punkten.
 pub const SCHRIFT_MIN: u16 = 13;
@@ -45,7 +57,11 @@ pub fn schrift(e: &lesepult_kern::einstellungen::AppEinstellungen) -> f32 {
 }
 
 /// Die drei Bereiche des Kerns; danach kommen die Seiten der Zusätze.
-pub const KERN_BEREICHE: [&str; 3] = ["Allgemein", "Ansicht", "Projekt"];
+pub const KERN_BEREICHE: [Wort; 3] = [
+    Wort::neu("Allgemein", "General"),
+    Wort::neu("Ansicht", "View"),
+    Wort::neu("Projekt", "Project"),
+];
 
 /// Zustand des offenen Fensters.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -70,7 +86,7 @@ pub fn frist_lesen(eingabe: &str) -> Option<u64> {
 /// Namen der Bereiche: die des Kerns, dann je eingeschaltetem Zusatz mit eigener Seite
 /// dessen Name.
 pub fn bereiche(app: &App) -> Vec<&'static str> {
-    let mut namen = KERN_BEREICHE.to_vec();
+    let mut namen: Vec<&str> = KERN_BEREICHE.iter().map(|b| b.t()).collect();
     if let Some(p) = app.projekt() {
         let k = kontext(p);
         namen.extend(
@@ -105,6 +121,34 @@ impl App {
                     self.dialog = None;
                 }
             }
+            Message::EintraegeSchalten(an) => {
+                let Some(p) = self.projekt() else {
+                    return Task::none();
+                };
+                let (tab, projekt) = (p.id, p.projekt.clone());
+                let zeit = self.uhr.stempel();
+                return Task::perform(
+                    blockierend_ergebnis(move || {
+                        ort::eintraege_schalten(&projekt, an, &zeit).map_err(|e| e.to_string())
+                    }),
+                    move |ergebnis| Message::EintraegeGeschaltet { tab, ergebnis },
+                );
+            }
+            Message::EintraegeGeschaltet { tab, ergebnis } => match ergebnis {
+                Ok(namen) => {
+                    if let Some(p) = self.tab_mit_id(tab) {
+                        return p.zusaetze_setzen(namen);
+                    }
+                }
+                Err(e) => self.melden(
+                    trf!(
+                        "projekt.json nicht geändert: {e}",
+                        "projekt.json not changed: {e}"
+                    ),
+                    true,
+                    None,
+                ),
+            },
             Message::TastenkuerzelZeigen => self.nutzer_dialog(Dialog::Tastenkuerzel),
             Message::TastenkuerzelSchliessen => {
                 if self.dialog == Some(Dialog::Tastenkuerzel) {
@@ -116,8 +160,10 @@ impl App {
                 let start = self.einstellungen.programmordner.clone();
                 return Task::perform(
                     async move {
-                        let mut dialog = rfd::AsyncFileDialog::new()
-                            .set_title("Ordner der Python-App wählen (mit pruefen.py)");
+                        let mut dialog = rfd::AsyncFileDialog::new().set_title(tr!(
+                            "Ordner der Python-App wählen (mit pruefen.py)",
+                            "Choose the folder of the Python app (with pruefen.py)"
+                        ));
                         if let Some(s) = start {
                             dialog = dialog.set_directory(s);
                         }
@@ -136,7 +182,7 @@ impl App {
                 let frist = frist_lesen(&eingabe);
                 self.einstellungen_fenster.frist_eingabe = eingabe;
                 let Some(s) = frist else {
-                    self.einstellungen_fenster.frist_fehler = Some(FRIST_UNGUELTIG.into());
+                    self.einstellungen_fenster.frist_fehler = Some(FRIST_UNGUELTIG.t().into());
                     return Task::none();
                 };
                 self.einstellungen_fenster.frist_fehler = None;
@@ -160,6 +206,13 @@ impl App {
                     self.einstellungen.schriftgroesse = g;
                     let folgen = self.schrift_anwenden(f32::from(g));
                     return Task::batch([folgen, self.einstellungen_speichern()]);
+                }
+            }
+            Message::SpracheGewaehlt(wahl) => {
+                if wahl != self.einstellungen.sprache {
+                    self.einstellungen.sprache = wahl;
+                    self.sprache_anwenden();
+                    return self.einstellungen_speichern();
                 }
             }
             Message::MarkenStandard(an) => {
@@ -206,6 +259,20 @@ impl App {
         Task::none()
     }
 
+    /// Stellt die Oberfläche auf die gewählte Sprache um, unter macOS auch die Menüleiste.
+    pub(crate) fn sprache_anwenden(&mut self) {
+        let neu = match self.einstellungen.sprache {
+            SprachWahl::System => self.systemsprache,
+            SprachWahl::Deutsch => Sprache::Deutsch,
+            SprachWahl::Englisch => Sprache::Englisch,
+        };
+        if neu != sprache::aktuell() {
+            sprache::setzen(neu);
+            crate::menueleiste::sprache_geaendert();
+            self.aufbereiten_neu_uebersetzen();
+        }
+    }
+
     /// Sofort wirksam: neue Schriftgröße der Abschrift auf jeder offenen Seite. Die
     /// Zeilenhöhe folgt; im aktiven Tab bleibt oben dieselbe Zeile stehen, gekoppelt folgt
     /// die Liste dem Foto (die Kopplung rechnet mit der neuen Zeilenhöhe).
@@ -247,14 +314,6 @@ impl App {
     }
 }
 
-/// Überschrift eines Abschnitts mit ⓘ.
-fn titel<'a>(name: &'a str, tipp: &'a str) -> Element<'a, Message> {
-    row![halbfett(name, 15), info(tipp)]
-        .spacing(8)
-        .align_y(Alignment::Center)
-        .into()
-}
-
 /// Ein Pfad in Mono; ohne Pfad gedämpft `ohne`.
 fn pfad_text<'a>(pfad: Option<&std::path::Path>, ohne: &'a str) -> Element<'a, Message> {
     match pfad {
@@ -274,12 +333,25 @@ fn knopf<'a>(name: &'a str, nachricht: Option<Message>) -> Element<'a, Message> 
         .into()
 }
 
-/// Überschrift mit ⓘ links und einem Bedienelement rechts.
-fn zeile<'a>(name: &'a str, tipp: &'a str, rechts: Element<'a, Message>) -> Element<'a, Message> {
-    row![titel(name, tipp), space().width(Length::Fill), rechts]
-        .spacing(8)
-        .align_y(Alignment::Center)
-        .into()
+/// Eine Sprache zur Wahl. Die Namen der Sprachen stehen immer in der eigenen Sprache da,
+/// damit man auch aus einer fremden zurückfindet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SprachZeile(SprachWahl);
+
+const SPRACHEN: [SprachZeile; 3] = [
+    SprachZeile(SprachWahl::System),
+    SprachZeile(SprachWahl::Deutsch),
+    SprachZeile(SprachWahl::Englisch),
+];
+
+impl std::fmt::Display for SprachZeile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.0 {
+            SprachWahl::System => tr!("Wie das System", "Same as system"),
+            SprachWahl::Deutsch => "Deutsch",
+            SprachWahl::Englisch => "English",
+        })
+    }
 }
 
 /// Bereich „Allgemein“.
@@ -292,9 +364,12 @@ fn allgemein(app: &App) -> Element<'_, Message> {
     });
     if app.einstellungen_fehler.is_some() {
         c = c.push(
-            text("Die Einstellungsdatei ist nicht lesbar – Änderungen gelten nur bis zum Beenden.")
-                .size(13)
-                .color(stil::ROT),
+            text(tr!(
+                "Die Einstellungsdatei ist nicht lesbar – Änderungen gelten nur bis zum Beenden.",
+                "The settings file cannot be read – changes only apply until you quit."
+            ))
+            .size(13)
+            .color(stil::ROT),
         );
     }
     let frist = row![
@@ -304,19 +379,33 @@ fn allgemein(app: &App) -> Element<'_, Message> {
             .padding([5, 8])
             .width(80)
             .style(stil::feld),
-        t("Sekunden"),
+        t(tr!("Sekunden", "seconds")),
     ]
     .spacing(8)
     .align_y(Alignment::Center);
+    let sprache = pick_list(SPRACHEN, Some(SprachZeile(e.sprache)), |s| {
+        Message::SpracheGewaehlt(s.0)
+    })
+    .text_size(14)
+    .padding([4, 8]);
     c = c
         .push(zeile(
-            "Python-App",
-            "Ordner der Python-App (mit pruefen.py); ihre Projekte, Fotos und Arbeitsordner gelten auch hier.",
-            knopf("Wählen …", Some(Message::ProgrammordnerWaehlen)),
+            "Sprache / Language",
+            tr!(
+                "Sprache der Oberfläche. Abschriften und andere Inhalte bleiben, wie sie sind.",
+                "Language of the interface. Transcriptions and other content stay as they are."
+            ),
+            sprache.into(),
         ))
-        .push(pfad_text(e.programmordner.as_deref(), "nicht gefunden"))
+        .push(space().height(8))
+        .push(zeile(
+            tr!("Python-App", "Python app"),
+            tr!("Ordner der Python-App (mit pruefen.py); ihre Projekte, Fotos und Arbeitsordner gelten auch hier.", "Folder of the Python app (with pruefen.py); its projects, photos and working folders also apply here."),
+            knopf(tr!("Wählen …", "Choose …"), Some(Message::ProgrammordnerWaehlen)),
+        ))
+        .push(pfad_text(e.programmordner.as_deref(), tr!("nicht gefunden", "not found")))
         .push(hinweis(
-            button(t("Projekte aus der Python-App übernehmen"))
+            button(t(tr!("Projekte aus der Python-App übernehmen", "Import projects from the Python app")))
                 .padding([6, 12])
                 .style(stil::knopf)
                 .on_press_maybe(
@@ -324,34 +413,34 @@ fn allgemein(app: &App) -> Element<'_, Message> {
                         .is_some()
                         .then_some(Message::PythonProjekteUebernehmen),
                 ),
-            "Projekte aus einstellungen.json der Python-App unter „Zuletzt geöffnet“ holen",
+            tr!("Projekte aus einstellungen.json der Python-App unter „Zuletzt geöffnet“ holen", "Add the projects from the Python app’s einstellungen.json to “Recently opened”"),
         ))
         .push(space().height(8))
         .push(titel(
-            "Arbeitsordner",
-            "Arbeitskopien der Fotos (_bilder) und Sicherungen (_sicherung) für Projekte, die die Python-App nicht kennt; Projekte der Python-App nutzen deren Arbeitsordner.",
+            tr!("Arbeitsordner", "Working folder"),
+            tr!("Arbeitskopien der Fotos (_bilder) und Sicherungen (_sicherung) für Projekte, die die Python-App nicht kennt; Projekte der Python-App nutzen deren Arbeitsordner.", "Working copies of the photos (_bilder) and backups (_sicherung) for projects the Python app does not know; projects of the Python app use its working folder."),
         ))
         .push(pfad_text(Some(&app.arbeit_wurzel), ""))
         .push(space().height(8))
         .push(zeile(
-            "Nachschlagewerk (alle Projekte)",
-            "Gemeinsamer Ordner der Einträge für alle Projekte. Ohne Wahl sucht Lesepult ihn am üblichen Ort in der Nextcloud; angelegt wird er nie ungefragt.",
-            knopf("Wählen …", Some(Message::NachschlagenOrdnerWaehlen)),
+            tr!("Nachschlagewerk (alle Projekte)", "Reference (all projects)"),
+            tr!("Gemeinsamer Ordner der Einträge für alle Projekte. Ohne Wahl sucht Lesepult ihn am üblichen Ort in der Nextcloud; angelegt wird er nie ungefragt.", "Shared folder of the entries for all projects. If none is chosen, Lesepult looks in the usual place in Nextcloud; it is never created without asking."),
+            knopf(tr!("Wählen …", "Choose …"), Some(Message::NachschlagenOrdnerWaehlen)),
         ))
         .push(pfad_text(
             e.nachschlagewerk.as_deref(),
-            "nicht gewählt (wird gesucht)",
+            tr!("nicht gewählt (wird gesucht)", "not chosen (being searched for)"),
         ))
         .push(space().height(8))
         .push(zeile(
-            "Frist für den Speicherort",
-            "So lange wartet Lesepult auf Dateien (etwa in der Nextcloud), bevor es meldet, dass der Speicherort nicht antwortet. Ganze Sekunden von 1 bis 600.",
+            tr!("Frist für den Speicherort", "Time limit for the storage location"),
+            tr!("So lange wartet Lesepult auf Dateien (etwa in der Nextcloud), bevor es meldet, dass der Speicherort nicht antwortet. Ganze Sekunden von 1 bis 600.", "How long Lesepult waits for files (in Nextcloud, for example) before it reports that the storage location is not responding. Whole seconds from 1 to 600."),
             frist.into(),
         ))
         .push(space().height(8))
         .push(schalter(
-            "Nach neuen Fassungen suchen",
-            "Beim Start, höchstens einmal am Tag. Lesepult fragt dafür bei GitHub nach und schickt nichts über dich oder deine Projekte mit. Eingebaut wird eine neue Fassung nur auf Klick.",
+            tr!("Nach neuen Fassungen suchen", "Check for new versions"),
+            tr!("Beim Start, höchstens einmal am Tag. Lesepult fragt dafür bei GitHub nach und schickt nichts über dich oder deine Projekte mit. Eingebaut wird eine neue Fassung nur auf Klick.", "At startup, at most once a day. Lesepult asks GitHub for this and sends nothing about you or your projects. A new version is only installed when you click."),
             e.aktualisierung.suchen,
             Some(|an| Message::Aktualisierung(AktualisierungNachricht::SuchenBeimStart(an))),
         ));
@@ -361,25 +450,6 @@ fn allgemein(app: &App) -> Element<'_, Message> {
     scrollable(c).height(Length::Fill).into()
 }
 
-/// Ein Schalter mit Namen links und Tooltip.
-fn schalter<'a>(
-    name: &'a str,
-    tipp: &'a str,
-    an: bool,
-    nachricht: Option<fn(bool) -> Message>,
-) -> Element<'a, Message> {
-    row![
-        hinweis(t(name), tipp),
-        space().width(Length::Fill),
-        toggler(an)
-            .on_toggle_maybe(nachricht)
-            .size(18)
-            .style(stil::schalter),
-    ]
-    .align_y(Alignment::Center)
-    .into()
-}
-
 /// Bereich „Ansicht“.
 fn ansicht(app: &App) -> Element<'_, Message> {
     let e = &app.einstellungen;
@@ -387,8 +457,8 @@ fn ansicht(app: &App) -> Element<'_, Message> {
     column![
         row![
             hinweis(
-                t("Schriftgröße der Abschrift"),
-                "Schrift der Abschrift-Liste und des Feldes beim Bearbeiten (13 bis 20 Punkt, Standard 14); die Zeilen werden mit ihr höher. Die Spiegelseite nimmt ihre Größe aus dem Foto."
+                t(tr!("Schriftgröße der Abschrift", "Font size of the transcription")),
+                tr!("Schrift der Abschrift-Liste und des Feldes beim Bearbeiten (13 bis 20 Punkt, Standard 14); die Zeilen werden mit ihr höher. Die Spiegelseite nimmt ihre Größe aus dem Foto.", "Font of the transcription list and of the field while editing (13 to 20 points, default 14); the lines get taller with it. The facing page takes its size from the photo.")
             ),
             space().width(Length::Fill),
             pick_list(
@@ -401,14 +471,14 @@ fn ansicht(app: &App) -> Element<'_, Message> {
         ]
         .align_y(Alignment::Center),
         schalter(
-            "Markierungen im Foto",
-            "Zeilenmarkierung, Marken der unsicheren Stellen und Spaltenlinien im Foto (Ansicht › Markierungen schaltet sie je Seite um)",
+            tr!("Markierungen im Foto", "Markers in the photo"),
+            tr!("Zeilenmarkierung, Marken der unsicheren Stellen und Spaltenlinien im Foto (Ansicht › Markierungen schaltet sie je Seite um)", "Line marker, marks of the unclear passages and column lines in the photo (View › Markers switches them per page)"),
             e.marken,
             Some(Message::MarkenStandard),
         ),
         schalter(
-            "Foto und Abschrift gekoppelt",
-            "Standard für Projekte ohne eigene Wahl unter Ansicht › „Foto und Text gekoppelt“: Foto und Abschrift folgen einander",
+            tr!("Foto und Abschrift gekoppelt", "Photo and transcription linked"),
+            tr!("Standard für Projekte ohne eigene Wahl unter Ansicht › „Foto und Text gekoppelt“: Foto und Abschrift folgen einander", "Default for projects without their own choice under View › “Photo and text linked”: photo and transcription follow each other"),
             e.gekoppelt,
             Some(Message::KopplungStandard),
         ),
@@ -420,33 +490,47 @@ fn ansicht(app: &App) -> Element<'_, Message> {
 /// Bereich „Projekt“: Fotoordner des aktiven Projekts und seine Zusätze (nur Anzeige).
 fn projekt(app: &App) -> Element<'_, Message> {
     let Some(p) = app.projekt() else {
-        return t("Kein Projekt geöffnet.").style(stil::gedaempft).into();
+        return t(tr!("Kein Projekt geöffnet.", "No project open."))
+            .style(stil::gedaempft)
+            .into();
     };
     let ein = p.projekt.zusaetze_ein().ein;
-    let tipp = "Nur Anzeige: Solange die Python-App projekt.json liest, schaltet Lesepult Zusätze dort nicht um.";
+    let tipp = tr!(
+        "Nur Anzeige: Solange die Python-App projekt.json liest, schaltet Lesepult Zusätze dort nicht um.",
+        "Display only: as long as the Python app reads projekt.json, Lesepult does not switch add-ons there."
+    );
     let liste = crate::zusaetze::alle()
         .into_iter()
         .fold(Column::new().spacing(12), |c, z| {
             let an = ein.contains(&z.id());
+            let schalter = toggler(an).size(18).style(stil::schalter);
+            let schalter: Element<'_, Message> = if z.id() == ZusatzId::Eintraege {
+                hinweis(
+                    schalter.on_toggle(Message::EintraegeSchalten),
+                    tr!("Personen, Daten und andere Angaben zu den Zeilen festhalten, dazu der Bereich „Aufbereiten“. Beim Ausschalten bleiben vorhandene Einträge erhalten.", "Record people, dates and other details for the lines, plus the “Prepare entries” area. Existing entries are kept when you switch this off."),
+                )
+            } else {
+                hinweis(schalter, tipp)
+            };
             c.push(
                 row![
                     t(z.name()),
                     space().width(Length::Fill),
-                    hinweis(toggler(an).size(18).style(stil::schalter), tipp),
+                    schalter,
                 ]
                 .align_y(Alignment::Center),
             )
         });
     let fotos = column![
         zeile(
-            "Fotoordner",
-            "Ordner mit den Originalfotos dieses Projekts. Lesepult merkt ihn sich nur für diesen Rechner.",
+            tr!("Fotoordner", "Photo folder"),
+            tr!("Ordner mit den Originalfotos dieses Projekts. Lesepult merkt ihn sich nur für diesen Rechner.", "Folder with the original photos of this project. Lesepult remembers it for this computer only."),
             knopf(
-                "Wählen …",
+                tr!("Wählen …", "Choose …"),
                 Some(Message::Neu(crate::neu::NeuNachricht::OrdnerWaehlen)),
             ),
         ),
-        pfad_text(p.projekt.fotos.as_deref(), "nicht gewählt"),
+        pfad_text(p.projekt.fotos.as_deref(), tr!("nicht gewählt", "not chosen")),
     ]
     .spacing(8);
     let hausgeschichte = Workspace::fuer(p)
@@ -456,21 +540,21 @@ fn projekt(app: &App) -> Element<'_, Message> {
             let m = |n| Message::Aufbereiten(n);
             let knoepfe = Row::new()
                 .spacing(8)
-                .push(datei.map(|_| knopf("Entfernen", Some(m(HausN::HausEntfernen)))))
-                .push(knopf("Wählen …", Some(m(HausN::HausWaehlen))));
+                .push(datei.map(|_| knopf(tr!("Entfernen", "Remove"), Some(m(HausN::HausEntfernen)))))
+                .push(knopf(tr!("Wählen …", "Choose …"), Some(m(HausN::HausWaehlen))));
             column![
                 zeile(
                     "Hausgeschichte",
-                    "Projektdatei des Programms Hausgeschichte, falls du es benutzt. Lesepult liest daraus nur, welche Namen in einem Haus bekannt sind, und ändert sie nie. Gemerkt nur für diesen Rechner.",
+                    tr!("Projektdatei des Programms Hausgeschichte, falls du es benutzt. Lesepult liest daraus nur, welche Namen in einem Haus bekannt sind, und ändert sie nie. Gemerkt nur für diesen Rechner.", "Project file of the Hausgeschichte app, if you use it. Lesepult only reads which names are known in a house and never changes it. Remembered for this computer only."),
                     knoepfe.into(),
                 ),
-                pfad_text(datei.map(|d| d.as_path()), "nicht gewählt"),
+                pfad_text(datei.map(|d| d.as_path()), tr!("nicht gewählt", "not chosen")),
             ]
             .push(datei.map(|_| space().height(4)))
             .push(datei.map(|_| {
                 zeile(
-                    "KI darf Namen nachschlagen",
-                    "Nur wenn du eine KI mit Lesepult verbunden hast: Sie darf zu unsicher gelesenen Namen nachsehen, wer in diesem Haus bekannt ist, und dir einen Namen vorschlagen. Diese Namen gehen dabei an den Anbieter der KI. In die Abschrift kommt nur, was du in „Prüfen“ übernimmst.",
+                    tr!("KI darf Namen nachschlagen", "AI may look up names"),
+                    tr!("Nur wenn du eine KI mit Lesepult verbunden hast: Sie darf zu unsicher gelesenen Namen nachsehen, wer in diesem Haus bekannt ist, und dir einen Namen vorschlagen. Diese Namen gehen dabei an den Anbieter der KI. In die Abschrift kommt nur, was du in „Prüfen“ übernimmst.", "Only if you have connected an AI to Lesepult: for names read as unclear, it may look up who is known in this house and suggest a name to you. These names are then sent to the AI’s provider. Only what you accept in “Review” goes into the transcription."),
                     toggler(app.einstellungen.ki_darf_nachschlagen(&p.projekt.daten))
                         .size(18)
                         .style(stil::schalter)
@@ -481,8 +565,8 @@ fn projekt(app: &App) -> Element<'_, Message> {
             .push(datei.map(|_| space().height(4)))
             .push(datei.map(|_| {
                 zeile(
-                    "Änderungen automatisch übergeben",
-                    "Nach jeder Änderung schreibt Lesepult die Übergabedatei neben die Projektdatei. Der Wortlaut der Abschrift, Fotos und ungelesene Kurzschrift sind nie dabei.",
+                    tr!("Änderungen automatisch übergeben", "Hand over changes automatically"),
+                    tr!("Nach jeder Änderung schreibt Lesepult die Übergabedatei neben die Projektdatei. Der Wortlaut der Abschrift, Fotos und ungelesene Kurzschrift sind nie dabei.", "After every change, Lesepult writes the handover file next to the project file. The wording of the transcription, photos and unread shorthand are never included."),
                     toggler(app.einstellungen.uebergibt_automatisch(&p.projekt.daten))
                         .size(18)
                         .style(stil::schalter)

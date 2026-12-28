@@ -21,7 +21,7 @@ use crate::weitergabe::WeitergabeNachricht;
 /// Kennungen aller eigenen Einträge (Standardeinträge wie „Dienste“ kommen von macOS).
 /// „Beenden“ ist ein eigener Eintrag, damit es wie das Schließen des Fensters erst
 /// speichert und auf das Ergebnis wartet (R38, R41).
-pub const IDS: [&str; 33] = [
+pub const IDS: [&str; 34] = [
     "beenden",
     "einstellungen",
     "oeffnen",
@@ -34,6 +34,7 @@ pub const IDS: [&str; 33] = [
     "rueckgaengig",
     "wiederholen",
     "suchen",
+    "eintragsarten",
     "ansicht-seiten",
     "ansicht-abschreiben",
     "ansicht-pruefen",
@@ -94,6 +95,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "rueckgaengig" => Message::Rueckgaengig,
         "wiederholen" => Message::Wiederholen,
         "suchen" => Message::SucheFokus,
+        "eintragsarten" => Message::Eintragsarten(crate::eintragsarten::ArtenNachricht::Oeffnen),
         "ansicht-seiten" => Message::WorkspaceWaehlen(Workspace::Seiten),
         "ansicht-abschreiben" => Message::WorkspaceWaehlen(Workspace::Abschreiben),
         "ansicht-pruefen" => Message::WorkspaceWaehlen(Workspace::Pruefen),
@@ -125,6 +127,12 @@ pub fn nachricht(id: &str) -> Option<Message> {
 pub fn einrichten() {
     #[cfg(target_os = "macos")]
     macos::einrichten();
+}
+
+/// Baut die eingerichtete Leiste in der neuen Sprache auf.
+pub fn sprache_geaendert() {
+    #[cfg(target_os = "macos")]
+    macos::neu_bauen();
 }
 
 /// Steht das Menü in der Systemleiste?
@@ -200,6 +208,16 @@ mod macos {
         if aktiv() || std::thread::current().name() != Some("main") {
             return;
         }
+        aufbauen();
+    }
+
+    pub fn neu_bauen() {
+        if aktiv() && std::thread::current().name() == Some("main") {
+            aufbauen();
+        }
+    }
+
+    fn aufbauen() {
         match bauen() {
             Ok(griffe) => {
                 griffe._menue.init_for_nsapp();
@@ -215,39 +233,76 @@ mod macos {
         let ueber = AboutMetadata {
             name: Some("Lesepult".into()),
             version: Some(env!("CARGO_PKG_VERSION").into()),
-            comments: Some("Abschriften am Foto prüfen".into()),
+            comments: Some(
+                tr!(
+                    "Abschriften am Foto prüfen",
+                    "Check transcriptions against the photo"
+                )
+                .into(),
+            ),
             ..Default::default()
         };
         let app = Submenu::with_items(
             "Lesepult",
             true,
             &[
-                &PredefinedMenuItem::about(Some("Über Lesepult"), Some(ueber)),
+                &PredefinedMenuItem::about(
+                    Some(tr!("Über Lesepult", "About Lesepult")),
+                    Some(ueber),
+                ),
                 &trenner(),
-                &eintrag("einstellungen", "Einstellungen …", Some("CmdOrCtrl+,")),
+                &eintrag(
+                    "einstellungen",
+                    tr!("Einstellungen …", "Settings …"),
+                    Some("CmdOrCtrl+,"),
+                ),
                 &trenner(),
-                &PredefinedMenuItem::services(Some("Dienste")),
+                &PredefinedMenuItem::services(Some(tr!("Dienste", "Services"))),
                 &trenner(),
-                &PredefinedMenuItem::hide(Some("Lesepult ausblenden")),
-                &PredefinedMenuItem::hide_others(Some("Andere ausblenden")),
-                &PredefinedMenuItem::show_all(Some("Alle einblenden")),
+                &PredefinedMenuItem::hide(Some(tr!("Lesepult ausblenden", "Hide Lesepult"))),
+                &PredefinedMenuItem::hide_others(Some(tr!("Andere ausblenden", "Hide Others"))),
+                &PredefinedMenuItem::show_all(Some(tr!("Alle einblenden", "Show All"))),
                 &trenner(),
-                &eintrag("beenden", "Lesepult beenden", Some("CmdOrCtrl+Q")),
+                &eintrag(
+                    "beenden",
+                    tr!("Lesepult beenden", "Quit Lesepult"),
+                    Some("CmdOrCtrl+Q"),
+                ),
             ],
         )?;
 
-        let exportieren = eintrag("exportieren", "Exportieren …", Some("CmdOrCtrl+E"));
-        let weitergeben = eintrag("weitergeben", "Projekt weitergeben …", None);
-        let schliessen = eintrag("tab-schliessen", "Projekt schließen", Some("CmdOrCtrl+W"));
+        let exportieren = eintrag(
+            "exportieren",
+            tr!("Exportieren …", "Export …"),
+            Some("CmdOrCtrl+E"),
+        );
+        let weitergeben = eintrag(
+            "weitergeben",
+            tr!("Projekt weitergeben …", "Share project …"),
+            None,
+        );
+        let schliessen = eintrag(
+            "tab-schliessen",
+            tr!("Projekt schließen", "Close project"),
+            Some("CmdOrCtrl+W"),
+        );
         let datei = Submenu::with_items(
-            "Datei",
+            tr!("Datei", "File"),
             true,
             &[
-                &eintrag("neues-projekt", "Neues Projekt …", None),
-                &eintrag("oeffnen", "Öffnen …", Some("CmdOrCtrl+O")),
-                &eintrag("paket-einlesen", "Projektdatei einlesen …", None),
+                &eintrag(
+                    "neues-projekt",
+                    tr!("Neues Projekt …", "New project …"),
+                    None,
+                ),
+                &eintrag("oeffnen", tr!("Öffnen …", "Open …"), Some("CmdOrCtrl+O")),
+                &eintrag(
+                    "paket-einlesen",
+                    tr!("Projektdatei einlesen …", "Import project file …"),
+                    None,
+                ),
                 &trenner(),
-                &eintrag("datei-ansicht", "Datei-Ansicht", None),
+                &eintrag("datei-ansicht", tr!("Datei-Ansicht", "File view"), None),
                 &exportieren,
                 &weitergeben,
                 &trenner(),
@@ -255,22 +310,34 @@ mod macos {
             ],
         )?;
 
-        let zurueck = eintrag("rueckgaengig", "Rückgängig", Some("CmdOrCtrl+Z"));
-        let vor = eintrag("wiederholen", "Wiederholen", Some("CmdOrCtrl+Shift+Z"));
-        let suchen = eintrag("suchen", "Suchen", Some("CmdOrCtrl+Shift+F"));
+        let zurueck = eintrag(
+            "rueckgaengig",
+            tr!("Rückgängig", "Undo"),
+            Some("CmdOrCtrl+Z"),
+        );
+        let vor = eintrag(
+            "wiederholen",
+            tr!("Wiederholen", "Redo"),
+            Some("CmdOrCtrl+Shift+Z"),
+        );
+        let suchen = eintrag("suchen", tr!("Suchen", "Search"), Some("CmdOrCtrl+Shift+F"));
         // Task 25a: Untermenü „Zeile“ (ohne Kürzel in der Leiste: Alt+↑/↓ und Entf gehören
         // der Liste, Cmd+⇧+Enter dem Feld).
         let zeile_eintraege = [
-            eintrag("zeile-darueber", "Zeile darüber", None),
-            eintrag("zeile-darunter", "Zeile darunter", None),
-            eintrag("zeile-teilen", "Zeile teilen", None),
-            eintrag("zeile-zusammenfuehren", "Mit nächster zusammenführen", None),
-            eintrag("zeile-nach-oben", "Nach oben", None),
-            eintrag("zeile-nach-unten", "Nach unten", None),
-            eintrag("zeile-loeschen", "Zeile löschen", None),
+            eintrag("zeile-darueber", tr!("Zeile darüber", "Line above"), None),
+            eintrag("zeile-darunter", tr!("Zeile darunter", "Line below"), None),
+            eintrag("zeile-teilen", tr!("Zeile teilen", "Split line"), None),
+            eintrag(
+                "zeile-zusammenfuehren",
+                tr!("Mit nächster zusammenführen", "Merge with next"),
+                None,
+            ),
+            eintrag("zeile-nach-oben", tr!("Nach oben", "Move up"), None),
+            eintrag("zeile-nach-unten", tr!("Nach unten", "Move down"), None),
+            eintrag("zeile-loeschen", tr!("Zeile löschen", "Delete line"), None),
         ];
         let zeile = Submenu::with_items(
-            "Zeile",
+            tr!("Zeile", "Line"),
             true,
             &[
                 &zeile_eintraege[0],
@@ -288,11 +355,12 @@ mod macos {
         // Task 25d: Erkennung mit Vorschau (gesperrt meldet die App den Grund).
         let felder = eintrag(
             "felder-erkennen",
-            crate::layout_vorschau::ERKENNEN_TEXT,
+            crate::layout_vorschau::ERKENNEN_TEXT.t(),
             None,
         );
+        let arten = eintrag("eintragsarten", crate::eintragsarten::MENUE_TEXT.t(), None);
         let bearbeiten = Submenu::with_items(
-            "Bearbeiten",
+            tr!("Bearbeiten", "Edit"),
             true,
             &[
                 &zurueck,
@@ -300,33 +368,73 @@ mod macos {
                 &trenner(),
                 &zeile,
                 &felder,
+                &arten,
                 &trenner(),
                 &suchen,
             ],
         )?;
 
         let ansichten = [
-            eintrag("ansicht-seiten", "Seiten", Some("CmdOrCtrl+1")),
-            eintrag("ansicht-abschreiben", "Abschreiben", Some("CmdOrCtrl+2")),
-            eintrag("ansicht-pruefen", "Prüfen", Some("CmdOrCtrl+3")),
-            eintrag("ansicht-aufbereiten", "Aufbereiten", Some("CmdOrCtrl+4")),
+            eintrag(
+                "ansicht-seiten",
+                tr!("Seiten", "Pages"),
+                Some("CmdOrCtrl+1"),
+            ),
+            eintrag(
+                "ansicht-abschreiben",
+                tr!("Abschreiben", "Transcribe"),
+                Some("CmdOrCtrl+2"),
+            ),
+            eintrag(
+                "ansicht-pruefen",
+                tr!("Prüfen", "Review"),
+                Some("CmdOrCtrl+3"),
+            ),
+            eintrag(
+                "ansicht-aufbereiten",
+                tr!("Aufbereiten", "Prepare entries"),
+                Some("CmdOrCtrl+4"),
+            ),
         ];
         let schalter = [
-            eintrag("markierungen", "Markierungen", None),
-            eintrag("gekoppelt", "Gekoppelt", None),
-            eintrag("einpassen", "Einpassen", None),
+            eintrag("markierungen", tr!("Markierungen", "Markers"), None),
+            eintrag("gekoppelt", tr!("Gekoppelt", "Linked"), None),
+            eintrag("einpassen", tr!("Einpassen", "Fit"), None),
             // Task 25g: Spiegelseite ↔ Liste, Foto hinter der Spiegelseite.
-            eintrag("spiegelseite", "Spiegelseite / Liste", None),
-            eintrag("durchscheinen", "Foto durchscheinen", None),
+            eintrag(
+                "spiegelseite",
+                tr!("Spiegelseite / Liste", "Facing page / list"),
+                None,
+            ),
+            eintrag(
+                "durchscheinen",
+                tr!("Foto durchscheinen", "Show photo through text"),
+                None,
+            ),
             // Task 25j: Tisch, Tuch und Nachbarseiten im Foto blass überdecken.
-            eintrag("unterlage", "Unterlage ausblenden", None),
+            eintrag(
+                "unterlage",
+                tr!("Unterlage ausblenden", "Hide background"),
+                None,
+            ),
             // Task 25o: was früher Knöpfe der Werkzeugleiste waren.
-            eintrag("felder-zeigen", "Felder und Zeilen im Foto zeigen", None),
-            eintrag("inspektor", "Inspektor in „Abschreiben“", None),
-            eintrag("nachschlagen", "Nachschlagen", None),
+            eintrag(
+                "felder-zeigen",
+                tr!(
+                    "Felder und Zeilen im Foto zeigen",
+                    "Show regions and lines in the photo"
+                ),
+                None,
+            ),
+            eintrag(
+                "inspektor",
+                tr!("Inspektor in „Abschreiben“", "Inspector in “Transcribe”"),
+                None,
+            ),
+            eintrag("nachschlagen", tr!("Nachschlagen", "Reference"), None),
         ];
         let ansicht = Submenu::with_items(
-            "Ansicht",
+            tr!("Ansicht", "View"),
             true,
             &[
                 &ansichten[0],
@@ -346,31 +454,39 @@ mod macos {
                 &schalter[7],
                 &schalter[8],
                 &trenner(),
-                &PredefinedMenuItem::fullscreen(Some("Vollbild")),
+                &PredefinedMenuItem::fullscreen(Some(tr!("Vollbild", "Full screen"))),
             ],
         )?;
 
         let fenster = Submenu::with_items(
-            "Fenster",
+            tr!("Fenster", "Window"),
             true,
             &[
-                &PredefinedMenuItem::minimize(Some("Im Dock ablegen")),
-                &PredefinedMenuItem::maximize(Some("Zoomen")),
+                &PredefinedMenuItem::minimize(Some(tr!("Im Dock ablegen", "Minimize"))),
+                &PredefinedMenuItem::maximize(Some(tr!("Zoomen", "Zoom"))),
             ],
         )?;
         fenster.set_as_windows_menu_for_nsapp();
         let hilfe = Submenu::with_items(
-            "Hilfe",
+            tr!("Hilfe", "Help"),
             true,
             &[
-                &eintrag(super::ID_TASTENKUERZEL, "Tastenkürzel", None),
-                &eintrag(super::ID_NEUE_FASSUNG, "Nach neuer Fassung suchen", None),
+                &eintrag(
+                    super::ID_TASTENKUERZEL,
+                    tr!("Tastenkürzel", "Keyboard shortcuts"),
+                    None,
+                ),
+                &eintrag(
+                    super::ID_NEUE_FASSUNG,
+                    tr!("Nach neuer Fassung suchen", "Check for new version"),
+                    None,
+                ),
             ],
         )?;
         hilfe.set_as_help_menu_for_nsapp();
 
         let menue = Menu::with_items(&[&app, &datei, &bearbeiten, &ansicht, &fenster, &hilfe])?;
-        let mut projekt = vec![exportieren, weitergeben, schliessen, suchen, felder];
+        let mut projekt = vec![exportieren, weitergeben, schliessen, suchen, felder, arten];
         projekt.extend(zeile_eintraege);
         projekt.extend(ansichten);
         projekt.extend(schalter);
@@ -393,13 +509,13 @@ mod macos {
             };
             z.set_enabled(zurueck.is_some());
             z.set_text(match zurueck {
-                Some(was) => format!("Rückgängig: {was}"),
-                None => "Rückgängig".into(),
+                Some(was) => trf!("Rückgängig: {was}", "Undo: {was}"),
+                None => tr!("Rückgängig", "Undo").into(),
             });
             v.set_enabled(vor.is_some());
             v.set_text(match vor {
-                Some(was) => format!("Wiederholen: {was}"),
-                None => "Wiederholen".into(),
+                Some(was) => trf!("Wiederholen: {was}", "Redo: {was}"),
+                None => tr!("Wiederholen", "Redo").into(),
             });
             for e in projekt {
                 e.set_enabled(projekt_offen);

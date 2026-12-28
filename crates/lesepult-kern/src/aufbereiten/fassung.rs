@@ -1,15 +1,15 @@
 //! Die ganze aufbereitete Fassung: aus Abschrift, Regeln und Antworten errechnet, nie
 //! gespeichert.
 
-use super::abkuerzungen::{Abkuerzung, Festgelegt, beruf, sammeln, vorname};
-use super::antworten::{Ablage, Antwort, AntwortArt, GemeintFeld};
+use super::abkuerzungen::{Abkuerzung, Festgelegt, beruf, gebaeude, sammeln, vorname};
+use super::antworten::{Ablage, Antwort, AntwortArt, GemeintFeld, gleiche_stelle};
 use super::besitzer::Besitzerbestand;
 use super::erschliessen::{Hausfund, hauptperson, haus_erschliessen, voller_name};
 use super::gemeint::{Gemeint, Grund, Sicherheit, antwort_anwenden, wie_geschrieben};
 use super::geschrieben::{
     Angabe, GeschriebenePerson, GeschriebenerEintrag, Herkunft, eintraege_lesen_mit,
 };
-use super::haushalt::{Wohnt, ist_taeufling, wohnt};
+use super::haushalt::{Wohnt, ist_taeufling, wohnt_nach};
 use super::hausnummer::hausnummer;
 use super::namen::{Namensgruppe, familienname, familiennamen, gleicher_name};
 use super::personen::{Mensch, zusammenfassen};
@@ -38,7 +38,7 @@ pub struct AufbereitetePerson {
 impl AufbereitetePerson {
     pub fn anzeige(&self) -> String {
         let teile = [&self.vorname.wert, &self.name.wert];
-        if ist_taeufling(&self.ort.rolle) && self.vorname.wert.is_none() {
+        if ist_taeufling(&self.geschrieben.rolle) && self.vorname.wert.is_none() {
             return match &self.name.wert {
                 Some(n) if !self.name.vermutet => format!("Kind {n} (ohne Vornamen)"),
                 _ => "Kind (ohne Namen)".into(),
@@ -60,6 +60,8 @@ pub struct Aufbereitet {
     pub zaehlung: Gemeint,
     pub datum: Gemeint,
     pub personen: Vec<AufbereitetePerson>,
+    /// Zu jeder Angabe in [`GeschriebenerEintrag::gebaeude`], was gemeint ist.
+    pub gebaeude: Vec<Gemeint>,
     /// Häuser, die in Frage kommen, wenn keines dasteht.
     pub hausfunde: Vec<Hausfund>,
 }
@@ -159,14 +161,15 @@ impl<'a> Antworten<'a> {
         self.0
             .get(&(o.rel.as_str(), o.id.as_str()))?
             .iter()
-            .rfind(|a| a.feld == feld && a.person.as_ref().map(|(n, r)| (*n, r.as_str())) == person)
+            .rfind(|a| a.feld == feld && gleiche_stelle(feld, a.person.as_ref(), person))
             .copied()
     }
 }
 
+pub(super) static ISO: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\d{4}(-(0\d|1[0-2])(-([0-2]\d|3[01]))?)?$").unwrap());
+
 fn datum(e: &GeschriebenerEintrag, a: Option<&Antwort>) -> Gemeint {
-    static ISO: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^\d{4}(-(0\d|1[0-2])(-([0-2]\d|3[01]))?)?$").unwrap());
     let g = &e.datum;
     let roh = if ISO.is_match(&g.text) || g.herkunft == Herkunft::Abweichend {
         wie_geschrieben(g)
@@ -186,7 +189,11 @@ fn kind_ergaenzen(e: &mut Aufbereitet) {
     if e.geschrieben.art != "Taufe" {
         return;
     }
-    if !e.personen.iter().any(|p| ist_taeufling(&p.ort.rolle)) {
+    if !e
+        .personen
+        .iter()
+        .any(|p| ist_taeufling(&p.geschrieben.rolle))
+    {
         let ort = PersonOrt {
             eintrag: e.geschrieben.ort.clone(),
             platz: OHNE_PLATZ,
@@ -195,6 +202,11 @@ fn kind_ergaenzen(e: &mut Aufbereitet) {
         let leer = Gemeint::klar("", Grund::WieGeschrieben);
         e.personen.push(AufbereitetePerson {
             geschrieben: GeschriebenePerson {
+                id: None,
+                rolle: ort.rolle.clone(),
+                rolle_name: ort.rolle.clone(),
+                folge: None,
+                werte: Vec::new(),
                 ort: ort.clone(),
                 bezeichnung: Angabe::default(),
                 vorname: Angabe::default(),
@@ -213,7 +225,7 @@ fn kind_ergaenzen(e: &mut Aufbereitet) {
     let vater = e
         .personen
         .iter()
-        .find(|p| p.ort.rolle.eq_ignore_ascii_case("vater"));
+        .find(|p| p.geschrieben.rolle.eq_ignore_ascii_case("vater"));
     let Some(vom_vater) = vater.filter(|v| v.name.wert.is_some()).map(|v| Gemeint {
         grund: Grund::VomVater,
         sicherheit: Sicherheit::Klar,
@@ -224,7 +236,7 @@ fn kind_ergaenzen(e: &mut Aufbereitet) {
         return;
     };
     for p in &mut e.personen {
-        if ist_taeufling(&p.ort.rolle)
+        if ist_taeufling(&p.geschrieben.rolle)
             && p.name.wert.is_none()
             && p.name.sicherheit == Sicherheit::Klar
             && p.name.grund != Grund::Nutzer
@@ -239,7 +251,9 @@ impl Fassung {
     pub fn umbenennen(&mut self, rel: &str, ids: &[(String, String)]) {
         let eintraege = self.eintraege.iter_mut().flat_map(|e| {
             let personen = e.personen.iter_mut().map(|p| &mut p.ort.eintrag);
-            personen.chain([&mut e.geschrieben.ort])
+            let g = &mut e.geschrieben;
+            let gebaeude = g.gebaeude.iter_mut().map(|(o, _)| &mut o.eintrag);
+            personen.chain(gebaeude).chain([&mut g.ort])
         });
         let menschen = self.menschen.iter_mut().flat_map(|m| &mut m.nennungen);
         let orte = eintraege.chain(menschen.map(|n| &mut n.eintrag));
@@ -272,7 +286,7 @@ pub fn berechnen(
             .eintrag(o, GemeintFeld::Aufnahme)
             .map(|a| a.art != AntwortArt::Abgelehnt)
     };
-    let geschrieben = eintraege_lesen_mit(bestand, &aufnahme, &|o, person, feld| {
+    let geschrieben = eintraege_lesen_mit(bestand, &ablage.arten, &aufnahme, &|o, person, feld| {
         antworten
             .finden(o, person, feld)
             .filter(|a| a.art != AntwortArt::Abgelehnt && a.geschrieben.is_empty())
@@ -317,7 +331,7 @@ pub fn berechnen(
                             GemeintFeld::Name,
                         ),
                         beruf: fertig(beruf(&p.beruf, regeln), &p.beruf, GemeintFeld::Beruf),
-                        wohnt: im_haus.unwrap_or_else(|| wohnt(&e.art, &p.ort.rolle, &e)),
+                        wohnt: im_haus.unwrap_or_else(|| wohnt_nach(&ablage.arten, &e, p)),
                         geschrieben: p.clone(),
                     }
                 })
@@ -327,6 +341,12 @@ pub fn berechnen(
                 &e.hausnummer,
                 antworten.eintrag(&e.ort, GemeintFeld::Hausnummer),
             );
+            let gebaeude = (e.gebaeude.iter())
+                .map(|(o, a)| {
+                    let antwort = antworten.person(o, GemeintFeld::Gebaeude);
+                    antwort_anwenden(gebaeude(a, regeln), a, antwort)
+                })
+                .collect();
             // Wo nichts dasteht, bleibt auch eine Antwort eine Vermutung.
             nummer.vermutet |= ohne_nummer(&e) && nummer.wert.is_some();
             let mut a = Aufbereitet {
@@ -334,6 +354,7 @@ pub fn berechnen(
                 hausnummer: nummer,
                 zaehlung: Gemeint::klar("", Grund::WieGeschrieben),
                 personen,
+                gebaeude,
                 hausfunde: Vec::new(),
                 geschrieben: e,
             };
@@ -354,7 +375,7 @@ pub fn berechnen(
             continue;
         };
         let liste = paare.entry(gruppe(&a.geschrieben)).or_default();
-        for p in a.personen.iter().filter(|p| p.wohnt == Wohnt::Ja) {
+        for p in a.personen.iter().filter(|p| p.wohnt.im_haus()) {
             let n = &p.name;
             if let Some(name) = n
                 .wert

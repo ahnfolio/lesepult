@@ -15,9 +15,11 @@ use super::haushalt::{Wohnt, ist_ehepartner, ist_taeufling, ist_verstorben};
 use super::kennungen::{Kennungen, OhneId, Zuordnung};
 use super::personen::{Mensch, gemeinte_hausperson, geschrieben, getrennte, nennungen};
 use super::regelwerk::{Genannt, Gruppenantwort, Hausverweis, Regelwerk};
+use super::uebergabe_arten::{Eigenes, beschreibung, braucht_neues_format};
 use super::vergleich::FallArt;
 use super::zaehlung::jahr;
 use crate::datei::{Lesefehler, lesen};
+use crate::eintragsarten::Arten;
 use crate::format::formatieren;
 use crate::ort::Projekt;
 use crate::speichern::{SpeicherFehler, sperre_benennen, umbenennen_wiederholt};
@@ -30,6 +32,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const FORMAT: &str = "lesepult-aufbereitung/1";
+/// Mit eigenen Eintragsarten. Ohne sie bleibt es bei [`FORMAT`], damit dort niemand etwas
+/// aktualisieren muss.
+const FORMAT_ARTEN: &str = "lesepult-aufbereitung/2";
 /// So endet jede Übergabedatei.
 pub const ENDUNG: &str = ".aufbereitung.json";
 
@@ -38,6 +43,7 @@ pub struct Auftrag<'a> {
     /// Immer die des ganzen Projekts.
     pub fassung: &'a Fassung,
     pub regeln: &'a Regelwerk,
+    pub arten: &'a Arten,
     pub besitzer: Option<&'a Besitzerbestand>,
     pub titel: &'a str,
     /// Bänder; `None` heißt alles.
@@ -78,6 +84,8 @@ pub struct Zahlen {
     pub haeuser_vermutet: usize,
     /// Einträge, in denen etwas zu prüfen ist.
     pub pruefen: usize,
+    /// Die Datei beschreibt eigene Eintragsarten; das liest nicht jede Hausgeschichte.
+    pub eigene_arten: bool,
 }
 
 /// Band und Seite; Seiten direkt im Abschriftordner haben keinen Band.
@@ -86,12 +94,16 @@ fn fundstelle(rel: &str) -> (&str, &str) {
     (band, seite.strip_suffix(".json").unwrap_or(seite))
 }
 
-fn text(t: &str) -> Value {
+pub(super) fn text(t: &str) -> Value {
     if t.is_empty() { Value::Null } else { t.into() }
 }
 
 fn wert(g: &Gemeint) -> Value {
     g.wert.as_deref().map_or(Value::Null, text)
+}
+
+pub(super) fn ist_datum(t: &str) -> bool {
+    super::fassung::ISO.is_match(t)
 }
 
 /// Warum hier noch jemand nachsehen soll.
@@ -109,7 +121,7 @@ fn pruefgrund(g: &Gemeint) -> Option<String> {
 }
 
 #[derive(Default)]
-struct Pruefen(Vec<Value>);
+pub(super) struct Pruefen(pub(super) Vec<Value>);
 
 impl Pruefen {
     fn dazu(&mut self, feld: &str, grund: impl Into<Option<String>>) {
@@ -118,8 +130,12 @@ impl Pruefen {
         }
     }
 
+    pub(super) fn gemeint(&mut self, feld: &str, g: &Gemeint) {
+        self.dazu(feld, pruefgrund(g));
+    }
+
     /// Angaben, die nur geschrieben weitergehen.
-    fn angabe(&mut self, feld: &str, a: &Angabe) {
+    pub(super) fn angabe(&mut self, feld: &str, a: &Angabe) {
         if a.herkunft == Herkunft::Ungelesen {
             self.dazu(feld, Grund::Ungelesen.als_text());
         } else if a.unsicher {
@@ -206,8 +222,9 @@ struct Familie<'a> {
 impl<'a> Familie<'a> {
     fn eine(&self, passt: impl Fn(Art, Option<Kind>) -> bool) -> Option<&'a PersonOrt> {
         let mut treffer = self.personen.iter().filter(|p| {
-            let art = rollenart(self.art, &p.ort.rolle);
-            let kind = matches!(art, Art::Vater | Art::Mutter).then(|| kind_von(&p.ort.rolle));
+            let art = rollenart(self.art, &p.geschrieben.rolle);
+            let kind =
+                matches!(art, Art::Vater | Art::Mutter).then(|| kind_von(&p.geschrieben.rolle));
             passt(art, kind.flatten())
         });
         let eine = treffer.next()?;
@@ -219,8 +236,8 @@ impl<'a> Familie<'a> {
         (von(Art::Vater), von(Art::Mutter))
     }
 
-    fn eltern_von(&self, p: &PersonOrt) -> (Option<&'a PersonOrt>, Option<&'a PersonOrt>) {
-        match rollenart(self.art, &p.rolle) {
+    fn eltern_von(&self, p: &AufbereitetePerson) -> (Option<&'a PersonOrt>, Option<&'a PersonOrt>) {
+        match rollenart(self.art, &p.geschrieben.rolle) {
             Art::Hauptperson => self.eltern(Kind::Hauptperson),
             Art::Braeutigam => self.eltern(Kind::Braeutigam),
             Art::Braut => self.eltern(Kind::Braut),
@@ -288,6 +305,8 @@ struct Sammlung<'a> {
     offen: HashMap<&'a PersonOrt, bool>,
     /// Zugeordnet, aber die Person der Hausgeschichte hat noch keine Kennung.
     ohne_kennung: HashSet<&'a PersonOrt>,
+    /// Nur wenn die Datei eigene Arten beschreibt.
+    eigenes: Option<Eigenes<'a>>,
 }
 
 impl Sammlung<'_> {
@@ -335,11 +354,11 @@ impl Sammlung<'_> {
             art,
             personen: &e.personen,
         };
-        let (vater, mutter) = familie.eltern_von(&p.ort);
-        json!({
+        let (vater, mutter) = familie.eltern_von(p);
+        let mut aus = json!({
             "kennung": self.kennung(Some(&p.ort)),
             "rolle": p.ort.rolle,
-            "rolle_art": rollenart(art, &p.ort.rolle).name(),
+            "rolle_art": rollenart(art, &p.geschrieben.rolle).name(),
             "vorname": wert(&p.vorname),
             "name": wert(&p.name),
             "geschrieben": text(&geschrieben(p)),
@@ -350,14 +369,19 @@ impl Sammlung<'_> {
                 Wohnt::Ja => "ja",
                 Wohnt::Nein => "nein",
                 Wohnt::ZurTrauungGenannt => "zur_trauung_genannt",
-                Wohnt::Fragen => "offen",
+                Wohnt::Offen if self.eigenes.is_some() => "unbekannt",
+                Wohnt::Fragen | Wohnt::Offen => "offen",
             },
             "vater": self.kennung(vater),
             "mutter": self.kennung(mutter),
             "erschlossen": erschlossen,
             "namenshilfe": p.vorname.namenshilfe || p.name.namenshilfe,
-            "pruefen": pruefen.0,
-        })
+        });
+        if let Some(x) = &self.eigenes {
+            x.person(e, &p.ort, &mut aus, &mut pruefen);
+        }
+        aus["pruefen"] = pruefen.0.into();
+        aus
     }
 
     fn eintrag(&self, e: &Aufbereitet) -> Value {
@@ -366,7 +390,7 @@ impl Sammlung<'_> {
         let mut pruefen = Pruefen::default();
         pruefen.dazu("datum", pruefgrund(&e.datum));
         let haus = haus(e, &mut pruefen);
-        json!({
+        let mut aus = json!({
             "kennung": self.z.eintraege.get(ort),
             "band": band,
             "seite": seite,
@@ -374,10 +398,15 @@ impl Sammlung<'_> {
             "art": e.geschrieben.art,
             "datum": wert(&e.datum),
             "haus": haus,
-            "pruefen": pruefen.0,
+            "pruefen": null,
             "ungeklaert": self.z.ungeklaert.get(ort).cloned().unwrap_or_default(),
             "personen": e.personen.iter().map(|p| self.person(e, p)).collect::<Vec<_>>(),
-        })
+        });
+        if let Some(x) = &self.eigenes {
+            x.eintrag(e, &mut aus, &mut pruefen);
+        }
+        aus["pruefen"] = pruefen.0.into();
+        aus
     }
 }
 
@@ -474,12 +503,6 @@ pub fn inhalt(a: &Auftrag, k: &Kennungen, z: &Zuordnung) -> Value {
         .flat_map(|m| &m.nennungen)
         .filter(|n| antworten.zugeordnet.contains_key(n))
         .collect();
-    let s = Sammlung {
-        z,
-        offen,
-        ohne_kennung,
-    };
-
     let mut eintraege: Vec<&Aufbereitet> = f
         .eintraege
         .iter()
@@ -487,6 +510,18 @@ pub fn inhalt(a: &Auftrag, k: &Kennungen, z: &Zuordnung) -> Value {
         .collect();
     // Innerhalb der Seite bleibt die Reihenfolge der Abschrift.
     eintraege.sort_by_key(|e| fundstelle(&e.geschrieben.ort.rel));
+    let eigene = eintraege.iter().any(|e| braucht_neues_format(a.arten, e));
+    let arten = eigene.then(|| beschreibung(a.arten, &eintraege));
+    let s = Sammlung {
+        z,
+        offen,
+        ohne_kennung,
+        eigenes: eigene.then_some(Eigenes {
+            arten: a.arten,
+            regeln: a.regeln,
+            z,
+        }),
+    };
     let hier: HashMap<&PersonOrt, &str> = eintraege
         .iter()
         .flat_map(|e| &e.personen)
@@ -561,7 +596,7 @@ pub fn inhalt(a: &Auftrag, k: &Kennungen, z: &Zuordnung) -> Value {
         .filter_map(|(x, y)| paar(x, y))
         .collect();
 
-    json!({
+    let mut inhalt = json!({
         "herkunft": k.herkunft,
         "ziel": a.besitzer.and_then(Besitzerbestand::projekt),
         "titel": a.titel,
@@ -577,7 +612,11 @@ pub fn inhalt(a: &Auftrag, k: &Kennungen, z: &Zuordnung) -> Value {
         "ehepaare": ehepaare,
         "menschen": menschen.into_iter().map(|m| m.1).collect::<Vec<_>>(),
         "verschieden": verschieden,
-    })
+    });
+    if let Some(arten) = arten {
+        inhalt["arten"] = arten.into();
+    }
+    inhalt
 }
 
 /// Nicht lesbare Seiten, und Bänder, aus denen früher etwas übergeben wurde und von denen jetzt
@@ -658,13 +697,18 @@ pub fn dateiname(projektdatei: &str, herkunft: &str) -> String {
 pub fn zahlen(inhalt: &Value) -> Zahlen {
     let liste = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let voll = |v: &Value| v["pruefen"].as_array().is_some_and(|p| !p.is_empty());
-    let mut aus = Zahlen::default();
+    let mut aus = Zahlen {
+        eigene_arten: !inhalt["arten"].is_null(),
+        ..Zahlen::default()
+    };
     let mut haeuser: HashMap<(String, String), bool> = HashMap::new();
     for e in liste(&inhalt["eintraege"]) {
         aus.eintraege += 1;
         let personen = liste(&e["personen"]);
+        let listen = liste(&e["listen"]);
         aus.personen += personen.len();
-        aus.pruefen += usize::from(voll(&e) || personen.iter().any(voll));
+        aus.pruefen +=
+            usize::from(voll(&e) || personen.iter().any(voll) || listen.iter().any(voll));
         if let Some(h) = e["haus"].as_object() {
             let haus = (h["nummer"].to_string(), h["zaehlung"].to_string());
             let vermutet = h["vermutet"] == true;
@@ -829,7 +873,7 @@ pub fn uebergeben(
         let schreiben = !schon || matches!(ziel, Ziel::Datei(_));
         if schreiben {
             let datei = json!({
-                "format": FORMAT,
+                "format": if inhalt["arten"].is_null() { FORMAT } else { FORMAT_ARTEN },
                 "nummer": l.nummer,
                 "erzeugt": zeitpunkt(zeit),
                 "pruefsumme": summe,
@@ -866,7 +910,12 @@ fn datei_schreiben(pfad: &Path, text: &str) -> std::io::Result<()> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .filter(|n| n.ends_with(ENDUNG))
-        .ok_or_else(|| std::io::Error::other(format!("Der Name muss auf „{ENDUNG}“ enden")))?;
+        .ok_or_else(|| {
+            std::io::Error::other(trf!(
+                "Der Name muss auf „{ENDUNG}“ enden",
+                "The name must end in “{ENDUNG}”"
+            ))
+        })?;
     let neben = pfad.with_file_name(format!("~{name}"));
     let r = std::fs::write(&neben, text).and_then(|()| {
         umbenennen_wiederholt(
@@ -895,15 +944,21 @@ pub enum UebergabeFehler {
 impl std::fmt::Display for UebergabeFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            UebergabeFehler::OhneId(o) => {
-                write!(f, "Ein Eintrag auf {} hat noch keine Kennung.", o.0.rel)
-            }
+            UebergabeFehler::OhneId(o) => f.write_str(&trf!(
+                "Ein Eintrag auf {} hat noch keine Kennung.",
+                "An entry on {} has no identifier yet.",
+                o.0.rel
+            )),
             UebergabeFehler::Lesen(e) => e.fmt(f),
             UebergabeFehler::Speichern(e) => e.fmt(f),
-            UebergabeFehler::Datei(e) => write!(f, "Die Datei ist nicht geschrieben: {e}"),
-            UebergabeFehler::Staendig => {
-                f.write_str("Die Kennungen werden gerade ständig von anderswo geändert.")
-            }
+            UebergabeFehler::Datei(e) => f.write_str(&trf!(
+                "Die Datei ist nicht geschrieben: {e}",
+                "The file has not been written: {e}"
+            )),
+            UebergabeFehler::Staendig => f.write_str(tr!(
+                "Die Kennungen werden gerade ständig von anderswo geändert.",
+                "The identifiers are constantly being changed from elsewhere."
+            )),
         }
     }
 }

@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 use iced::Task;
 use lesepult_kern::aufbereiten::antworten::antwortdateien;
 use lesepult_kern::datei::mit_frist_ergebnis;
+use lesepult_kern::eintragsarten::Arten;
 use lesepult_kern::ort::{self, Projekt};
 use lesepult_kern::seite::Seite;
 
@@ -31,8 +32,11 @@ pub const TAKT: Duration = Duration::from_secs(3);
 pub const TAKT_PROJEKT: Duration = Duration::from_secs(5);
 /// So viele geänderte Seiten werden auf einmal gelesen, der Rest beim nächsten Mal.
 const AUF_EINMAL: usize = 100;
-const SCHRITT: &str = "Anderswo geändert";
-pub const NACHGELADEN: &str = "Die Seite wurde anderswo geändert und neu geladen.";
+const SCHRITT: sprache::Wort = sprache::Wort::neu("Anderswo geändert", "Changed elsewhere");
+pub const NACHGELADEN: sprache::Wort = sprache::Wort::neu(
+    "Die Seite wurde anderswo geändert und neu geladen.",
+    "The page was changed elsewhere and has been reloaded.",
+);
 
 impl App {
     /// Der aktive Tab, wenn seine offene Seite nachgeladen werden darf.
@@ -130,7 +134,7 @@ impl App {
         let sitzung = o.spiegel.sitzung.take();
         let (_, foto) = self.fassung_einsetzen(tab, &rel, seite, stand);
         if let Some(o) = self.tab_mit_id(tab).and_then(|t| t.offen.as_mut()) {
-            verlauf.nachgeladen(alt.clone(), SCHRITT);
+            verlauf.nachgeladen(alt.clone(), SCHRITT.t());
             o.verlauf = verlauf;
             // Die Sitzung in einer Zeile geht weiter, wenn die Zeile dieselbe blieb.
             o.spiegel.sitzung = sitzung.and_then(|mut s| {
@@ -151,7 +155,7 @@ impl App {
             .as_ref()
             .is_some_and(|m| m.fehler || m.aktion.is_some())
         {
-            self.melden(NACHGELADEN, false, None);
+            self.melden(NACHGELADEN.t(), false, None);
         }
         foto
     }
@@ -196,6 +200,8 @@ pub struct Abgleich {
     seiten: Vec<(String, Seite, String)>,
     /// Antworten, Regeln oder Vorschläge sind anders; das sind ihre Dateien.
     antworten: Option<Vec<PathBuf>>,
+    /// Die Eintragsarten sind anders.
+    arten: Option<Arten>,
 }
 
 fn marke(pfad: &Path) -> Option<Marke> {
@@ -252,9 +258,12 @@ impl App {
             blockierend(move || {
                 let blick = mit_frist_ergebnis(frist, move || {
                     let _laeuft = &laeuft;
-                    ansehen(&p)
+                    // Halb synchronisiert: beim nächsten Mal wieder.
+                    let arten = Arten::laden(&p.daten);
+                    let arten = (arten.fehler.is_none() && arten != *p.arten).then_some(arten);
+                    ansehen(&p).map(|b| (b, arten))
                 });
-                let (dateien, antworten, mut marken) = blick.ok().flatten()?;
+                let ((dateien, antworten, mut marken), arten) = blick.ok().flatten()?;
                 // Der Ordner ist gerade nicht da (Netzlaufwerk): nichts daraus schließen.
                 if dateien.is_empty() && !bekannt.is_empty() {
                     return None;
@@ -297,6 +306,7 @@ impl App {
                     marken,
                     seiten,
                     antworten,
+                    arten,
                 }))
             }),
             move |ergebnis| Message::ProjektGeprueft {
@@ -323,6 +333,7 @@ impl App {
             mut marken,
             mut seiten,
             antworten,
+            arten,
         } = *neu;
         let name = t.notablage_name();
         // Hier inzwischen geöffnet, oder das Speichern läuft noch: Der Stand hier ist neuer.
@@ -335,7 +346,8 @@ impl App {
             }
             !hier
         });
-        let laden = antworten.is_some() && App::antworten_ladbar(t);
+        let ladbar = App::antworten_ladbar(t);
+        let laden = antworten.is_some() && ladbar;
         if let (Some(pfade), false) = (antworten, laden) {
             // Gerade wird geschrieben oder geladen: Die alten Marken bleiben bis zum nächsten Mal.
             for p in pfade {
@@ -360,6 +372,9 @@ impl App {
         let mut tasks = vec![t.lesen_starten()];
         if anders {
             tasks.push(self.karten_vorschauen(tab));
+        }
+        if let Some(a) = arten {
+            tasks.push(self.arten_setzen(tab, a));
         }
         if laden {
             tasks.push(self.antworten_nachladen(tab));

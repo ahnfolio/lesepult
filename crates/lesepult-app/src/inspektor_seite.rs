@@ -35,19 +35,25 @@ impl SeitenFeld {
 
     fn titel(self) -> &'static str {
         match self {
-            SeitenFeld::Ueberschrift => "Überschrift",
-            SeitenFeld::Seitentyp => "Seitentyp",
+            SeitenFeld::Ueberschrift => tr!("Überschrift", "Heading"),
+            SeitenFeld::Seitentyp => tr!("Seitentyp", "Page type"),
         }
     }
 }
 
 /// Tooltip der Spaltenanfänge.
-pub const STOPPS_TIPP: &str = "Der 1. Tabulator einer Zeile springt an den 1. Spaltenanfang, der 2. an den 2. … Alt + Klick ins Foto setzt oder verschiebt einen Spaltenanfang, Alt + Klick genau auf eine Linie entfernt ihn.";
+pub const STOPPS_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Der 1. Tabulator einer Zeile springt an den 1. Spaltenanfang, der 2. an den 2. … Alt + Klick ins Foto setzt oder verschiebt einen Spaltenanfang, Alt + Klick genau auf eine Linie entfernt ihn.",
+    "The 1st tab of a line jumps to the 1st column start, the 2nd to the 2nd … Alt + click in the photo sets or moves a column start, Alt + click exactly on a line removes it.",
+);
 /// Tooltip des Seitentyps.
-pub const SEITENTYP_TIPP: &str = "Art der Seite, wie das Projekt seine Seiten einteilt";
+pub const SEITENTYP_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Art der Seite, wie das Projekt seine Seiten einteilt",
+    "Kind of page, as the project classifies its pages",
+);
 
 /// Alle Tooltips des Reiters.
-pub const TIPPS: &[&str] = &[STOPPS_TIPP, SEITENTYP_TIPP];
+pub const TIPPS: &[sprache::Wort] = &[STOPPS_TIPP, SEITENTYP_TIPP];
 
 /// Eine Zahl am Anfang von `s` wie JavaScript `parseFloat` (Leerraum vorn zählt nicht,
 /// danach die längste Zahl: Ziffern, Vorzeichen, Punkt, Exponent); `None` ohne Zahl.
@@ -103,7 +109,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
             .spacing(6)
             .align_y(Alignment::Center);
         if f == SeitenFeld::Seitentyp {
-            kopf = kopf.push(info(SEITENTYP_TIPP));
+            kopf = kopf.push(info(SEITENTYP_TIPP.t()));
         }
         c = c.push(
             Column::new().spacing(4).push(kopf).push(
@@ -123,9 +129,12 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         Column::new()
             .spacing(4)
             .push(
-                row![ueberschrift("Spaltenanfänge"), info(STOPPS_TIPP)]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
+                row![
+                    ueberschrift(tr!("Spaltenanfänge", "Column starts")),
+                    info(STOPPS_TIPP.t())
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
             )
             .push(
                 text_input("0.40, 0.63", &wert)
@@ -140,9 +149,15 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         .and_then(Value::as_array)
         .map(|l| l.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
-    let mut f = Column::new().spacing(4).push(ueberschrift("Fragen"));
+    let mut f = Column::new()
+        .spacing(4)
+        .push(ueberschrift(tr!("Fragen", "Questions")));
     if fragen.is_empty() {
-        f = f.push(text("Keine offenen Fragen").size(13).style(stil::text2));
+        f = f.push(
+            text(tr!("Keine offenen Fragen", "No open questions"))
+                .size(13)
+                .style(stil::text2),
+        );
     }
     for (i, frage) in fragen.into_iter().enumerate() {
         f = f.push(text(format!("{}. {frage}", i + 1)).size(13));
@@ -196,7 +211,7 @@ impl App {
                     .unwrap_or(Value::Null);
                 if jetzt != neu {
                     let wert = neu.clone();
-                    o.aendern_als("Spaltenanfänge", |s| {
+                    o.aendern_als(tr!("Spaltenanfänge", "Column starts"), |s| {
                         let d = s.doc_mut();
                         if wert.is_null() {
                             d.shift_remove("tabstopps");

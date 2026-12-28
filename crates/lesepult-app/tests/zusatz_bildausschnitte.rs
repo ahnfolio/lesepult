@@ -116,7 +116,7 @@ fn lesung_ersetzt_platzhalter() {
         assert!(u.find("K1").is_ok() && u.find("K2").is_ok());
         assert!(u.find("Lesung ↵").is_ok(), "Feld für K2");
         for t in ba::TIPPS {
-            assert!(u.find(*t).is_err(), "nur Tooltip: {t}");
+            assert!(u.find(t.t()).is_err(), "nur Tooltip: {}", t.t());
         }
     }
     // Ohne Eingabe: nichts, nur die Meldung (nie eine Lesung der Maschine).
@@ -581,7 +581,7 @@ fn art_aus_projekt_json() {
     senden(&mut app, Message::ZeileWaehlen(Some(0)));
     let titel: Vec<String> = lesepult_app::inspektor::reiter(app.projekt().unwrap())
         .into_iter()
-        .map(|(_, t)| t)
+        .map(|r| r.titel)
         .collect();
     assert!(titel.contains(&"Siegel".to_string()), "{titel:?}");
     assert!(!titel.contains(&"Kurzschrift".to_string()));
@@ -748,7 +748,7 @@ fn ungeprueftes_foto_sperrt_ausschnitte() {
         b(&mut app, n);
         assert_eq!(
             meldung(&app),
-            lesepult_app::felder_werkzeug::FOTO_UNGEPRUEFT
+            lesepult_app::felder_werkzeug::FOTO_UNGEPRUEFT.t()
         );
         assert_eq!(offen(&app).seite, vorher);
     }

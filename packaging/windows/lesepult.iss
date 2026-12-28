@@ -39,9 +39,19 @@ SolidCompression=yes
 ; darauf und startet Lesepult danach wieder; siehe [Code].
 AppMutex=Lesepult-laeuft
 CloseApplications=no
+; Deutsch oder Englisch nach der Sprache von Windows; gefragt wird nur, wenn es keine von beiden ist.
+; Eine Aktualisierung behält die Sprache der ersten Installation.
+ShowLanguageDialog=auto
 
 [Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+
+[CustomMessages]
+de.NochOffen=Es ist noch ein Fenster von Lesepult offen. Bitte schließe es und klicke dann auf „OK“. Mit „Abbrechen“ bleibt die alte Fassung.
+en.NochOffen=A Lesepult window is still open. Please close it and then click “OK”. “Cancel” keeps the old version.
+de.KiBenutzt=Ein KI-Programm benutzt Lesepult gerade. Bitte beende es (zum Beispiel Claude Desktop) und klicke dann auf „OK“.
+en.KiBenutzt=An AI program is currently using Lesepult. Please quit it (for example Claude Desktop) and then click “OK”.
 
 [Tasks]
 Name: "schreibtisch"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -99,7 +109,7 @@ begin
         Exit;
       Sleep(250);
     end;
-    Result := MsgBox('Es ist noch ein Fenster von Lesepult offen. Bitte schließe es und klicke dann auf „OK“. Mit „Abbrechen“ bleibt die alte Fassung.',
+    Result := MsgBox(CustomMessage('NochOffen'),
       mbInformation, MB_OKCANCEL) = IDOK;
   end;
 end;
@@ -170,6 +180,6 @@ function InitializeUninstall: Boolean;
 begin
   Result := True;
   while Result and CheckForMutexes(KI) do
-    Result := SuppressibleMsgBox('Ein KI-Programm benutzt Lesepult gerade. Bitte beende es (zum Beispiel Claude Desktop) und klicke dann auf „OK“.',
+    Result := SuppressibleMsgBox(CustomMessage('KiBenutzt'),
       mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
 end;

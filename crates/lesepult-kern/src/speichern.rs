@@ -27,22 +27,16 @@ use std::time::{Duration, SystemTime};
 pub enum SpeicherFehler {
     /// Die Datei hat sich seit dem Laden geändert (pruefen.py:150, `Konflikt`).
     /// `jetzt` ist der aktuelle `stand` der Datei auf der Platte.
-    #[error(
-        "Die Seite wurde inzwischen anderswo geändert (andere App, anderer Rechner oder Werkzeug). Bitte neu laden."
-    )]
+    #[error("{}", tr!("Die Seite wurde inzwischen anderswo geändert (andere App, anderer Rechner oder Werkzeug). Bitte neu laden.", "The page has been changed elsewhere in the meantime (another app, another computer or a tool). Please reload."))]
     Konflikt { jetzt: String },
     /// Ein Nachschlag-Eintrag wurde inzwischen anderswo geändert.
-    #[error(
-        "Der Eintrag wurde inzwischen anderswo geändert (andere App oder anderer Rechner). Bitte neu laden."
-    )]
+    #[error("{}", tr!("Der Eintrag wurde inzwischen anderswo geändert (andere App oder anderer Rechner). Bitte neu laden.", "The entry has been changed elsewhere in the meantime (another app or another computer). Please reload."))]
     EintragKonflikt { jetzt: String },
     /// Ein neuer Nachschlag-Eintrag hat eine id, die es schon gibt.
-    #[error("Einen Eintrag mit dieser id gibt es schon. Bitte neu laden.")]
+    #[error("{}", tr!("Einen Eintrag mit dieser id gibt es schon. Bitte neu laden.", "An entry with this id already exists. Please reload."))]
     EintragExistiert,
     /// Nach 25 Versuchen noch gesperrt (pruefen.py:174).
-    #[error(
-        "Die Datei ist gerade gesperrt (eine andere App synchronisiert vermutlich gerade). Die App versucht es gleich noch einmal."
-    )]
+    #[error("{}", tr!("Die Datei ist gerade gesperrt (eine andere App synchronisiert vermutlich gerade). Die App versucht es gleich noch einmal.", "The file is locked right now (another app is probably synchronizing it). The app will try again in a moment."))]
     Gesperrt,
     /// Kein Abschriftpfad. Der Text ist Pythons Meldung: „Pfad außerhalb“
     /// (`innerhalb`, pruefen.py:45) oder „kein Abschriftpfad“ (pruefen.py:148).
@@ -107,7 +101,10 @@ pub(crate) fn sperre_benennen(e: std::io::Error) -> std::io::Error {
     if ist_sperre(&e) {
         std::io::Error::new(
             ErrorKind::PermissionDenied,
-            "Die Datei ist gerade gesperrt (eine andere App benutzt sie vermutlich gerade)",
+            tr!(
+                "Die Datei ist gerade gesperrt (eine andere App benutzt sie vermutlich gerade)",
+                "The file is locked right now (another app is probably using it)"
+            ),
         )
     } else {
         e
@@ -157,10 +154,13 @@ fn innerhalb(basis: &Path, rel: &str) -> Option<(PathBuf, PathBuf)> {
 /// Ziel einer Seite prüfen wie pruefen.py:146-148: erst `innerhalb`, dann `ist_seite`.
 /// Liefert (aufgelöste Datenbasis, Zieldatei).
 pub(crate) fn ziel_pruefen(p: &Projekt, rel: &str) -> Result<(PathBuf, PathBuf), SpeicherFehler> {
-    let (basis, ziel) = innerhalb(&p.daten, rel)
-        .ok_or_else(|| SpeicherFehler::KeinSeitenpfad("Pfad außerhalb".into()))?;
+    let (basis, ziel) = innerhalb(&p.daten, rel).ok_or_else(|| {
+        SpeicherFehler::KeinSeitenpfad(tr!("Pfad außerhalb", "Path outside").into())
+    })?;
     if !ist_seite(p, rel) {
-        return Err(SpeicherFehler::KeinSeitenpfad("kein Abschriftpfad".into()));
+        return Err(SpeicherFehler::KeinSeitenpfad(
+            tr!("kein Abschriftpfad", "not a transcription path").into(),
+        ));
     }
     Ok((basis, ziel))
 }
@@ -241,7 +241,13 @@ pub fn speichern_mit(
 ) -> Result<String, SpeicherFehler> {
     let (basis, ziel) = ziel_pruefen(p, rel)?;
     if !seite.doc().get("zeilen").is_some_and(Value::is_array) {
-        return Err(SpeicherFehler::Io("Seite hat keine Liste `zeilen`".into()));
+        return Err(SpeicherFehler::Io(
+            tr!(
+                "Seite hat keine Liste `zeilen`",
+                "Page has no list `zeilen`"
+            )
+            .into(),
+        ));
     }
     let sdir = sicherungsordner(p, &basis, &ziel);
     let text = formatieren(&Value::Object(seite.doc().clone()));
@@ -308,7 +314,10 @@ pub(crate) fn atomar_schreiben(
                     let jetzt = stand_datei(nach)?;
                     if jetzt != erwartet {
                         fremd = Some(jetzt);
-                        return Err(std::io::Error::other("inzwischen geändert"));
+                        return Err(std::io::Error::other(tr!(
+                            "inzwischen geändert",
+                            "changed in the meantime"
+                        )));
                     }
                 }
                 umbenennen(von, nach)

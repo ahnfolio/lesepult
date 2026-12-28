@@ -12,6 +12,8 @@ name = "lesepult"
 path = "src/main.rs"
 
 [dependencies]
+sprache = { path = "../sprache" }
+sys-locale.workspace = true
 iced = { workspace = true, features = ["tokio"] }
 lesepult-kern = { path = "../lesepult-kern" }
 gestalt = { path = "../gestalt" }

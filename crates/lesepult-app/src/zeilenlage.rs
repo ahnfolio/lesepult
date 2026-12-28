@@ -41,23 +41,28 @@ pub const KASTEN_RAND: f64 = 0.03;
 pub const NEU_MIN: [f64; 2] = [0.01, 0.003];
 
 /// Meldung, wenn sich die Zeile zwischen Frage und „Löschen“ geändert hat.
-pub const LOESCHEN_GEAENDERT: &str = "Die Zeile hat sich seit der Frage geändert – nicht gelöscht.";
+pub const LOESCHEN_GEAENDERT: sprache::Wort = sprache::Wort::neu(
+    "Die Zeile hat sich seit der Frage geändert – nicht gelöscht.",
+    "The line has changed since the question – not deleted.",
+);
 
 /// Meldung, wenn „Zeile teilen“ ohne Feld keine Stelle hat.
 /// Die Taste kommt aus [`crate::hilfe::KUERZEL`].
 pub static TEILEN_WIE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    format!(
+    trf!(
         "Wo teilen? Im Feld an der Schreibmarke ({}) oder im Foto mit Cmd/Strg+Klick in den Kasten (Lage der Zeilen: Taste {}).",
-        crate::hilfe::taste(crate::hilfe::ZEILE_TEILEN),
-        crate::hilfe::taste(crate::hilfe::LAGE)
+        "Split where? In the field at the cursor ({}) or in the photo with Cmd/Ctrl+click into the box (position of the lines: key {}).",
+        crate::hilfe::taste(crate::hilfe::ZEILE_TEILEN.t()),
+        crate::hilfe::taste(crate::hilfe::LAGE.t())
     )
 });
 
 /// Unterzeile der Rückfrage „Zeile löschen“ (Taste aus [`crate::hilfe::KUERZEL`]).
 pub static LOESCHEN_TIPP: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    format!(
+    trf!(
         "Die Zeile und ihr Text werden entfernt. Rückgängig ({}) holt sie zurück.",
-        crate::hilfe::taste(crate::hilfe::RUECKGAENGIG)
+        "The line and its text are removed. Undo ({}) brings them back.",
+        crate::hilfe::taste(crate::hilfe::RUECKGAENGIG.t())
     )
 });
 
@@ -254,8 +259,13 @@ pub fn loesch_dialog(frage: &str) -> Element<'_, Message> {
         Some(LOESCHEN_TIPP.as_str()),
         column![].into(),
         vec![
-            knopf("Abbrechen", Message::MenueSchliessen, false).into(),
-            knopf("Löschen", Message::ZeileLoeschenBestaetigt, true).into(),
+            knopf(tr!("Abbrechen", "Cancel"), Message::MenueSchliessen, false).into(),
+            knopf(
+                tr!("Löschen", "Delete"),
+                Message::ZeileLoeschenBestaetigt,
+                true,
+            )
+            .into(),
         ],
         440.0,
         Message::MenueSchliessen,
@@ -374,7 +384,7 @@ impl App {
                     None if unten => (o.seite.zeilen_anzahl().checked_sub(1), None),
                     None => (None, None),
                 };
-                Some(o.aendern_als("Zeile eingefügt", |s| {
+                Some(o.aendern_als(tr!("Zeile eingefügt", "Line inserted"), |s| {
                     let j = zeile_einfuegen(s, nach, l);
                     mit_id(s, j)
                 }))
@@ -387,7 +397,9 @@ impl App {
                 if (hoch && i == 0) || (!hoch && i + 1 >= o.seite.zeilen_anzahl()) {
                     return Task::none();
                 }
-                o.aendern_als("Zeile verschoben", |s| zeile_verschieben(s, i, hoch))
+                o.aendern_als(tr!("Zeile verschoben", "Line moved"), |s| {
+                    zeile_verschieben(s, i, hoch)
+                })
             }
             Message::ZeilenZusammenfuehren => {
                 let Some(i) = auswahl else {
@@ -398,7 +410,9 @@ impl App {
                     self.melden(f.to_string(), false, None);
                     return Task::none();
                 }
-                o.aendern_als("Zeilen zusammengeführt", |s| *s = probe);
+                o.aendern_als(tr!("Zeilen zusammengeführt", "Lines merged"), |s| {
+                    *s = probe
+                });
                 Some(i)
             }
             Message::ZeileTeilen => {
@@ -419,7 +433,7 @@ impl App {
                     self.melden(TEILEN_WIE.as_str(), false, None);
                     return Task::none();
                 };
-                Some(o.aendern_als("Zeile geteilt", |s| {
+                Some(o.aendern_als(tr!("Zeile geteilt", "Line split"), |s| {
                     let j = zeile_teilen(s, i, pos, None);
                     mit_id(s, j)
                 }))
@@ -436,7 +450,11 @@ impl App {
                     .and_then(Value::as_str)
                     .is_none_or(|t| t.trim().is_empty());
                 if !leer {
-                    let frage = format!("Zeile {} mit Text löschen?", zeilen_nummer(&o.seite, i));
+                    let frage = trf!(
+                        "Zeile {} mit Text löschen?",
+                        "Delete line {} with its text?",
+                        zeilen_nummer(&o.seite, i)
+                    );
                     let id = z.get("id").and_then(Value::as_str).map(str::to_owned);
                     let text = z
                         .get("text")
@@ -466,7 +484,9 @@ impl App {
                 lage_setzen(&mut probe, zeile, neu);
                 if probe != o.seite {
                     let n = zeilen_nummer(&o.seite, zeile);
-                    o.aendern_als(&format!("Lage der Zeile {n}"), |s| *s = probe);
+                    o.aendern_als(&trf!("Lage der Zeile {n}", "Position of line {n}"), |s| {
+                        *s = probe
+                    });
                 }
                 return Task::none();
             }
@@ -481,7 +501,7 @@ impl App {
                     x0: Some(k[0]),
                     x1: Some(k[2]),
                 };
-                Some(o.aendern_als("Zeile eingefügt", |s| {
+                Some(o.aendern_als(tr!("Zeile eingefügt", "Line inserted"), |s| {
                     let j = zeile_einfuegen(s, nach, Some(l));
                     mit_id(s, j)
                 }))
@@ -492,7 +512,7 @@ impl App {
                     return Task::none();
                 };
                 let pos = teil_stelle(z, kasten, x);
-                Some(o.aendern_als("Zeile geteilt", |s| {
+                Some(o.aendern_als(tr!("Zeile geteilt", "Line split"), |s| {
                     let j = zeile_teilen(s, zeile, pos, Some(x));
                     mit_id(s, j)
                 }))
@@ -511,13 +531,15 @@ impl App {
             return Task::none();
         };
         let n = zeilen_nummer(&o.seite, i);
-        let weg = o.aendern_als("Zeile gelöscht", |s| zeile_loeschen(s, i));
+        let weg = o.aendern_als(tr!("Zeile gelöscht", "Line deleted"), |s| {
+            zeile_loeschen(s, i)
+        });
         let rest = o.seite.zeilen_anzahl();
         let text = kurz(&weg);
         let meldung = if text.trim().is_empty() {
-            format!("Zeile {n} gelöscht")
+            trf!("Zeile {n} gelöscht", "Line {n} deleted")
         } else {
-            format!("Zeile {n} gelöscht: „{text}“")
+            trf!("Zeile {n} gelöscht: „{text}“", "Line {n} deleted: “{text}”")
         };
         self.melden(meldung, false, None);
         let neu = (rest > 0).then(|| i.min(rest - 1));
@@ -561,7 +583,7 @@ impl App {
         match i.filter(|&i| gleich(i)) {
             Some(i) => self.loeschen(i),
             None => {
-                self.melden(LOESCHEN_GEAENDERT, false, None);
+                self.melden(LOESCHEN_GEAENDERT.t(), false, None);
                 Task::none()
             }
         }
@@ -590,7 +612,7 @@ impl App {
         if zi >= o.seite.zeilen_anzahl() {
             return Task::none();
         }
-        let j = o.aendern_als("Zeile geteilt", |s| {
+        let j = o.aendern_als(tr!("Zeile geteilt", "Line split"), |s| {
             let j = zeile_teilen(s, zi, pos, None);
             id_geben(s, j);
             j

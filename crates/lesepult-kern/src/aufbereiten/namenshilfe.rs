@@ -5,7 +5,6 @@ use super::besitzer::{Besitzerbestand, Hausname};
 use super::fassung::Aufbereitet;
 use super::gemeint::Sicherheit;
 use super::geschrieben::{Angabe, Herkunft};
-use super::haushalt::Wohnt;
 use crate::auszeichnung::ohne_auszeichnung;
 use crate::kurzschrift::klammern;
 use crate::seite::Seite;
@@ -19,7 +18,7 @@ pub fn namenshilfe(e: &Aufbereitet, person: usize, b: &Besitzerbestand) -> Vec<H
     let klar = |g: &super::gemeint::Gemeint| g.sicherheit == Sicherheit::Klar && !g.unsicher;
     if !name.unsicher
         || name.herkunft == Herkunft::Ungelesen
-        || p.wohnt != Wohnt::Ja
+        || !p.wohnt.im_haus()
         || !klar(&e.hausnummer)
         || e.hausnummer.vermutet
         || !klar(&e.zaehlung)

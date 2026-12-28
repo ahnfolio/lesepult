@@ -53,7 +53,7 @@ pub struct Angaben {
 
 pub fn angaben(e: &Aufbereitet, p: &AufbereitetePerson) -> Angaben {
     let text = |s: &str| s.to_owned();
-    let eltern = ["vater", "mutter"].contains(&p.ort.rolle.to_lowercase().as_str());
+    let eltern = ["vater", "mutter"].contains(&p.geschrieben.rolle.to_lowercase().as_str());
     Angaben {
         haus: haus(e).map(|(nr, z)| (text(nr), text(z))),
         beruf: beruf((e, p)).map(text),
@@ -61,7 +61,7 @@ pub fn angaben(e: &Aufbereitet, p: &AufbereitetePerson) -> Angaben {
             .and_then(|q| Some((text(belegt(&q.vorname)?), belegt(&q.name).map(text)))),
         jahr: jahr_von((e, p)),
         kind: (e.personen.iter().filter(|_| eltern))
-            .find(|q| ist_taeufling(&q.ort.rolle))
+            .find(|q| ist_taeufling(&q.geschrieben.rolle))
             .and_then(|q| belegt(&q.vorname).map(text)),
     }
 }
@@ -118,7 +118,7 @@ impl<'a> Blick<'a> {
     }
 
     fn frau(&self) -> bool {
-        self.wer.iter().any(|n| ist_frau(&n.1.ort.rolle))
+        self.wer.iter().any(|n| ist_frau(&n.1.geschrieben.rolle))
     }
 }
 
@@ -480,9 +480,11 @@ impl<'a> Haussuche<'a> {
         let kinder: Vec<Namensform> = m
             .wer
             .iter()
-            .filter(|n| ["vater", "mutter"].contains(&n.1.ort.rolle.to_lowercase().as_str()))
+            .filter(|n| {
+                ["vater", "mutter"].contains(&n.1.geschrieben.rolle.to_lowercase().as_str())
+            })
             .flat_map(|n| &n.0.personen)
-            .filter(|p| ist_taeufling(&p.ort.rolle))
+            .filter(|p| ist_taeufling(&p.geschrieben.rolle))
             .filter_map(|p| Namensform::neu(belegt(&p.vorname)?, m.name.1))
             .collect();
         let mut aus: Vec<(usize, i64)> = Vec::new();

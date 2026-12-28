@@ -130,7 +130,7 @@ fn projekt_aus_fotos() {
     let p = projekt_aus_ordner(&a.daten, Some(&o.fotos), &o.arbeit).unwrap();
     assert_eq!(p.titel, "Tagebuch");
     assert_eq!(p.muster, Muster::Frei);
-    assert_eq!(p.zusaetze, ["diktat"]);
+    assert_eq!(p.zusaetze, ["diktat", "eintraege"]);
     assert_eq!(p.doppelseiten, Doppelseiten::Auto);
     let seiten: Vec<String> = seitendateien(&p)
         .unwrap()
@@ -403,6 +403,11 @@ fn ohne_fotos_und_mit_fehlenden() {
     let g = packen(&p, &datei, true, FRIST, &nie(), &mut |_, _| {}).unwrap();
     assert_eq!(g.fotos, 1);
     assert!(g.fotos_fehlen[0].starts_with("S2.json"), "{g:?}");
+
+    // Eine Abschrift, die gar kein Foto nennt, vermisst keins.
+    std::fs::write(p.daten.join("S2.json"), br#"{"zeilen": []}"#).unwrap();
+    let g = packen(&p, &datei, true, FRIST, &nie(), &mut |_, _| {}).unwrap();
+    assert!(g.fotos_fehlen.is_empty(), "{g:?}");
 }
 
 /// Dickert ohne `projekt.json`: Das Muster kommt mit, Fotos werden über den Namen gefunden.

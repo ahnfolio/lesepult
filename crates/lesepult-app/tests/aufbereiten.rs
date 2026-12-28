@@ -310,7 +310,14 @@ fn offene_seite_bleibt_benutzbar_nach_neuen_ids() {
     let platte = p.datei("V/SAM_9002.json");
     let o = p.app.projekt().unwrap().offen.as_ref().unwrap();
     assert!(!o.geaendert);
-    assert_eq!(o.seite.doc()["eintraege"], platte["eintraege"]);
+    // Personen bekommen ihre ids wie Zeilen erst mit dem nächsten Speichern auf die Platte.
+    let mut hier = o.seite.doc()["eintraege"].clone();
+    for e in hier.as_array_mut().unwrap() {
+        for p in e["personen"].as_array_mut().unwrap() {
+            assert!(p.as_object_mut().unwrap().remove("id").is_some());
+        }
+    }
+    assert_eq!(hier, platte["eintraege"]);
     // Danach lässt sich die Seite ohne Konflikt ändern und speichern.
     let o = p.app.projekt_mut().unwrap().offen.as_mut().unwrap();
     o.aendern_als("Probe", |s| {
@@ -709,6 +716,15 @@ fn ausschnitte_kommen_aus_dem_foto() {
     let a = &app.projekt().unwrap().aufbereiten;
     assert_eq!(a.ausschnitte(), (1, 1), "geladen, gescheitert");
     assert!(sichtbar(&app, "Foto nicht da"));
+}
+
+/// Ohne Foto steht statt des Ausschnitts die Zeile der Abschrift da.
+#[test]
+fn ohne_foto_steht_die_zeile_da() {
+    let p = oeffnen();
+    assert_eq!(p.app.projekt().unwrap().aufbereiten.ausschnitte(), (0, 0));
+    assert!(sichtbar(&p.app, "Joh. Beispiel Weber 31"));
+    assert!(!sichtbar(&p.app, "Foto nicht da"));
 }
 
 #[test]
@@ -1125,4 +1141,68 @@ fn gaensefuesschen_am_seitenanfang() {
         .unwrap();
     assert_eq!(adam.datum.wert.as_deref(), Some("1808-05-12"));
     assert_eq!(adam.personen[0].name.wert.as_deref(), Some("Beispiel"));
+}
+
+/// Eigene Eintragsarten: Gebäude haben ihre Abkürzungen, und eine geänderte Art gilt sofort.
+#[test]
+fn eigene_art_mit_gebaeuden() {
+    use lesepult_app::eintragsarten::ArtenNachricht;
+    use lesepult_kern::eintragsarten::{Arten, Aufbereiten, vorlagen};
+    let mut p = oeffnen_nach(&["eintraege"], |daten| {
+        let mut arten = Arten::laden(daten);
+        let kataster = vorlagen().into_iter();
+        arten
+            .arten
+            .extend(kataster.filter(|a| a.schluessel == "Brandkataster"));
+        arten.speichern(daten, "20260101-120000").unwrap();
+        let eintrag = json!({"id": "e-1", "art": "Brandkataster", "datum": "1805", "hausnummer": "7",
+            "zeilen": [1], "personen": [{"rolle": "Besitzer", "vorname": "Adam", "name": "Probe"}],
+            "listen": {"l-gebaeude": [
+                {"id": "g-1", "werte": {"f-gebaeude": "Scheune"}},
+                {"id": "g-2", "werte": {"f-gebaeude": "Nebengeb."}}]}});
+        let s = seite(&["7 Adam Probe Scheune Nebengeb."], vec![eintrag]);
+        schreiben(daten, "VII/SAM_9004.json", &s);
+    });
+    let zahl = |p: &Probe| {
+        let t = &p.app.projekt().unwrap().aufbereiten;
+        t.zahlen().1
+    };
+    assert_eq!(zahl(&p), 6);
+    let z = p.kurz("Nebengeb.").clone();
+    assert_eq!(
+        (z.art, z.festgelegt),
+        (KurzArt::Gebaeude, Festgelegt::Offen)
+    );
+    assert_eq!(z.stellen[0].stelle.titel, "Brandkataster 1805");
+
+    // Nur an dieser Stelle.
+    p.k(K::Waehlen(z.schluessel()));
+    p.k(K::Stelle(
+        z.stellen[0].person.clone(),
+        Some("Nebenbau".into()),
+    ));
+    assert_eq!(p.kurz("Nebengeb.").festgelegt, Festgelegt::Einzeln);
+    let v = p.datei("_aufbereitung/seiten/VII/SAM_9004.json");
+    assert_eq!(v["antworten"][0]["feld"], "gebaeude");
+    assert_eq!(v["antworten"][0]["person"][1], "f-gebaeude@g-2");
+    // Überall.
+    p.k(K::Stelle(z.stellen[0].person.clone(), None));
+    p.k(K::Festlegen(z.schluessel(), "Nebengebäude".into()));
+    assert_eq!(
+        p.regeln()["abkuerzungen_gebaeude"]["Nebengeb."],
+        json!(["Nebengebäude"])
+    );
+    p.neu_oeffnen();
+    assert_eq!(p.kurz("Nebengeb.").bedeutung(), Some("Nebengebäude"));
+
+    let mut arten = Arten::laden(&p.daten);
+    let art = arten
+        .arten
+        .iter_mut()
+        .find(|a| a.schluessel == "Brandkataster");
+    art.unwrap().aufbereiten = Aufbereiten::Nie;
+    let tab = p.app.projekt().unwrap().id;
+    let n = ArtenNachricht::Gespeichert(tab, Ok(Box::new(arten)));
+    senden(&mut p.app, Message::Eintragsarten(n));
+    assert_eq!(zahl(&p), 5);
 }

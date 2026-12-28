@@ -122,6 +122,29 @@ pub fn karte(_: &Theme) -> container::Style {
     }
 }
 
+/// Grund der Reiter oben in einer [`karte`].
+pub fn reiter_leiste(_: &Theme) -> container::Style {
+    container::Style {
+        background: Some(GRUND_HELL.into()),
+        border: iced::border::rounded(iced::border::top(9.0)),
+        ..Default::default()
+    }
+}
+
+/// Strich unter dem offenen Reiter.
+pub fn reiter_strich(_: &Theme) -> container::Style {
+    container::Style::default().background(BLAU)
+}
+
+/// Kleine Zahl an einem Symbol (offene Stellen).
+pub fn zahl(_: &Theme) -> container::Style {
+    container::Style {
+        background: Some(BERNSTEIN_GRUND.into()),
+        border: iced::border::rounded(8.0),
+        ..Default::default()
+    }
+}
+
 /// Karte in einer Auswahlliste; die gewählte mit blauem Rand.
 pub fn auswahl_karte(aktiv: bool) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {

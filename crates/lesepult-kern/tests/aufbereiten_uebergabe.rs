@@ -39,6 +39,7 @@ fn auftrag<'a>(f: &'a Fassung, a: &'a Ablage) -> Auftrag<'a> {
     Auftrag {
         fassung: f,
         regeln: &a.regeln,
+        arten: &a.arten,
         besitzer: None,
         titel: "Musterdorf",
         umfang: None,

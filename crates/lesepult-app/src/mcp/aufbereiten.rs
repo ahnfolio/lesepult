@@ -4,11 +4,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use lesepult_kern::aufbereiten::EintragOrt;
 use lesepult_kern::aufbereiten::antworten::{Ablage, GemeintFeld, laden};
 use lesepult_kern::aufbereiten::fassung::berechnen;
 use lesepult_kern::aufbereiten::hausnummer::normalisieren;
 use lesepult_kern::aufbereiten::vorschlaege::{Vorschlag, vormerken};
+use lesepult_kern::aufbereiten::{EintragOrt, KEINE_PERSON};
 use lesepult_kern::sammeln::eintrag_ids_sichern;
 use lesepult_kern::seite::Seite;
 use serde_json::Value;
@@ -188,6 +188,7 @@ fn frage_text(p: &Platz, ablage: &Ablage) -> String {
     let rolle = s
         .person
         .as_ref()
+        .filter(|p| p.platz < KEINE_PERSON)
         .map_or(String::new(), |p| format!(" ({})", p.rolle));
     let mut aus = format!(
         "\n{}\n  {}, {wort} {}: {}\n  geschrieben: „{}“{rolle}\n  Frage: {}\n",

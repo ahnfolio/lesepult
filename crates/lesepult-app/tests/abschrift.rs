@@ -448,6 +448,32 @@ fn teiler_ziehen_und_merken() {
     assert!((neu.projekt().unwrap().foto_anteil - 0.6).abs() < 1e-3);
 }
 
+/// Die rechte Spalte lässt sich am linken Rand ziehen; die Breite gilt für alle Projekte.
+#[test]
+fn rechte_spalte_ziehen() {
+    let (_d, a, mut app, daten, arbeit) = app_mit_dickert();
+    oeffnen(&mut app, "VI/SAM_9001.json");
+    senden(&mut app, Message::FensterGroesse(Size::new(1440.0, 900.0)));
+    let anteil = app.projekt().unwrap().foto_anteil;
+    let rand = lesepult_app::pruefen::INSPEKTOR_ABSTAND;
+    senden(&mut app, Message::SpalteGreifen);
+    senden(&mut app, Message::TeilerZiehen(1440.0 - rand - 500.0));
+    assert_eq!(app.projekt().unwrap().rechte_spalte, 500.0);
+    assert_eq!(app.projekt().unwrap().foto_anteil, anteil);
+    senden(&mut app, Message::TeilerLos);
+    assert_eq!(app.einstellungen.rechte_spalte, Some(500));
+    // Nicht mehr gegriffen; zu weit gezogen bleibt Platz für Foto und Text.
+    senden(&mut app, Message::TeilerZiehen(100.0));
+    assert_eq!(app.projekt().unwrap().rechte_spalte, 500.0);
+    use lesepult_app::inspektor::gezogen;
+    assert_eq!(gezogen(100.0, 1440.0), 720.0);
+    assert_eq!(gezogen(1400.0, 1440.0), 280.0);
+
+    let mut neu = App::mit_einstellungen(Some(a.path().join("einstellungen.json")));
+    neu.projekt_laden_sofort(&daten, &arbeit);
+    assert_eq!(neu.projekt().unwrap().rechte_spalte, 500.0);
+}
+
 /// R35: Bei kaputten Einstellungen wird auch der Anteil nie gespeichert.
 #[test]
 fn teiler_speichert_nicht_bei_kaputten_einstellungen() {
@@ -804,7 +830,7 @@ fn foto_fehler_mit_erneut_versuchen() {
     offen_mut(&mut app).geaendert = true;
     senden(&mut app, Message::FotoErneutLaden(tab));
     assert!(offen(&app).geaendert);
-    assert_ne!(meldung(&app), UNGESPEICHERT);
+    assert_ne!(meldung(&app), UNGESPEICHERT.t());
 }
 
 /// e) Kontrast: Absturz und Frist haben verschiedene Texte.
@@ -845,7 +871,7 @@ fn aenderung_waehrend_seitenladen() {
     // B öffnen (die Ankunft hängt noch), dann Alt+Klick auf A.
     let laden = app.update(Message::SeiteOeffnen(SAM_9002.into()));
     senden(&mut app, Message::FotoSpalte(0.3));
-    assert_eq!(meldung(&app), app::SEITE_LAEDT);
+    assert_eq!(meldung(&app), app::SEITE_LAEDT.t());
     assert_eq!(
         offen(&app).tabstopps(),
         stopps_vorher,
@@ -853,7 +879,7 @@ fn aenderung_waehrend_seitenladen() {
     );
     assert!(!offen(&app).geaendert);
     senden(&mut app, Message::FotoRahmen([0.1, 0.1, 0.3, 0.3]));
-    assert_eq!(meldung(&app), app::SEITE_LAEDT);
+    assert_eq!(meldung(&app), app::SEITE_LAEDT.t());
     // B kommt an: A war nicht geändert, also wird B geöffnet.
     gemeinsam::ausfuehren(&mut app, laden);
     assert_eq!(offen(&app).rel, SAM_9002);
@@ -870,7 +896,7 @@ fn aenderung_waehrend_seitenladen() {
     assert_eq!(offen(&app).rel, SAM_9001);
     assert!(offen(&app).geaendert);
     assert_eq!(offen(&app).tabstopps(), vec![0.5]);
-    assert_eq!(meldung(&app), UNGESPEICHERT);
+    assert_eq!(meldung(&app), UNGESPEICHERT.t());
     assert!(app.projekt().unwrap().oeffnet.is_none());
 }
 

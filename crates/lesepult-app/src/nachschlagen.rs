@@ -36,7 +36,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gestalt::{halbfett, hinweis, info, stil};
+use gestalt::{halbfett, hinweis, info, pfad, stil, symbol};
 use iced::widget::image::Handle;
 use iced::widget::{
     Column, Row, button, column, container, image, pick_list, row, space, text, text_input,
@@ -69,29 +69,53 @@ use crate::zusaetze::NachschlagQuelle;
 use crate::zusaetze::kontext::Kontext;
 
 /// Hinweis der Ebene „Alle Projekte“ ohne Ordner.
-pub const OHNE_ORDNER: &str = "Kein Ordner für alle Projekte";
+pub const OHNE_ORDNER: sprache::Wort = sprache::Wort::neu(
+    "Kein Ordner für alle Projekte",
+    "No folder for all projects",
+);
 /// Knopf dazu.
-pub const ORDNER_WAEHLEN: &str = "Ordner wählen …";
+pub const ORDNER_WAEHLEN: sprache::Wort = sprache::Wort::neu("Ordner wählen …", "Choose folder …");
 /// Tooltip dazu.
-pub const ORDNER_TIPP: &str = "Einträge für alle Projekte (etwa lateinische Begriffe) liegen in einem gemeinsamen Ordner, meist in der Nextcloud unter Ahnenforschung/Nachschlagewerk";
+pub const ORDNER_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Einträge für alle Projekte (etwa lateinische Begriffe) liegen in einem gemeinsamen Ordner, meist in der Nextcloud unter Ahnenforschung/Nachschlagewerk",
+    "Entries for all projects (Latin terms, for example) are kept in a shared folder, usually in Nextcloud under Ahnenforschung/Nachschlagewerk",
+);
 /// Meldung, wenn „Fertig“ ohne Stichwort gedrückt wird.
-pub const STICHWORT_FEHLT: &str = "Erst ein Stichwort eintragen.";
+pub const STICHWORT_FEHLT: sprache::Wort =
+    sprache::Wort::neu("Erst ein Stichwort eintragen.", "Enter a headword first.");
 /// Tooltip, wenn an einer Kurzschrift-Stelle nichts nachgeschlagen werden kann.
-pub const KURZ_TIPP: &str = "Kurzschrift liest nur ein Mensch: nachgeschlagen wird erst mit einer Lesung oder einem gewählten Glossarzeichen";
+pub const KURZ_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Kurzschrift liest nur ein Mensch: nachgeschlagen wird erst mit einer Lesung oder einem gewählten Glossarzeichen",
+    "Only a person reads shorthand: it is looked up only once there is a reading or a chosen glossary character",
+);
 /// Abschnitt „Schreiber“, wenn der Seite keiner zugeordnet ist.
-pub const KEIN_SCHREIBER: &str = "Kein Schreiber zugeordnet";
+pub const KEIN_SCHREIBER: sprache::Wort =
+    sprache::Wort::neu("Kein Schreiber zugeordnet", "No scribe assigned");
 /// Tooltip dazu.
-pub const SCHREIBER_TIPP: &str = "Jeder Schreiber schreibt anders: seine Einträge gelten für die Seiten, die ihm zugeordnet sind (Reiter „Seite“)";
+pub const SCHREIBER_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Jeder Schreiber schreibt anders: seine Einträge gelten für die Seiten, die ihm zugeordnet sind (Reiter „Seite“)",
+    "Every scribe writes differently: a scribe’s entries apply to the pages assigned to them (“Page” tab)",
+);
 /// Tooltip „Löschen“ eines Eintrags.
-pub const LOESCHEN_TIPP: &str = "Den Eintrag als gelöscht markieren; die Datei bleibt, damit ein anderer Rechner ihn nicht wiederbelebt";
+pub const LOESCHEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Den Eintrag als gelöscht markieren; die Datei bleibt, damit ein anderer Rechner ihn nicht wiederbelebt",
+    "Mark the entry as deleted; the file remains so that another computer does not bring it back",
+);
 /// Tooltip der Ebene in der Karte.
-pub const EBENE_TIPP: &str = "Wo der Eintrag gilt: für diesen Schreiber, dieses Projekt oder alle Projekte. Ein gespeicherter Eintrag zieht um (der alte wird als gelöscht markiert).";
+pub const EBENE_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Wo der Eintrag gilt: für diesen Schreiber, dieses Projekt oder alle Projekte. Ein gespeicherter Eintrag zieht um (der alte wird als gelöscht markiert).",
+    "Where the entry applies: for this scribe, this project or all projects. A saved entry moves (the old one is marked as deleted).",
+);
 /// Tooltip „bis Seite …“.
-pub const BIS_TIPP: &str =
-    "Ordnet dem Schreiber alle Seiten dieses Ordners von hier bis zur gewählten Seite zu";
+pub const BIS_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Ordnet dem Schreiber alle Seiten dieses Ordners von hier bis zur gewählten Seite zu",
+    "Assigns to the scribe all pages of this folder from here to the chosen page",
+);
 /// Meldung, wenn die Ebene keinen Ordner hat.
-pub const KEINE_WURZEL: &str =
-    "Für diese Ebene gibt es keinen Ordner – der Eintrag ist nicht gespeichert.";
+pub const KEINE_WURZEL: sprache::Wort = sprache::Wort::neu(
+    "Für diese Ebene gibt es keinen Ordner – der Eintrag ist nicht gespeichert.",
+    "There is no folder for this level – the entry is not saved.",
+);
 
 /// Ein Feld eines Eintrags in der Karte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,14 +128,26 @@ pub enum NachschlagFeld {
     Notiz,
 }
 
+/// Die Art eines Eintrags, wie sie angezeigt wird. In der Datei (und auf Deutsch) steht das Wort
+/// selbst; auf Englisch werden nur die bekannten Arten übersetzt, freie bleiben, wie sie sind.
+fn art_anzeige(art: &str) -> &str {
+    match art {
+        "ausdruck" => tr!("ausdruck", "expression"),
+        "abkuerzung" => tr!("abkuerzung", "abbreviation"),
+        "zeichen" => tr!("zeichen", "sign"),
+        "wortbild" => tr!("wortbild", "word image"),
+        frei => frei,
+    }
+}
+
 impl NachschlagFeld {
     fn titel(self) -> &'static str {
         match self {
-            NachschlagFeld::Stichwort => "Stichwort",
-            NachschlagFeld::Schreibweisen => "Schreibweisen",
-            NachschlagFeld::Art => "Art",
-            NachschlagFeld::Bedeutung => "Bedeutung",
-            NachschlagFeld::Notiz => "Notiz",
+            NachschlagFeld::Stichwort => tr!("Stichwort", "Headword"),
+            NachschlagFeld::Schreibweisen => tr!("Schreibweisen", "Spellings"),
+            NachschlagFeld::Art => tr!("Art", "Kind"),
+            NachschlagFeld::Bedeutung => tr!("Bedeutung", "Meaning"),
+            NachschlagFeld::Notiz => tr!("Notiz", "Note"),
         }
     }
 }
@@ -222,6 +258,8 @@ pub struct Nachschlagen {
     /// Beiträge der Zusätze je Ebene.
     pub beitraege: Vec<(Ebene, Vec<Nachschlag>)>,
     schluessel: Option<Schluessel>,
+    /// Der Reiter ist offen; der Reiter davor kommt beim Schließen zurück.
+    zeigen: Option<InspektorReiter>,
     /// Alle Einträge je Ebene (Dateien ohne gelöschte, dann die Beiträge).
     gesamt: Vec<(Ebene, Vec<Nachschlag>)>,
     /// Bilddateien der Einträge (id → Bild oder warum es fehlt).
@@ -229,22 +267,31 @@ pub struct Nachschlagen {
 }
 
 impl Nachschlagen {
+    /// Ist der Reiter „Nachschlagen“ gerade da?
+    pub fn zu_sehen(&self) -> bool {
+        self.zeigen.is_some() || self.karte.is_some()
+    }
+
     /// D-C2/D-I2: Was im Nachschlagen noch nicht geschrieben ist (für das Warten beim
     /// Schließen); `None`, wenn nichts.
     pub fn ausstehend(&self) -> Option<String> {
         if let Some(v) = self.unterwegs.values().next() {
-            return Some(format!(
+            return Some(trf!(
                 "Eintrag „{}“ wird gespeichert",
+                "Saving entry “{}”",
                 v.eintrag.stichwort
             ));
         }
         if self.schreiber_speichert {
-            return Some("Schreiber werden gespeichert".into());
+            return Some(tr!("Schreiber werden gespeichert", "Saving scribes").into());
         }
-        self.karte
-            .as_ref()
-            .filter(|k| k.geaendert)
-            .map(|k| format!("Eintrag „{}“ ist nicht gespeichert", k.entwurf.stichwort))
+        self.karte.as_ref().filter(|k| k.geaendert).map(|k| {
+            trf!(
+                "Eintrag „{}“ ist nicht gespeichert",
+                "Entry “{}” is not saved",
+                k.entwurf.stichwort
+            )
+        })
     }
 
     /// D-C2: Der offene Eintrag ist geändert, sein Speichern scheiterte (Schließen bricht ab).
@@ -324,9 +371,9 @@ impl Nachschlagen {
 /// Titel einer Ebene: „Schreiber: Anna Muster“, „Projekt“, „Alle Projekte“.
 pub fn titel(e: &Ebene, schreiber: &[Schreiber]) -> String {
     match e {
-        Ebene::Alle => "Alle Projekte".into(),
-        Ebene::Projekt => "Projekt".into(),
-        Ebene::Schreiber(id) if id.is_empty() => "Schreiber".into(),
+        Ebene::Alle => tr!("Alle Projekte", "All projects").into(),
+        Ebene::Projekt => tr!("Projekt", "Project").into(),
+        Ebene::Schreiber(id) if id.is_empty() => tr!("Schreiber", "Scribe").into(),
         Ebene::Schreiber(id) => {
             let name = schreiber
                 .iter()
@@ -334,7 +381,7 @@ pub fn titel(e: &Ebene, schreiber: &[Schreiber]) -> String {
                 .map(|s| s.name.as_str())
                 .filter(|n| !n.is_empty())
                 .unwrap_or(id);
-            format!("Schreiber: {name}")
+            trf!("Schreiber: {name}", "Scribe: {name}")
         }
     }
 }
@@ -651,21 +698,33 @@ fn klein_text<'a>(s: impl text::IntoFragment<'a>) -> text::Text<'a> {
 /// Inhalt des Reiters „Nachschlagen“.
 pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Message> {
     let ns = &tab.nachschlagen;
+    // Eine offene Karte wird erst mit „Fertig“ oder „Abbrechen“ geschlossen.
+    let zu = ns.karte.is_none().then(|| {
+        hinweis(
+            button(symbol(pfad::KREUZ, 14.0, stil::TEXT2))
+                .padding([5, 7])
+                .style(stil::flach)
+                .on_press(Message::NachschlagenZu),
+            tr!("Schließen", "Close"),
+        )
+    });
     let mut c = spalte().push(
         row![
-            halbfett("Nachschlagen", 14),
+            halbfett(tr!("Nachschlagen", "Reference"), 14),
             space::horizontal(),
             hinweis(
-                button(text("+ Eintrag").size(13).font(stil::SANS_HALBFETT))
+                button(text(tr!("+ Eintrag", "+ Entry")).size(13).font(stil::SANS_HALBFETT))
                     .padding([4, 10])
                     .style(stil::knopf)
                     .on_press(Message::NachschlagNeu),
                 crate::hilfe::mit_taste(
-                    "Neuer Eintrag aus der Auswahl oder dem Wort der Stelle, mit der Fundstelle als Beleg",
-                    crate::hilfe::EINTRAG,
+                    tr!("Neuer Eintrag aus der Auswahl oder dem Wort der Stelle, mit der Fundstelle als Beleg", "New entry from the selection or the word of the passage, with this place as evidence"),
+                    crate::hilfe::EINTRAG.t(),
                 ),
             ),
         ]
+        .push(zu)
+        .spacing(4)
         .align_y(Alignment::Center),
     );
     if let Some(k) = &ns.karte {
@@ -673,7 +732,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
     }
     c = c.push(zum_wort_ansicht(tab, o));
     c = c.push(
-        text_input("Suchen", &ns.suche)
+        text_input(tr!("Suchen", "Search"), &ns.suche)
             .size(13)
             .padding([5, 8])
             .style(stil::feld)
@@ -691,16 +750,19 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
 fn zum_wort_ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Message> {
     let Some(f) = anfrage(tab) else {
         return column![
-            ueberschrift("Zum Wort"),
-            klein_text("Kein Wort an der Schreibmarke")
+            ueberschrift(tr!("Zum Wort", "For the word")),
+            klein_text(tr!(
+                "Kein Wort an der Schreibmarke",
+                "No word at the cursor"
+            ))
         ]
         .spacing(4)
         .into();
     };
     let titel = match (&f.wort, f.kurzschrift) {
-        (Some(w), _) => format!("Zum Wort „{w}“"),
-        (None, true) => "Zum Wort: Kurzschrift ∿".into(),
-        (None, false) => "Zum Wort".into(),
+        (Some(w), _) => trf!("Zum Wort „{w}“", "For the word “{w}”"),
+        (None, true) => tr!("Zum Wort: Kurzschrift ∿", "For the word: shorthand ∿").into(),
+        (None, false) => tr!("Zum Wort", "For the word").into(),
     };
     let mut kopf = Row::new().spacing(6).align_y(Alignment::Center).push(
         text(titel)
@@ -709,12 +771,12 @@ fn zum_wort_ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, 
             .color(stil::GEDAEMPFT),
     );
     if f.kurzschrift {
-        kopf = kopf.push(info(KURZ_TIPP));
+        kopf = kopf.push(info(KURZ_TIPP.t()));
     }
     let mut c = Column::new().spacing(6).push(kopf);
     let treffer = zum_wort(tab);
     if treffer.is_empty() {
-        c = c.push(klein_text("Nichts gefunden"));
+        c = c.push(klein_text(tr!("Nichts gefunden", "Nothing found")));
     }
     for (e, n) in treffer {
         let t = titel_kurz(&e, &tab.nachschlagen.schreiber);
@@ -730,7 +792,7 @@ fn zum_wort_ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, 
 /// Kurzer Name der Ebene für die Treffer „Zum Wort“.
 fn titel_kurz(e: &Ebene, schreiber: &[Schreiber]) -> String {
     match e {
-        Ebene::Schreiber(_) => titel(e, schreiber).replace("Schreiber: ", ""),
+        Ebene::Schreiber(_) => titel(e, schreiber).replace(tr!("Schreiber: ", "Scribe: "), ""),
         _ => titel(e, schreiber),
     }
 }
@@ -748,7 +810,7 @@ fn ebene_ansicht<'a>(
         .align_y(Alignment::Center)
         .push(ueberschrift_owned(t));
     if matches!(e, Ebene::Schreiber(_)) {
-        kopf = kopf.push(info(SCHREIBER_TIPP));
+        kopf = kopf.push(info(SCHREIBER_TIPP.t()));
     }
     let mut c = Column::new().spacing(6);
     let zustand = if ohne_schreiber {
@@ -758,15 +820,17 @@ fn ebene_ansicht<'a>(
     };
     match zustand {
         None | Some(Ladezustand::Laedt) => {
-            c = c.push(kopf).push(klein_text("wird geladen …"));
+            c = c
+                .push(kopf)
+                .push(klein_text(tr!("wird geladen …", "loading …")));
         }
         Some(Ladezustand::OhneOrdner) => {
             c = c.push(kopf).push(
                 row![
-                    text(OHNE_ORDNER).size(13).style(stil::bernstein),
-                    info(ORDNER_TIPP),
+                    text(OHNE_ORDNER.t()).size(13).style(stil::bernstein),
+                    info(ORDNER_TIPP.t()),
                     space::horizontal(),
-                    button(text(ORDNER_WAEHLEN).size(13))
+                    button(text(ORDNER_WAEHLEN.t()).size(13))
                         .padding([4, 10])
                         .style(stil::knopf)
                         .on_press(Message::NachschlagenOrdnerWaehlen),
@@ -781,7 +845,7 @@ fn ebene_ansicht<'a>(
                     .spacing(4)
                     .push(text(f.as_str()).size(13).color(stil::FEHLER_TEXT))
                     .push(
-                        button(text("Erneut versuchen").size(13))
+                        button(text(tr!("Erneut versuchen", "Try again")).size(13))
                             .padding([4, 10])
                             .style(stil::knopf)
                             .on_press(Message::NachschlagenNeuLaden(e.clone())),
@@ -798,12 +862,12 @@ fn ebene_ansicht<'a>(
                 .collect();
             c = c.push(kopf.push(klein_text(n.to_string())));
             if ohne_schreiber && liste.is_empty() && q.is_empty() {
-                c = c.push(klein_text(KEIN_SCHREIBER));
+                c = c.push(klein_text(KEIN_SCHREIBER.t()));
             } else if liste.is_empty() {
                 c = c.push(klein_text(if q.is_empty() {
-                    "Keine Einträge"
+                    tr!("Keine Einträge", "No entries")
                 } else {
-                    "Nichts gefunden"
+                    tr!("Nichts gefunden", "Nothing found")
                 }));
             }
             for n in liste {
@@ -856,33 +920,46 @@ pub fn suchen(tab: &ProjektTab, q: &str) -> Vec<EintragTreffer> {
     let mut aus: Vec<(bool, EintragTreffer)> = Vec::new();
     for (e, ebene) in ebenen_sichtbar(tab) {
         for n in eintraege_der_ebene(tab, &e).iter().filter(|n| passt(n, &q)) {
-            let stichwort = if n.stichwort.is_empty() {
-                "(ohne Stichwort)"
-            } else {
-                n.stichwort.as_str()
-            };
-            let dazu = [&n.bedeutung, &n.art].into_iter().find(|s| !s.is_empty());
-            let belege = match n.belege.len() {
-                0 => String::new(),
-                1 => " · 1 Beleg".into(),
-                b => format!(" · {b} Belege"),
-            };
-            aus.push((
-                !n.stichwort.to_lowercase().contains(&q),
-                EintragTreffer {
-                    id: n.id.clone(),
-                    stichwort: n.stichwort.clone(),
-                    titel: match dazu {
-                        Some(d) => format!("{stichwort} – {d}"),
-                        None => stichwort.to_owned(),
-                    },
-                    wo: format!("{ebene}{belege}"),
-                },
-            ));
+            let spaeter = !n.stichwort.to_lowercase().contains(&q);
+            aus.push((spaeter, treffer(n, &ebene)));
         }
     }
     aus.sort_by_key(|(spaeter, _)| *spaeter);
     aus.into_iter().map(|(_, t)| t).collect()
+}
+
+/// [`zum_wort`] als Treffer für die Suchzeile.
+pub fn wort_treffer(tab: &ProjektTab) -> Vec<EintragTreffer> {
+    let schreiber = &tab.nachschlagen.schreiber;
+    zum_wort(tab)
+        .iter()
+        .map(|(e, n)| treffer(n, &titel_kurz(e, schreiber)))
+        .collect()
+}
+
+fn treffer(n: &Nachschlag, ebene: &str) -> EintragTreffer {
+    let stichwort = if n.stichwort.is_empty() {
+        tr!("(ohne Stichwort)", "(no headword)")
+    } else {
+        n.stichwort.as_str()
+    };
+    let dazu = [n.bedeutung.as_str(), art_anzeige(&n.art)]
+        .into_iter()
+        .find(|s| !s.is_empty());
+    let belege = match n.belege.len() {
+        0 => String::new(),
+        1 => tr!(" · 1 Beleg", " · 1 example").into(),
+        b => trf!(" · {b} Belege", " · {b} examples"),
+    };
+    EintragTreffer {
+        id: n.id.clone(),
+        stichwort: n.stichwort.clone(),
+        titel: match dazu {
+            Some(d) => format!("{stichwort} – {d}"),
+            None => stichwort.to_owned(),
+        },
+        wo: format!("{ebene}{belege}"),
+    }
 }
 
 /// Text eines Belegs: „VI/SAM_9001 · Z. 3“.
@@ -909,7 +986,7 @@ fn eintrag_ansicht<'a>(
     let ns = &tab.nachschlagen;
     let bearbeitbar = ns.eintrag(&n.id).is_some();
     let stichwort = if n.stichwort.is_empty() {
-        "(ohne Stichwort)".to_owned()
+        tr!("(ohne Stichwort)", "(no headword)").to_owned()
     } else {
         n.stichwort.clone()
     };
@@ -920,7 +997,7 @@ fn eintrag_ansicht<'a>(
             .on_press_maybe(bearbeitbar.then(|| Message::NachschlagOeffnen(n.id.clone()))),
     );
     if !n.art.is_empty() {
-        kopf = kopf.push(klein_text(n.art.clone()));
+        kopf = kopf.push(klein_text(art_anzeige(&n.art).to_owned()));
     }
     if let Some(e) = ebene {
         kopf = kopf.push(space::horizontal()).push(klein_text(e));
@@ -1004,7 +1081,14 @@ fn karte_ansicht<'a>(tab: &'a ProjektTab, k: &'a Karte) -> Element<'a, Message> 
     let i = id.clone();
     let mut c = Column::new().spacing(6).push(
         row![
-            halbfett(if k.neu { "Neuer Eintrag" } else { "Eintrag" }, 13),
+            halbfett(
+                if k.neu {
+                    tr!("Neuer Eintrag", "New entry")
+                } else {
+                    tr!("Eintrag", "Entry")
+                },
+                13
+            ),
             space::horizontal(),
             pick_list(optionen, gewaehlt, move |w: EbenenWahl| {
                 Message::NachschlagEbene(i.clone(), w.ebene)
@@ -1012,7 +1096,7 @@ fn karte_ansicht<'a>(tab: &'a ProjektTab, k: &'a Karte) -> Element<'a, Message> 
             .text_size(13)
             .padding([3, 6])
             .style(stil::auswahl),
-            info(EBENE_TIPP),
+            info(EBENE_TIPP.t()),
         ]
         .spacing(6)
         .align_y(Alignment::Center),
@@ -1044,20 +1128,20 @@ fn karte_ansicht<'a>(tab: &'a ProjektTab, k: &'a Karte) -> Element<'a, Message> 
     if !k.entwurf.belege.is_empty() {
         let n = k.entwurf.belege.len();
         c = c.push(klein_text(if n == 1 {
-            "1 Beleg".to_owned()
+            tr!("1 Beleg", "1 example").to_owned()
         } else {
-            format!("{n} Belege")
+            trf!("{n} Belege", "{n} examples")
         }));
     }
     if let Some(f) = &k.fehler {
         c = c.push(text(f.as_str()).size(12).color(stil::FEHLER_TEXT));
     }
     let mut knoepfe = row![
-        button(text("Fertig").size(13))
+        button(text(tr!("Fertig", "Done")).size(13))
             .padding([4, 12])
             .style(stil::knopf_primaer)
             .on_press_maybe((!k.speichert).then_some(Message::NachschlagFertig)),
-        button(text("Abbrechen").size(13))
+        button(text(tr!("Abbrechen", "Cancel")).size(13))
             .padding([4, 12])
             .style(stil::knopf)
             .on_press(Message::NachschlagAbbrechen),
@@ -1065,11 +1149,11 @@ fn karte_ansicht<'a>(tab: &'a ProjektTab, k: &'a Karte) -> Element<'a, Message> 
     .spacing(6);
     if !k.neu {
         knoepfe = knoepfe.push(space::horizontal()).push(hinweis(
-            button(text("Löschen").size(13))
+            button(text(tr!("Löschen", "Delete")).size(13))
                 .padding([4, 12])
                 .style(stil::knopf)
                 .on_press(Message::NachschlagLoeschen(id)),
-            LOESCHEN_TIPP,
+            LOESCHEN_TIPP.t(),
         ));
     }
     c = c.push(knoepfe);
@@ -1119,15 +1203,18 @@ fn ordner_von(rel: &str) -> &str {
 pub fn schreiber_abschnitt<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Message> {
     let ns = &tab.nachschlagen;
     let mut c = Column::new().spacing(4).push(
-        row![ueberschrift("Schreiber dieser Seite"), info(SCHREIBER_TIPP)]
-            .spacing(6)
-            .align_y(Alignment::Center),
+        row![
+            ueberschrift(tr!("Schreiber dieser Seite", "Scribe of this page")),
+            info(SCHREIBER_TIPP.t())
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
     );
     if let Some(f) = &ns.schreiber_fehler {
         return c
             .push(text(f.as_str()).size(13).color(stil::FEHLER_TEXT))
             .push(
-                button(text("Erneut versuchen").size(13))
+                button(text(tr!("Erneut versuchen", "Try again")).size(13))
                     .padding([4, 10])
                     .style(stil::knopf)
                     .on_press(Message::NachschlagenNeuLaden(Ebene::Projekt)),
@@ -1135,7 +1222,9 @@ pub fn schreiber_abschnitt<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Eleme
             .into();
     }
     if ns.schreiber_stand.is_none() {
-        return c.push(klein_text("wird geladen …")).into();
+        return c
+            .push(klein_text(tr!("wird geladen …", "loading …")))
+            .into();
     }
     let rel = o.rel.clone();
     let optionen: Vec<SchreiberWahl> = ns
@@ -1155,7 +1244,7 @@ pub fn schreiber_abschnitt<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Eleme
         pick_list(optionen, gewaehlt, move |w: SchreiberWahl| {
             Message::SchreiberZuordnen(vec![r.clone()], w.id)
         })
-        .placeholder("Schreiber wählen")
+        .placeholder(tr!("Schreiber wählen", "Choose scribe"))
         .text_size(13)
         .padding([3, 6])
         .style(stil::auswahl),
@@ -1185,16 +1274,16 @@ pub fn schreiber_abschnitt<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Eleme
                 pick_list(spaeter, None::<SeitenWahl>, move |w: SeitenWahl| {
                     Message::SchreiberZuordnen(w.rels, id.clone())
                 })
-                .placeholder("bis Seite …")
+                .placeholder(tr!("bis Seite …", "to page …"))
                 .text_size(13)
                 .padding([3, 6])
                 .style(stil::auswahl),
-                BIS_TIPP,
+                BIS_TIPP.t(),
             ));
         }
     }
     c = c.push(zeile).push(
-        text_input("Neuer Schreiber …", &ns.schreiber_name)
+        text_input(tr!("Neuer Schreiber …", "New scribe …"), &ns.schreiber_name)
             .size(13)
             .padding([5, 8])
             .style(stil::feld)
@@ -1244,11 +1333,14 @@ fn schreiber_task(tab: u64, daten: PathBuf, frist: Duration) -> Task<Message> {
 /// Frist abgelaufen oder abgestürzt als Speicherfehler.
 fn frist_fehler(f: FristFehler, frist: Duration) -> SpeicherFehler {
     match f {
-        FristFehler::Abgelaufen => SpeicherFehler::Io(format!(
+        FristFehler::Abgelaufen => SpeicherFehler::Io(trf!(
             "Der Speicherort antwortet nicht (nach {} s) – vielleicht ist trotzdem gespeichert; bitte neu laden.",
+            "The storage location is not responding (after {} s) – it may have been saved anyway; please reload.",
             frist.as_secs()
         )),
-        FristFehler::Abgestuerzt => SpeicherFehler::Io("Speichern ist abgestürzt.".into()),
+        FristFehler::Abgestuerzt => {
+            SpeicherFehler::Io(tr!("Speichern ist abgestürzt.", "Saving crashed.").into())
+        }
     }
 }
 
@@ -1310,7 +1402,25 @@ pub fn starten(t: &mut ProjektTab, e: &AppEinstellungen, heim: Option<PathBuf>) 
     Task::batch(tasks)
 }
 
+/// Den Reiter zeigen; die Ergebnisse unter dem Suchfeld gehen zu.
+fn reiter_zeigen(t: &mut ProjektTab) {
+    t.suche.wort = false;
+    if let Some(o) = t.offen.as_mut() {
+        if o.inspektor != InspektorReiter::Nachschlagen || t.nachschlagen.zeigen.is_none() {
+            t.nachschlagen.zeigen = Some(o.inspektor);
+        }
+        o.inspektor = InspektorReiter::Nachschlagen;
+    }
+}
+
 impl App {
+    /// Lädt die Einträge, falls noch nicht geschehen.
+    pub(crate) fn nachschlagen_starten(&mut self) -> Task<Message> {
+        let (e, heim) = (self.einstellungen.clone(), self.heim.clone());
+        self.projekt_mut()
+            .map_or_else(Task::none, |t| starten(t, &e, heim))
+    }
+
     fn ns_tab(&mut self, tab: u64) -> Option<&mut ProjektTab> {
         self.tabs.iter_mut().find_map(|t| match t {
             crate::app::Tab::Projekt(p) if p.id == tab => Some(p.as_mut()),
@@ -1329,10 +1439,18 @@ impl App {
                 if t.workspace == Workspace::Abschreiben {
                     t.inspektor_an = true;
                 }
-                if let Some(o) = t.offen.as_mut() {
-                    o.inspektor = InspektorReiter::Nachschlagen;
-                }
+                reiter_zeigen(t);
                 starten(t, &e, heim)
+            }
+            Message::NachschlagenZu => {
+                if let Some(t) = self.projekt_mut() {
+                    let davor = t.nachschlagen.zeigen.take();
+                    t.nachschlagen.suche.clear();
+                    if let (Some(o), Some(davor)) = (t.offen.as_mut(), davor) {
+                        o.inspektor = davor;
+                    }
+                }
+                Task::none()
             }
             Message::NachschlagenGeladen(tab, ebene, r) => self.geladen(tab, ebene, r),
             Message::NachschlagenOrdner(tab, r) => {
@@ -1447,7 +1565,10 @@ impl App {
             Message::NachschlagenOrdnerWaehlen => Task::perform(
                 async {
                     rfd::AsyncFileDialog::new()
-                        .set_title("Ordner für alle Projekte wählen")
+                        .set_title(tr!(
+                            "Ordner für alle Projekte wählen",
+                            "Choose folder for all projects"
+                        ))
                         .pick_folder()
                         .await
                         .map(|h| h.path().to_path_buf())
@@ -1518,9 +1639,12 @@ impl App {
                         ns.veraltet();
                     }
                     Err(f) => self.melden(
-                        format!("Schreiber nicht gespeichert: {f}"),
+                        trf!("Schreiber nicht gespeichert: {f}", "Scribe not saved: {f}"),
                         true,
-                        Some(("Neu laden", Message::NachschlagenNeuLaden(Ebene::Projekt))),
+                        Some((
+                            tr!("Neu laden", "Reload"),
+                            Message::NachschlagenNeuLaden(Ebene::Projekt),
+                        )),
                     ),
                 }
                 Task::none()
@@ -1609,12 +1733,15 @@ impl App {
                     }
                     None => t.nachschlagen.setzen(EbenenStand::neu(
                         e,
-                        Ladezustand::Fehler(format!("Ungültige Schreiber-id „{id}“")),
+                        Ladezustand::Fehler(trf!(
+                            "Ungültige Schreiber-id „{id}“",
+                            "Invalid scribe id “{id}”"
+                        )),
                     )),
                 }
             }
         }
-        if sichtbar(t) && aktiver(t) == Some(InspektorReiter::Nachschlagen) {
+        if t.suche.wort || (sichtbar(t) && aktiver(t) == Some(InspektorReiter::Nachschlagen)) {
             beitraege_rechnen(t);
         }
         Task::batch(tasks)
@@ -1654,10 +1781,10 @@ impl App {
             t.inspektor_an = true;
         }
         let f = anfrage(t);
+        reiter_zeigen(t);
         let Some(o) = t.offen.as_mut() else {
             return vorher;
         };
-        o.inspektor = InspektorReiter::Nachschlagen;
         let kennzeichen = f.as_ref().and_then(|f| {
             let n = o.seite.zeile(f.zeile)?.get("n")?.as_i64()?;
             Some(json!({"seite": o.rel, "zeile": n}))
@@ -1732,7 +1859,7 @@ impl App {
             return Task::none();
         }
         if k.entwurf.stichwort.trim().is_empty() {
-            self.melden(STICHWORT_FEHLT, false, None);
+            self.melden(STICHWORT_FEHLT.t(), false, None);
             return Task::none();
         }
         if !k.neu && !k.geaendert {
@@ -1740,8 +1867,8 @@ impl App {
             return Task::none();
         }
         let Some(w) = wurzel(&k.ebene, &daten, alle.as_deref()) else {
-            k.fehler = Some(KEINE_WURZEL.into());
-            self.melden(KEINE_WURZEL, true, None);
+            k.fehler = Some(KEINE_WURZEL.t().into());
+            self.melden(KEINE_WURZEL.t(), true, None);
             return Task::none();
         };
         k.entwurf.stichwort = k.entwurf.stichwort.trim().to_owned();
@@ -1882,9 +2009,15 @@ impl App {
                     v.eintrag.stichwort.clone()
                 };
                 self.melden(
-                    format!("Eintrag „{wort}“ nicht gespeichert: {f}"),
+                    trf!(
+                        "Eintrag „{wort}“ nicht gespeichert: {f}",
+                        "Entry “{wort}” not saved: {f}"
+                    ),
                     true,
-                    Some(("Neu laden", Message::NachschlagenNeuLaden(v.ebene))),
+                    Some((
+                        tr!("Neu laden", "Reload"),
+                        Message::NachschlagenNeuLaden(v.ebene),
+                    )),
                 );
                 Task::none()
             }
@@ -1951,7 +2084,10 @@ impl App {
             || t.offen.as_ref().is_some_and(|o| o.rel == rel);
         if !bekannt {
             self.melden(
-                format!("Die Seite „{rel}“ gibt es in diesem Projekt nicht."),
+                trf!(
+                    "Die Seite „{rel}“ gibt es in diesem Projekt nicht.",
+                    "There is no page “{rel}” in this project."
+                ),
                 false,
                 None,
             );
@@ -1978,7 +2114,10 @@ impl App {
         };
         if ns.schreiber_speichert {
             self.melden(
-                "Die Schreiber werden gerade gespeichert – gleich noch einmal versuchen.",
+                tr!(
+                    "Die Schreiber werden gerade gespeichert – gleich noch einmal versuchen.",
+                    "The scribes are being saved – please try again in a moment."
+                ),
                 false,
                 None,
             );

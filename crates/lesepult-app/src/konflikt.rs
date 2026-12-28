@@ -31,8 +31,10 @@ use crate::task::blockierend;
 use gestalt::{hinweis, klein, stil, t};
 
 /// Erklärung im Dialog (pruefen.html:1037).
-pub const KONFLIKT_TEXT: &str =
-    "Diese Seite wurde inzwischen anderswo geändert (am Speicherort oder durch ein Werkzeug).";
+pub const KONFLIKT_TEXT: sprache::Wort = sprache::Wort::neu(
+    "Diese Seite wurde inzwischen anderswo geändert (am Speicherort oder durch ein Werkzeug).",
+    "This page has been changed elsewhere in the meantime (at the storage location or by a tool).",
+);
 
 /// Zusatz der Sicherung meiner Fassung vor „Neue Fassung laden“.
 pub const MEINE: &str = "meine";
@@ -70,7 +72,10 @@ impl App {
         // das nicht, wartet das Neuladen; der Editor bleibt mit seinem Text.
         if !self.editor_uebernehmen_in(tab) {
             if let Some(m) = self.meldung.as_mut() {
-                m.aktion = Some(("Konflikt".into(), Message::KonfliktZeigen(tab)));
+                m.aktion = Some((
+                    tr!("Konflikt", "Conflict").into(),
+                    Message::KonfliktZeigen(tab),
+                ));
             }
             return Task::none();
         }
@@ -90,11 +95,15 @@ impl App {
         Task::perform(
             blockierend(move || -> Result<(PathBuf, Seite, String), String> {
                 let kopie = als_kopie_sichern(&projekt, &r, &seite, MEINE, &zeit).map_err(|e| {
-                    format!("Deine Fassung ließ sich nicht sichern ({e}) – nichts neu geladen.")
+                    trf!(
+                        "Deine Fassung ließ sich nicht sichern ({e}) – nichts neu geladen.",
+                        "Your version could not be backed up ({e}) – nothing reloaded."
+                    )
                 })?;
                 let (neu, stand) = seite_lesen(&pfad, frist, leser).map_err(|e| {
-                    format!(
+                    trf!(
                         "Deine Fassung liegt in _sicherung ({}); die neue Fassung kam nicht: {e}",
+                        "Your version is in _sicherung ({}); the new version did not arrive: {e}",
                         kopie.display()
                     )
                 })?;
@@ -128,8 +137,9 @@ impl App {
         match ergebnis {
             Ok((kopie, _, _)) if o.revision != revision => {
                 // Inzwischen weiter bearbeitet: das Neue nicht wegwerfen.
-                let text = format!(
+                let text = trf!(
                     "Inzwischen weiter bearbeitet – nicht neu geladen. Die frühere Fassung liegt in _sicherung ({}).",
+                    "Edited further in the meantime – not reloaded. The earlier version is in _sicherung ({}).",
                     datei_name(&kopie)
                 );
                 self.dialog = Some(Dialog::Konflikt {
@@ -141,12 +151,13 @@ impl App {
             }
             Ok((kopie, seite, stand)) => {
                 let (zeile_da, foto) = self.fassung_einsetzen(tab, &rel, seite, stand);
-                let mut text = format!(
+                let mut text = trf!(
                     "Neue Fassung geladen – deine Fassung liegt in _sicherung ({}).",
+                    "New version loaded – your version is in _sicherung ({}).",
                     datei_name(&kopie)
                 );
                 if !zeile_da {
-                    text = format!("{text} {}", crate::editor::ZEILE_WEG);
+                    text = format!("{text} {}", crate::editor::ZEILE_WEG.t());
                 }
                 self.melden(text, !zeile_da, None);
                 let ablage = match notablage {
@@ -156,7 +167,11 @@ impl App {
                 Task::batch([foto, ablage])
             }
             Err(e) => {
-                self.melden(e, true, Some(("Konflikt", Message::KonfliktZeigen(tab))));
+                self.melden(
+                    e,
+                    true,
+                    Some((tr!("Konflikt", "Conflict"), Message::KonfliktZeigen(tab))),
+                );
                 Task::none()
             }
         }
@@ -219,8 +234,8 @@ impl App {
             blockierend(move || {
                 mit_frist_ergebnis(frist, move || stand_datei(&pfad).map_err(|e| e.to_string()))
                     .map_err(|_| {
-                        format!(
-                            "Die Seite lässt sich nicht lesen (nach {} s; der Speicherort antwortet nicht).",
+                        trf!(
+                            "Die Seite lässt sich nicht lesen (nach {} s; der Speicherort antwortet nicht).", "The page cannot be read (after {} s; the storage location is not responding).",
                             frist.as_secs()
                         )
                     })?
@@ -256,9 +271,9 @@ impl App {
             }
             Err(e) => {
                 self.melden(
-                    format!("Nicht gespeichert: {e}"),
+                    trf!("Nicht gespeichert: {e}", "Not saved: {e}"),
                     true,
-                    Some(("Konflikt", Message::KonfliktZeigen(tab))),
+                    Some((tr!("Konflikt", "Conflict"), Message::KonfliktZeigen(tab))),
                 );
                 Task::none()
             }
@@ -302,18 +317,21 @@ pub fn dialog(app: &App, tab: u64, bestaetigen: bool) -> Element<'_, Message> {
     };
     if bestaetigen {
         return gestalt::dialog(
-            "Meine Fassung behalten?",
+            tr!("Meine Fassung behalten?", "Keep my version?"),
             None,
             column![
-                t("Die andere Fassung auf der Platte wird ersetzt; sie bleibt in _sicherung."),
+                t(tr!(
+                    "Die andere Fassung auf der Platte wird ersetzt; sie bleibt in _sicherung.",
+                    "The other version on disk is replaced; it stays in _sicherung."
+                )),
                 klein(rel).style(stil::gedaempft),
             ]
             .spacing(10)
             .into(),
             vec![
-                knopf("Zurück", Message::KonfliktZeigen(tab), false).into(),
+                knopf(tr!("Zurück", "Back"), Message::KonfliktZeigen(tab), false).into(),
                 knopf(
-                    "Meine Fassung speichern",
+                    tr!("Meine Fassung speichern", "Save my version"),
                     Message::KonfliktMeineBehalten,
                     true,
                 )
@@ -324,27 +342,40 @@ pub fn dialog(app: &App, tab: u64, bestaetigen: bool) -> Element<'_, Message> {
         );
     }
     gestalt::dialog(
-        "Seite anderswo geändert",
+        tr!("Seite anderswo geändert", "Page changed elsewhere"),
         None,
-        column![t(KONFLIKT_TEXT), klein(rel).style(stil::gedaempft)]
+        column![t(KONFLIKT_TEXT.t()), klein(rel).style(stil::gedaempft)]
             .spacing(10)
             .into(),
         vec![
             hinweis(
-                knopf("Später", Message::KonfliktSpaeter, false),
-                "Hier weiter bearbeiten; gespeichert wird erst nach einer Entscheidung",
+                knopf(tr!("Später", "Later"), Message::KonfliktSpaeter, false),
+                tr!(
+                    "Hier weiter bearbeiten; gespeichert wird erst nach einer Entscheidung",
+                    "Keep editing here; nothing is saved until you decide"
+                ),
             ),
             hinweis(
                 knopf(
-                    "Meine Fassung behalten",
+                    tr!("Meine Fassung behalten", "Keep my version"),
                     Message::KonfliktMeineBehalten,
                     false,
                 ),
-                "Die andere Fassung kommt in _sicherung, deine wird gespeichert (fragt noch einmal)",
+                tr!(
+                    "Die andere Fassung kommt in _sicherung, deine wird gespeichert (fragt noch einmal)",
+                    "The other version goes to _sicherung, yours is saved (asks once more)"
+                ),
             ),
             hinweis(
-                knopf("Neue Fassung laden", Message::KonfliktNeuLaden, true),
-                "Deine Fassung wird vorher in _sicherung abgelegt (….meine.json), dann kommt die andere Fassung",
+                knopf(
+                    tr!("Neue Fassung laden", "Load new version"),
+                    Message::KonfliktNeuLaden,
+                    true,
+                ),
+                tr!(
+                    "Deine Fassung wird vorher in _sicherung abgelegt (….meine.json), dann kommt die andere Fassung",
+                    "Your version is first stored in _sicherung (….meine.json), then the other version is loaded"
+                ),
             ),
         ],
         560.0,

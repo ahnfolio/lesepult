@@ -4,7 +4,9 @@
 //! bis ein Mensch ja oder nein sagt. Diese Dateien schreibt nur die KI-Anbindung; ein „nein“
 //! steht bei den Antworten ([`SeitenAntworten::vorschlaege_abgelehnt`]).
 
-use super::antworten::{Ablage, GemeintFeld, falls_da, lesen_als, ordner, schreiben_nach};
+use super::antworten::{
+    Ablage, GemeintFeld, falls_da, gleiche_stelle, lesen_als, ordner, schreiben_nach,
+};
 use super::{EintragOrt, PersonOrt};
 use crate::datei::Lesefehler;
 use crate::ort::Projekt;
@@ -86,7 +88,7 @@ impl Ablage {
             .rfind(|v| {
                 v.eintrag == ort.id
                     && v.feld == feld
-                    && v.person.as_ref().map(|(n, r)| (*n, r.as_str())) == person
+                    && gleiche_stelle(feld, v.person.as_ref(), person)
             })?;
         let nein = self
             .seiten

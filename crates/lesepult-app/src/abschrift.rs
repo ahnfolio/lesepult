@@ -101,16 +101,17 @@ const MIN_PLATZ: f32 = 0.04;
 /// Die Tasten kommen aus [`crate::hilfe::KUERZEL`].
 pub static LEGENDE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     use crate::hilfe::{self, taste};
-    format!(
+    trf!(
         "Unsicher: Bernstein = Maschine, Violett = Prüfer, Bernstein mit violettem Rand = \
 beide, roter Rand = falsch gelesen; ? nicht gelesen. ∿ Kurzschrift, noch nicht gelesen; \
 kursiv blau: aus Kurzschrift gelesen. ˄/˅ darüber/darunter eingefügt. Randbalken: im Foto \
 sichtbar. {} Zeile, {}/{} nächste/vorige Stelle, {} Seite im Filter, {} bearbeiten.",
-        taste(hilfe::ZEILE_WAEHLEN).replace(hilfe::ODER, "/"),
-        taste(hilfe::NAECHSTE),
-        taste(hilfe::VORIGE),
-        taste(hilfe::BLAETTERN).replace(hilfe::ODER, "/"),
-        taste(hilfe::BEARBEITEN),
+        "Unclear: amber = machine, violet = reviewer, amber with a violet edge = both, red edge = misread; ? not read. ∿ shorthand, not read yet; blue italics: read from shorthand. ˄/˅ inserted above/below. Bar in the margin: visible in the photo. {} line, {}/{} next/previous passage, {} page within the filter, {} edit.",
+        taste(hilfe::ZEILE_WAEHLEN.t()).replace(hilfe::ODER.t(), "/"),
+        taste(hilfe::NAECHSTE.t()),
+        taste(hilfe::VORIGE.t()),
+        taste(hilfe::BLAETTERN.t()).replace(hilfe::ODER.t(), "/"),
+        taste(hilfe::BEARBEITEN.t()),
     )
 });
 
@@ -637,7 +638,9 @@ impl OffeneSeite {
     /// Zeilen im sichtbaren Ausschnitt des Fotos ([`im_foto`]).
     pub fn im_foto(&self) -> Vec<bool> {
         match (self.feld, self.bildgroesse()) {
-            (Some(feld), Some(bild)) => im_foto(&self.seite, &self.ansicht, feld, bild),
+            (Some(feld), Some(bild)) if self.bild.is_some() => {
+                im_foto(&self.seite, &self.ansicht, feld, bild)
+            }
             _ => vec![false; self.seite.zeilen_anzahl()],
         }
     }
@@ -850,7 +853,7 @@ pub fn zeile_ansicht<'a>(
     if d.gekuerzt {
         tipp.push(d.voll.clone());
     }
-    tipp.extend(d.vorher.iter().map(|v| format!("vorher: {v}")));
+    tipp.extend(d.vorher.iter().map(|v| trf!("vorher: {v}", "before: {v}")));
     let inhalt: Element<'a, Message> = if tipp.is_empty() {
         inhalt
     } else {
@@ -984,11 +987,12 @@ pub fn feld_in_zeile(o: &OffeneSeite) -> Option<usize> {
 /// Tooltip des verwaisten Feldes; die Tasten kommen aus [`crate::hilfe::KUERZEL`].
 pub static VERWAIST_TIPP: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     use crate::hilfe::{self, taste};
-    format!(
+    trf!(
         "Dein Text ist nicht übernommen. Kopiere ihn ({}, {}) und setze ihn in die richtige Zeile; {} verwirft ihn.",
-        taste(hilfe::ALLES),
-        taste(hilfe::KOPIEREN),
-        taste(hilfe::ESC),
+        "Your text has not been applied. Copy it ({}, {}) and put it in the right line; {} discards it.",
+        taste(hilfe::ALLES.t()),
+        taste(hilfe::KOPIEREN.t()),
+        taste(hilfe::ESC.t()),
     )
 });
 
@@ -998,10 +1002,13 @@ fn verwaistes_feld(e: &Editor, schrift: f32) -> Element<'_, Message> {
     container(
         column![
             row![
-                text("Diese Zeile gibt es nach dem Neuladen nicht mehr")
-                    .size(12)
-                    .font(stil::SANS_HALBFETT)
-                    .color(stil::ROT),
+                text(tr!(
+                    "Diese Zeile gibt es nach dem Neuladen nicht mehr",
+                    "This line no longer exists after reloading"
+                ))
+                .size(12)
+                .font(stil::SANS_HALBFETT)
+                .color(stil::ROT),
                 info(VERWAIST_TIPP.as_str()),
             ]
             .spacing(6)
@@ -1025,8 +1032,8 @@ pub fn ansicht<'a>(
 ) -> Element<'a, Message> {
     let n = o.seite.zeilen_anzahl();
     let wo = match o.auswahl {
-        Some(i) => format!("Zeile {} von {n}", i + 1),
-        None => format!("{n} Zeilen"),
+        Some(i) => trf!("Zeile {} von {n}", "Line {} of {n}", i + 1),
+        None => trf!("{n} Zeilen", "{n} lines"),
     };
     let sichtbar = o.im_foto();
     let mut tabstopps: Vec<f64> = o
@@ -1064,8 +1071,9 @@ pub fn ansicht<'a>(
                 )
             };
             kopf.push(
-                text(format!(
+                text(trf!(
                     "Zeile {} bearbeiten",
+                    "Edit line {}",
                     crate::editor::zeilen_nummer(&o.seite, e.zeile)
                 ))
                 .size(13)
@@ -1073,16 +1081,16 @@ pub fn ansicht<'a>(
                 .color(stil::BLAU),
             )
             .push(knopf(
-                "Abbrechen",
+                tr!("Abbrechen", "Cancel"),
                 Message::EditorAbbrechen,
                 false,
-                hilfe::mit_taste("Verwerfen", hilfe::ESC),
+                hilfe::mit_taste(tr!("Verwerfen", "Discard"), hilfe::ESC.t()),
             ))
             .push(knopf(
-                "Fertig",
+                tr!("Fertig", "Done"),
                 Message::EditorFertig,
                 true,
-                hilfe::mit_taste("Übernehmen", hilfe::BEARBEITEN),
+                hilfe::mit_taste(tr!("Übernehmen", "Apply"), hilfe::BEARBEITEN.t()),
             ))
         }
         None => kopf.push(klein(wo)).push(info(LEGENDE.as_str())),

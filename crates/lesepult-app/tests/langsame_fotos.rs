@@ -156,10 +156,10 @@ fn seite_zeigt_ein_langsames_foto_von_selbst() {
     let l = Laufzeit::neu();
     l.senden(&mut a.app, Message::SeiteOeffnen("VI/SAM_9001.json".into()));
     l.bis(&mut a.app, "Hinweis nach der Frist", |app| {
-        bildfehler(app).as_deref() == Some(FOTO_DAUERT)
+        bildfehler(app).as_deref() == Some(FOTO_DAUERT.t())
     });
     let m = a.app.meldung.as_ref().expect("Meldung");
-    assert!(!m.fehler && m.text == FOTO_DAUERT, "{}", m.text);
+    assert!(!m.fehler && m.text == FOTO_DAUERT.t(), "{}", m.text);
     haengt.freigeben();
     l.bis(&mut a.app, "Foto ohne Klick", bild_da);
     assert_eq!(bildfehler(&a.app), None);

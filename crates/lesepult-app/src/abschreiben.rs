@@ -32,7 +32,10 @@ use crate::spiegelseite::bearbeiten::{anzeige, auswahl_an, klartext};
 use crate::spiegelseite::treffer::Schwebend;
 
 /// Meldung, wenn die Zeile kein Wort hat.
-pub const KEIN_WORT: &str = "In dieser Zeile ist kein Wort zum Markieren.";
+pub const KEIN_WORT: sprache::Wort = sprache::Wort::neu(
+    "In dieser Zeile ist kein Wort zum Markieren.",
+    "There is no word to mark in this line.",
+);
 
 /// Nachrichten des Workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,7 +153,7 @@ impl App {
             let k = klartext(&anzeige(o), a.marke.zeile);
             if a.marke.pos >= k.len() {
                 let Some((von, bis)) = letztes_wort(&k) else {
-                    self.melden(KEIN_WORT, false, None);
+                    self.melden(KEIN_WORT.t(), false, None);
                     return Task::none();
                 };
                 let zeile = a.marke.zeile;

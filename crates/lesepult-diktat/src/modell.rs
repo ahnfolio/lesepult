@@ -26,15 +26,15 @@ const DATEIEN: [&str; 5] = [ENCODER, DECODER, JOINER, TOKENS, BPE];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ModellFehler {
-    #[error("Laden nicht möglich, curl startet nicht: {0}")]
+    #[error("{}", trf!("Laden nicht möglich, curl startet nicht: {0}", "Download not possible, curl does not start: {0}", .0))]
     Curl(io::Error),
-    #[error("Laden abgebrochen. Ein neuer Versuch macht an derselben Stelle weiter.")]
+    #[error("{}", tr!("Laden abgebrochen. Ein neuer Versuch macht an derselben Stelle weiter.", "Download interrupted. Trying again continues where it stopped."))]
     Abgebrochen,
-    #[error("Laden nicht möglich ({0}). Ein neuer Versuch macht an derselben Stelle weiter.")]
+    #[error("{}", trf!("Laden nicht möglich ({0}). Ein neuer Versuch macht an derselben Stelle weiter.", "Download not possible ({0}). Trying again continues where it stopped.", .0))]
     Netz(String),
-    #[error("Die geladene Datei ist beschädigt und wurde gelöscht. Bitte noch einmal versuchen.")]
+    #[error("{}", tr!("Die geladene Datei ist beschädigt und wurde gelöscht. Bitte noch einmal versuchen.", "The downloaded file was damaged and has been deleted. Please try again."))]
     Beschaedigt,
-    #[error("Das Sprachmodell lässt sich nicht ablegen: {0}")]
+    #[error("{}", trf!("Das Sprachmodell lässt sich nicht ablegen: {0}", "The speech model cannot be stored: {0}", .0))]
     Datei(#[from] io::Error),
 }
 
@@ -134,7 +134,10 @@ fn auspacken(archiv: &Path, ziel: &Path) -> io::Result<()> {
     if !vollstaendig(&neu) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "im Archiv fehlen Dateien",
+            tr!(
+                "im Archiv fehlen Dateien",
+                "files are missing in the archive"
+            ),
         ));
     }
     std::fs::rename(neu, ziel)

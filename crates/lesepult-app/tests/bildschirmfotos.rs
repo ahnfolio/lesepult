@@ -2,6 +2,7 @@
 //! Prüfungen, Ruling R8; wie in house-history).
 //! Von Hand: `cargo test -p lesepult-app --test bildschirmfotos -- --ignored`
 //! Ausgabe: `target/bildschirmfotos/*.png` (1440×900 Punkte, doppelt aufgelöst).
+//! Mit `LESEPULT_ENGLISCH=1` davor: auf Englisch, nach `target/bildschirmfotos-en/`.
 //!
 //! Alle Seiten sind erfunden (Testdaten aus `lesepult-kern/tests/daten`, Namen wie in
 //! `FORMAT.md`), die Fotos werden hier gezeichnet; alles liegt unter `tempfile`.
@@ -27,8 +28,19 @@ use lesepult_kern::nachschlagen::{Ebene, Nachschlag, speichern};
 use lesepult_kern::schreibmarke::Marke;
 use serde_json::{Value, json};
 
+fn englisch() -> bool {
+    std::env::var_os("LESEPULT_ENGLISCH").is_some()
+}
+
 fn ordner() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/bildschirmfotos")
+    let name = if englisch() {
+        "bildschirmfotos-en"
+    } else {
+        "bildschirmfotos"
+    };
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(name)
 }
 
 fn simulator(app: &App, groesse: (f32, f32)) -> Simulator<'_, Message> {
@@ -50,6 +62,9 @@ fn foto(app: &mut App, name: &str) {
 
 /// Wie [`foto`] in einem Fenster dieser Größe.
 fn foto_bei(app: &mut App, name: &str, groesse: (f32, f32)) {
+    if englisch() {
+        sprache::setzen(sprache::Sprache::Englisch);
+    }
     senden(app, Message::FensterGroesse(groesse.into()));
     for _ in 0..5 {
         let neu: Vec<Message> = {
@@ -314,6 +329,10 @@ fn bildschirmfotos() {
         senden(&mut app, Message::SeiteWaehlen("VI/SAM_9001.json".into()));
         senden(&mut app, Message::SeitenKarten(true));
         foto(&mut app, "02-seiten-dickert");
+        // „Datei“ über dem Projekt: Übersicht mit dem Umfang.
+        senden(&mut app, Message::DateiAnsicht);
+        foto(&mut app, "03-datei");
+        senden(&mut app, Message::ZurueckZumProjekt);
 
         // 04: Prüfen mit Spiegelseite, eine unsichere Stelle gewählt.
         senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
@@ -511,7 +530,11 @@ fn bildschirmfotos() {
         let mut ui = simulator(&app, (1440.0, 860.0));
         let _ = ui.snapshot(&Theme::Light);
         let ort = ui
-            .find(lesepult_app::band::knopf_id("unterstrichen"))
+            .find(lesepult_app::band::knopf_id(if englisch() {
+                "underlined"
+            } else {
+                "unterstrichen"
+            }))
             .unwrap()
             .bounds()
             .center();
@@ -1124,4 +1147,203 @@ fn uebergabe() {
     senden(&mut app, Message::Aufbereiten(N::Waehlen { ort, punkt }));
     foto_bei(&mut app, "63-uebergabe-frage", gross);
     foto_bei(&mut app, "64-uebergabe-leiste-klein", klein);
+}
+
+/// Eine Abschrift ohne Foto in allen drei Bereichen.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn ohne_foto() {
+    let d = tempfile::tempdir().unwrap();
+    let daten = d.path().join("Kataster");
+    std::fs::create_dir_all(daten.join("Quelle")).unwrap();
+    std::fs::write(
+        daten.join("projekt.json"),
+        json!({"titel": "Musterkataster", "muster": "frei", "zusaetze": ["eintraege"]}).to_string(),
+    )
+    .unwrap();
+    let texte = [
+        ("114", "Joh.", "Muster", "Häck."),
+        ("31", "Mich.", "Beispiel", "Bauer"),
+        ("7", "Joh.", "Ahorner", "Häck."),
+        ("90", "Joh.", "Probe", "Weber"),
+    ];
+    let (mut zeilen, mut eintraege) = (Vec::new(), Vec::new());
+    for ((haus, vor, name, beruf), n) in texte.into_iter().zip(1..) {
+        let text = format!("{haus}\t{vor} {name}, {beruf}, Wohnhaus und Scheune, 400 fl.");
+        zeilen.push(json!({"n": n, "text": text}));
+        eintraege.push(
+            json!({"id": format!("e-{n}"), "art": "Notiz", "datum": "1808",
+            "hausnummer": haus, "zeilen": [n],
+            "personen": [{"rolle": "Besitzer", "vorname": vor, "name": name, "beruf": beruf}]}),
+        );
+    }
+    for n in 5..90 {
+        let text = if n % 9 == 0 {
+            "12\tAnna Muster, Witwe, ein zweistöckiges Wohnhaus samt Stallung, Scheune, Backofen und Hofraum am unteren Tor, dazu ein Garten hinter dem Haus, zusammen 1250 fl."
+        } else {
+            "40\tPeter Beispiel, Schneider, Wohnhaus, 300 fl."
+        };
+        zeilen.push(json!({"n": n, "text": text}));
+    }
+    let seite = json!({"seite_kopf": "Teil 1", "zeilen": zeilen, "eintraege": eintraege});
+    std::fs::write(daten.join("Quelle/Teil 001.json"), seite.to_string()).unwrap();
+    let (_a, mut app) = leere_app();
+    app.projekt_laden_sofort(&daten, &d.path().join("arbeit"));
+    let gross = (1626.0, 1068.0);
+    senden(
+        &mut app,
+        Message::SeiteOeffnen("Quelle/Teil 001.json".into()),
+    );
+    foto_bei(&mut app, "50-ohne-foto-pruefen", gross);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Abschreiben));
+    foto_bei(&mut app, "51-ohne-foto-abschreiben", gross);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+    foto_bei(&mut app, "52-ohne-foto-aufbereiten", gross);
+    assert!(app.meldung.is_none(), "{:?}", app.meldung);
+}
+
+/// Reiter „Einträge“ in Prüfen: erst leer, dann mit einem Eintrag.
+#[test]
+#[ignore = "zeichnet Bildschirmfotos nach target/bildschirmfotos"]
+fn eintraege() {
+    use lesepult_app::inspektor::InspektorReiter;
+    use lesepult_app::zusaetze::ZusatzNachricht;
+    use lesepult_app::zusaetze::eintraege::{Nachricht as N, Ort};
+    let feld = |e, f: &str, t: String| N::Wert(e, Ort::Eintrag, f.into(), t);
+    let pfeld = |e, p, f: &str, t: String| N::Wert(e, Ort::Person(p), f.into(), t);
+    use lesepult_kern::zusatz::ZusatzId;
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = kirchenbuch(d.path());
+    std::fs::write(
+        daten.join("projekt.json"),
+        json!({"titel": "Kirchenbuch", "muster": "frei", "zusaetze": ["eintraege"]}).to_string(),
+    )
+    .unwrap();
+    // Fließtext über mehrere Zeilen.
+    let mut a = lesen(&daten.join("A.json"));
+    a["zeilen"] = json!([
+        {"n": 1, "y": 0.2, "x0": 0.1, "x1": 0.75, "text": "Den 4ten Jänner 1878 ist dem Georg Beispiel,"},
+        {"n": 2, "y": 0.245, "x0": 0.1, "x1": 0.75, "text": "Bauer in No. 114, und der Anna geb. Muster"},
+        {"n": 3, "y": 0.29, "x0": 0.1, "x1": 0.75, "text": "eine Tochter getauft worden. Pathin war"},
+        {"n": 4, "y": 0.335, "x0": 0.1, "x1": 0.5, "text": "Eva Probe aus Musterdorf."}
+    ]);
+    std::fs::write(daten.join("A.json"), a.to_string()).unwrap();
+    let (_a, mut app) = leere_app();
+    oeffnen(&mut app, &daten, &arbeit);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+    senden(&mut app, Message::SeiteOeffnen("A.json".into()));
+    senden(&mut app, Message::ZeileWaehlen(Some(0)));
+    let reiter = InspektorReiter::Zusatz(ZusatzId::Eintraege);
+    senden(
+        &mut app,
+        Message::Inspektor(InspektorNachricht::Reiter(reiter)),
+    );
+    foto(&mut app, "60-eintraege-leer");
+    let mut e = |n| senden(&mut app, Message::Zusatz(ZusatzNachricht::Eintraege(n)));
+    e(N::Neu);
+    e(N::Art(0, "Taufe".into()));
+    e(feld(0, "datum", "1878-01-04".into()));
+    e(feld(0, "hausnummer", "114".into()));
+    e(feld(0, "zeilen", "1, 2, 3, 4".into()));
+    let personen = [
+        vec![
+            ("rolle", "Vater"),
+            ("vorname", "Georg"),
+            ("name", "Beispiel"),
+            ("beruf", "Bauer"),
+        ],
+        vec![("rolle", "Mutter"), ("vorname", "Anna"), ("name", "Muster")],
+        vec![
+            ("rolle", "Patin"),
+            ("vorname", "Eva"),
+            ("name", "Probe"),
+            ("herkunft", "Musterdorf"),
+        ],
+    ];
+    for (i, p) in personen.iter().enumerate() {
+        if i > 0 {
+            e(N::PersonNeu(0));
+        }
+        for (f, w) in p {
+            e(pfeld(0, i, f, (*w).into()));
+        }
+    }
+    let mut e = |n| senden(&mut app, Message::Zusatz(ZusatzNachricht::Eintraege(n)));
+    e(N::Oeffnen(0, Some(1)));
+    foto_bei(&mut app, "61-eintraege", (1440.0, 1100.0));
+
+    // „Übernehmen als“ an einem markierten Wort.
+    use lesepult_app::spiegelseite::{SpiegelNachricht as S, treffer::Klick};
+    use lesepult_kern::schreibmarke::Marke;
+    for (pos, erweitern) in [(14, false), (24, true)] {
+        let klick = Klick::Marke {
+            marke: Marke { zeile: 3, pos },
+            stelle: None,
+        };
+        senden(&mut app, Message::Spiegel(S::Klick { klick, erweitern }));
+    }
+    let menue = S::Kontextmenue {
+        ort: iced::Point::new(180.0, 330.0),
+        marke: None,
+    };
+    senden(&mut app, Message::Spiegel(menue));
+    foto(&mut app, "65-uebernehmen-menue");
+    senden(&mut app, Message::Spiegel(S::UebernehmenAls(None)));
+    foto(&mut app, "66-uebernehmen-als");
+    senden(&mut app, Message::Spiegel(S::MenueZu));
+    // Leeres Suchfeld: das Wort an der Schreibmarke; die rechte Spalte breiter gezogen.
+    app.meldung = None;
+    senden(&mut app, Message::SucheWort);
+    foto(&mut app, "67-suche-wort");
+    senden(&mut app, Message::SucheSchliessen);
+    senden(&mut app, Message::SpalteGreifen);
+    senden(&mut app, Message::TeilerZiehen(928.0));
+    senden(&mut app, Message::TeilerLos);
+    foto(&mut app, "68-spalte-breit");
+    senden(&mut app, Message::SpalteGreifen);
+    senden(&mut app, Message::TeilerZiehen(1088.0));
+    senden(&mut app, Message::TeilerLos);
+
+    use lesepult_app::eintragsarten::{ArtenNachricht as A, Teil};
+    let mut a = |n| senden(&mut app, Message::Eintragsarten(n));
+    a(A::Oeffnen);
+    a(A::Vorlage("Brandkataster".into()));
+    foto(&mut app, "62-eintragsarten");
+    let mut a = |n| senden(&mut app, Message::Eintragsarten(n));
+    a(A::Waehlen(1));
+    a(A::Weg(Teil::Art));
+    a(A::Name(Teil::Rolle(0), String::new()));
+    foto(&mut app, "63-eintragsarten-taufe");
+
+    // Ein Eintrag mit eigener Art.
+    let mut a = |n| senden(&mut app, Message::Eintragsarten(n));
+    a(A::Abbrechen);
+    a(A::Oeffnen);
+    a(A::Vorlage("Brandkataster".into()));
+    a(A::Speichern);
+    let mut e = |n| senden(&mut app, Message::Zusatz(ZusatzNachricht::Eintraege(n)));
+    e(N::LoeschenBestaetigt(0));
+    e(N::Loeschen(0));
+    e(N::LoeschenBestaetigt(0));
+    e(N::Neu);
+    e(feld(0, "datum", "1808".into()));
+    e(feld(0, "hausnummer", "114".into()));
+    e(pfeld(0, 0, "vorname", "Joh.".into()));
+    e(pfeld(0, 0, "name", "Muster".into()));
+    e(pfeld(0, 0, "beruf", "Häck.".into()));
+    e(N::PersonNeu(0));
+    e(pfeld(0, 1, "vorname", "Gg.".into()));
+    e(pfeld(0, 1, "name", "Muster".into()));
+    e(pfeld(0, 1, "folge", "danach".into()));
+    for (i, (g, w)) in [("Wohnhaus", "400 fl."), ("Scheune", "150 fl.")]
+        .into_iter()
+        .enumerate()
+    {
+        e(N::ListeNeu(0, "l-gebaeude".into()));
+        let z =
+            |k: &str, w: &str| N::Wert(0, Ort::Zeile("l-gebaeude".into(), i), k.into(), w.into());
+        e(z("f-gebaeude", g));
+        e(z("f-anschlag", w));
+    }
+    foto(&mut app, "64-eintrag-brandkataster");
 }

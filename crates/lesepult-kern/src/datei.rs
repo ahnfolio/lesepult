@@ -101,16 +101,16 @@ pub fn mit_frist<T: Send + 'static>(
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Lesefehler {
     /// Die Datei gibt es nicht.
-    #[error("{} fehlt", .0.display())]
+    #[error("{}", trf!("{} fehlt", "{} missing", .0.display()))]
     Fehlt(PathBuf),
     /// Die Frist ist abgelaufen (Pfad und Frist).
-    #[error("Der Speicherort liefert {} nicht (nach {})", .0.display(), frist_text(.1))]
+    #[error("{}", trf!("Der Speicherort liefert {} nicht (nach {})", "The storage location does not deliver {} (after {})", .0.display(), frist_text(.1)))]
     Frist(PathBuf, Duration),
     /// Das Lesen ist abgestürzt.
-    #[error("Lesen von {} ist abgestürzt", .0.display())]
+    #[error("{}", trf!("Lesen von {} ist abgestürzt", "Reading {} crashed", .0.display()))]
     Abgestuerzt(PathBuf),
     /// Anderer Fehler beim Lesen (Pfad und Meldung).
-    #[error("{} ist nicht lesbar: {}", .0.display(), .1)]
+    #[error("{}", trf!("{} ist nicht lesbar: {}", "{} is not readable: {}", .0.display(), .1))]
     Io(PathBuf, String),
 }
 
@@ -119,7 +119,7 @@ fn frist_text(d: &Duration) -> String {
     if d.subsec_nanos() == 0 {
         format!("{} s", d.as_secs())
     } else {
-        format!("{:.1} s", d.as_secs_f64()).replace('.', ",")
+        format!("{:.1} s", d.as_secs_f64()).replace('.', tr!(",", "."))
     }
 }
 

@@ -194,15 +194,17 @@ impl Default for Vorauswahl {
 pub enum KurzArt {
     Vorname,
     Beruf,
+    Gebaeude,
 }
 
 impl KurzArt {
-    pub const ALLE: [KurzArt; 2] = [KurzArt::Vorname, KurzArt::Beruf];
+    pub const ALLE: [KurzArt; 3] = [KurzArt::Vorname, KurzArt::Beruf, KurzArt::Gebaeude];
 
     pub fn feld(self) -> GemeintFeld {
         match self {
             KurzArt::Vorname => GemeintFeld::Vorname,
             KurzArt::Beruf => GemeintFeld::Beruf,
+            KurzArt::Gebaeude => GemeintFeld::Gebaeude,
         }
     }
 }
@@ -215,6 +217,9 @@ pub struct Regelwerk {
     pub abkuerzungen: BTreeMap<String, Vec<String>>,
     /// Dasselbe für Berufe („Häck.“).
     pub abkuerzungen_beruf: BTreeMap<String, Vec<String>>,
+    /// Dasselbe für Gebäude („Nebengeb.“).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub abkuerzungen_gebaeude: BTreeMap<String, Vec<String>>,
     /// Geschriebener Familienname → gemeinter.
     pub familiennamen: BTreeMap<String, String>,
     /// Berufe, die sich nicht widersprechen, je Gruppe.
@@ -288,7 +293,7 @@ const VORNAMEN: [(&str, &[&str]); 41] = [
 pub fn mitgeliefert(art: KurzArt, kurz: &str) -> &'static [&'static str] {
     match art {
         KurzArt::Vorname => VORNAMEN.iter().find(|v| v.0 == kurz).map_or(&[], |v| v.1),
-        KurzArt::Beruf => &[],
+        KurzArt::Beruf | KurzArt::Gebaeude => &[],
     }
 }
 
@@ -297,6 +302,7 @@ impl Regelwerk {
         match art {
             KurzArt::Vorname => &self.abkuerzungen,
             KurzArt::Beruf => &self.abkuerzungen_beruf,
+            KurzArt::Gebaeude => &self.abkuerzungen_gebaeude,
         }
     }
 
@@ -304,6 +310,7 @@ impl Regelwerk {
         match art {
             KurzArt::Vorname => &mut self.abkuerzungen,
             KurzArt::Beruf => &mut self.abkuerzungen_beruf,
+            KurzArt::Gebaeude => &mut self.abkuerzungen_gebaeude,
         }
     }
 
@@ -315,6 +322,7 @@ impl Regelwerk {
                 .map(|(k, v)| ((*k).into(), v.iter().map(|w| (*w).into()).collect()))
                 .collect(),
             abkuerzungen_beruf: BTreeMap::new(),
+            abkuerzungen_gebaeude: BTreeMap::new(),
             familiennamen: BTreeMap::new(),
             berufe_gleich: Vec::new(),
             zaehlungen: Vec::new(),

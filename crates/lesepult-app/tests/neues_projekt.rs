@@ -98,7 +98,7 @@ fn anlegen_und_oeffnen() {
     let t = app.projekt().unwrap();
     assert_eq!(t.anzeigename(), "Tagebuch");
     assert_eq!(t.projekt.doppelseiten, Doppelseiten::Aus);
-    assert_eq!(t.projekt.zusaetze, ["diktat"]);
+    assert_eq!(t.projekt.zusaetze, ["diktat", "eintraege"]);
     let f = dunce::canonicalize(&f).unwrap();
     assert_eq!(t.projekt.fotos.as_deref(), Some(f.as_path()));
 
@@ -220,7 +220,7 @@ fn fotoordner_waehlen() {
     let falsch = d.path().join("falsch");
     std::fs::create_dir_all(&falsch).unwrap();
     neu(&mut app, N::OrdnerGewaehlt(id, Some(falsch)));
-    assert_eq!(app.meldung.as_ref().unwrap().text, KEIN_FOTO_PASST);
+    assert_eq!(app.meldung.as_ref().unwrap().text, KEIN_FOTO_PASST.t());
     assert_eq!(app.projekt().unwrap().projekt.fotos, alt);
 
     // Einen Ordner zu tief gewählt: Lesepult nimmt den richtigen.

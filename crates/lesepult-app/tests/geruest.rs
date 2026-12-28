@@ -354,6 +354,8 @@ fn datei_ansicht_ueber_projekt() {
     senden(&mut app, Message::DateiAnsicht);
     assert!(app.datei_offen);
     assert!(ui(&app).find("Zurück zu Leumundsbuch").is_ok());
+    // Die Projektkarte zeigt den Umfang.
+    assert!(ui(&app).find("zu prüfen").is_ok());
     // Esc führt zurück zum Projekt
     senden(&mut app, Message::MenueSchliessen);
     assert!(!app.datei_offen);

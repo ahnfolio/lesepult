@@ -1,4 +1,5 @@
-//! Stabile Kennungen für Zeilen (`z-…`), Einträge (`e-…`) und Felder (`f-…`).
+//! Stabile Kennungen für Zeilen (`z-…`), Einträge (`e-…`), Felder (`f-…`), Personen (`p-…`) und
+//! Zeilen der Listen in einem Eintrag (`l-…`).
 //!
 //! Zeilen und Einträge werden sonst nur über ihre Stelle in der Liste
 //! angesprochen; Zeilen nennen ihr Feld über dessen id (`feld`, `felder.rs`).
@@ -49,7 +50,7 @@ fn objekte_mit_praefix(s: &mut Seite) -> Vec<(&'static str, &mut Map<String, Val
     aus
 }
 
-/// Vergibt fehlende ids an Zeilen, Einträge und Felder und gibt ihre Zahl zurück.
+/// Vergibt fehlende ids an Zeilen, Einträge, Felder, Personen und Listenzeilen und gibt ihre Zahl zurück.
 ///
 /// - Vorhandene ids bleiben. Kommt eine id in der Seite mehrfach vor (etwa
 ///   durch einen Kopierfehler), behält die erste ihre id, die übrigen
@@ -61,7 +62,36 @@ fn objekte_mit_praefix(s: &mut Seite) -> Vec<(&'static str, &mut Map<String, Val
 ///   [`neue_id`]); ein schon vergebener Vorschlag wird verworfen.
 /// - Eine Seite, die schon alle ids hat, bleibt unverändert (Rückgabe 0).
 pub fn ids_vergeben(s: &mut Seite, erzeuger: &mut dyn FnMut(&str) -> String) -> usize {
-    vergeben(objekte_mit_praefix(s), erzeuger)
+    vergeben(objekte_mit_praefix(s), erzeuger) + vergeben(teile_mit_praefix(s), erzeuger)
+}
+
+/// Die Personen der Einträge und die Zeilen ihrer Listen.
+fn teile_mit_praefix(s: &mut Seite) -> Vec<(&'static str, &mut Map<String, Value>)> {
+    let mut aus = Vec::new();
+    let eintraege = s.doc_mut().get_mut("eintraege");
+    let eintraege = eintraege.and_then(Value::as_array_mut);
+    for e in (eintraege.into_iter().flatten()).filter_map(Value::as_object_mut) {
+        for (schluessel, wert) in e.iter_mut() {
+            match (schluessel.as_str(), wert) {
+                ("personen", Value::Array(l)) => {
+                    aus.extend(
+                        l.iter_mut()
+                            .filter_map(Value::as_object_mut)
+                            .map(|p| ("p-", p)),
+                    );
+                }
+                ("listen", Value::Object(l)) => aus.extend(
+                    l.values_mut()
+                        .filter_map(Value::as_array_mut)
+                        .flatten()
+                        .filter_map(Value::as_object_mut)
+                        .map(|z| ("l-", z)),
+                ),
+                _ => {}
+            }
+        }
+    }
+    aus
 }
 
 /// Wie [`ids_vergeben`], aber nur für die Einträge.

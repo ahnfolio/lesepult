@@ -47,13 +47,22 @@ use gestalt::{hinweis, info, stil, t};
 pub const ERKENNUNG_SEITE: u32 = 1800;
 
 /// Text des Menüeintrags (im Band kürzer, `felder_werkzeug::ERKENNEN_KURZ`).
-pub const ERKENNEN_TEXT: &str = "Felder und Zeilen aus dem Foto …";
+pub const ERKENNEN_TEXT: sprache::Wort = sprache::Wort::neu(
+    "Felder und Zeilen aus dem Foto …",
+    "Regions and lines from the photo …",
+);
 
 /// Tooltip an der Zählung der Vorschau.
-pub const KEIN_TEXT_VERLOREN: &str = "Kein Text geht verloren: Jede Zeile behält ihren Text. Zeilen ohne Vorschlag behalten auch ihre alte Lage und sind „ohne Lage“ markiert; neue Vorschläge werden leere Zeilen. Übernehmen ist ein Rückgängig-Schritt.";
+pub const KEIN_TEXT_VERLOREN: sprache::Wort = sprache::Wort::neu(
+    "Kein Text geht verloren: Jede Zeile behält ihren Text. Zeilen ohne Vorschlag behalten auch ihre alte Lage und sind „ohne Lage“ markiert; neue Vorschläge werden leere Zeilen. Übernehmen ist ein Rückgängig-Schritt.",
+    "No text is lost: every line keeps its text. Lines without a suggestion also keep their old position and are marked “no position”; new suggestions become empty lines. Applying is a single undo step.",
+);
 
 /// Meldung, wenn im Foto keine Schrift gefunden wurde.
-pub const KEINE_SCHRIFT: &str = "Im Foto wurde keine Schrift gefunden – nichts zu übernehmen.";
+pub const KEINE_SCHRIFT: sprache::Wort = sprache::Wort::neu(
+    "Im Foto wurde keine Schrift gefunden – nichts zu übernehmen.",
+    "No writing was found in the photo – nothing to apply.",
+);
 
 /// Die Erkennung: Projekt und Seite → Blöcke mit Zeilen. Läuft im Hintergrund.
 pub type Erkenner = Arc<dyn Fn(&Projekt, &Seite) -> Result<Layout, String> + Send + Sync>;
@@ -68,7 +77,7 @@ pub fn standard_erkenner() -> Erkenner {
 /// die Seite einen `zuschnitt` (Task 25m, Ruling R86), nur darin ([`layout_im_zuschnitt`]).
 /// Liest Dateien und rechnet: nur außerhalb des Oberflächen-Threads aufrufen.
 pub fn erkennen(p: &Projekt, s: &Seite) -> Result<Layout, String> {
-    let pfad = bilder::arbeitskopie_pfad(p, s).ok_or("Die Seite nennt keine Arbeitskopie.")?;
+    let pfad = bilder::arbeitskopie_pfad(p, s).ok_or_else(|| bilder::keine_kopie(s))?;
     if !pfad.is_file() {
         bilder::arbeitskopie_anlegen(p, s)?;
     }
@@ -161,21 +170,35 @@ impl Vorschau {
 /// „n Felder · m Zeilen · k ohne Lage“ (Einzahl bei 1).
 pub fn zaehlung(v: &Vorschau) -> String {
     let (n, m, k) = (v.felder(), v.zeilen(), v.ohne_lage().len());
-    format!(
+    trf!(
         "{n} {} · {m} {} · {k} ohne Lage",
-        if n == 1 { "Feld" } else { "Felder" },
-        if m == 1 { "Zeile" } else { "Zeilen" },
+        "{n} {} · {m} {} · {k} without position",
+        if n == 1 {
+            tr!("Feld", "region")
+        } else {
+            tr!("Felder", "regions")
+        },
+        if m == 1 {
+            tr!("Zeile", "line")
+        } else {
+            tr!("Zeilen", "lines")
+        },
     )
 }
 
 /// Text, wenn die Erkennung nicht zurückkommt: Frist (Speicherort hängt) oder Absturz.
 pub fn frist_text(fehler: FristFehler, frist: std::time::Duration) -> String {
     match fehler {
-        FristFehler::Abgelaufen => format!(
+        FristFehler::Abgelaufen => trf!(
             "Die Erkennung kam nicht zurück (nach {} s) – der Speicherort antwortet nicht.",
+            "The detection did not return (after {} s) – the storage location is not responding.",
             frist.as_secs()
         ),
-        FristFehler::Abgestuerzt => "Die Erkennung der Felder ist abgestürzt.".into(),
+        FristFehler::Abgestuerzt => tr!(
+            "Die Erkennung der Felder ist abgestürzt.",
+            "Detecting the regions crashed."
+        )
+        .into(),
     }
 }
 
@@ -272,10 +295,10 @@ impl App {
         if let Err(e) = ergebnis {
             // F-I4: ein Fehler mit Aktion.
             self.melden(
-                format!("Felder nicht erkannt: {e}"),
+                trf!("Felder nicht erkannt: {e}", "Regions not detected: {e}"),
                 true,
                 Some((
-                    "Erneut versuchen",
+                    tr!("Erneut versuchen", "Try again"),
                     Message::Vorschau(VorschauNachricht::Erkennen),
                 )),
             );
@@ -283,7 +306,7 @@ impl App {
         }
         let meldung = match ergebnis {
             Err(_) => None,
-            Ok(l) if l.bloecke.is_empty() => Some((KEINE_SCHRIFT.to_string(), false)),
+            Ok(l) if l.bloecke.is_empty() => Some((KEINE_SCHRIFT.t().to_string(), false)),
             Ok(l) => {
                 o.felder_vorschau = Some(Vorschau::neu(o, l));
                 None
@@ -319,7 +342,9 @@ impl App {
         } else {
             zuordnen_seite(&o.seite, &v.layout).1
         };
-        o.aendern_als("Felder aus dem Foto", |s| anwenden(s, &v.layout, &paare));
+        o.aendern_als(tr!("Felder aus dem Foto", "Regions from the photo"), |s| {
+            anwenden(s, &v.layout, &paare)
+        });
         o.feld_auswahl = None;
         o.zeile_waehlen(None);
         // Task 26: In Abschreiben steht die Schreibmarke gleich in der ersten Zeile (Enter
@@ -328,7 +353,11 @@ impl App {
             o.schreibmarke = None;
             crate::abschreiben::startmarke(o);
         }
-        let text = format!("Übernommen: {}", zaehlung(&Vorschau { paare, ..v }));
+        let text = trf!(
+            "Übernommen: {}",
+            "Applied: {}",
+            zaehlung(&Vorschau { paare, ..v })
+        );
         self.melden(text, false, None);
         self.ansicht_geaendert(Quelle::Auswahl)
     }
@@ -355,8 +384,12 @@ pub fn leiste<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Element<'a,
     };
     let inhalt: Element<'a, Message> = if o.erkennung.is_some() {
         row![
-            t("Felder werden erkannt …").size(13),
-            knopf("Abbrechen", Some(VorschauNachricht::Abbrechen), false),
+            t(tr!("Felder werden erkannt …", "Detecting regions …")).size(13),
+            knopf(
+                tr!("Abbrechen", "Cancel"),
+                Some(VorschauNachricht::Abbrechen),
+                false
+            ),
         ]
         .spacing(10)
         .align_y(Alignment::Center)
@@ -364,17 +397,24 @@ pub fn leiste<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Element<'a,
     } else if let Some(v) = &o.felder_vorschau {
         let uebernehmen = hinweis(
             knopf(
-                "Übernehmen",
+                tr!("Übernehmen", "Apply"),
                 grund.is_none().then_some(VorschauNachricht::Uebernehmen),
                 true,
             ),
-            grund.unwrap_or("Felder und Zeilen in die Seite übernehmen"),
+            grund.unwrap_or(tr!(
+                "Felder und Zeilen in die Seite übernehmen",
+                "Apply regions and lines to the page"
+            )),
         );
         row![
             uebernehmen,
-            knopf("Abbrechen", Some(VorschauNachricht::Abbrechen), false),
+            knopf(
+                tr!("Abbrechen", "Cancel"),
+                Some(VorschauNachricht::Abbrechen),
+                false
+            ),
             t(zaehlung(v)).size(13),
-            info(KEIN_TEXT_VERLOREN),
+            info(KEIN_TEXT_VERLOREN.t()),
         ]
         .spacing(10)
         .align_y(Alignment::Center)
@@ -395,22 +435,22 @@ pub fn leiste<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Element<'a,
         row![
             hinweis(
                 feld(
-                    "Übernehmen",
+                    tr!("Übernehmen", "Apply"),
                     frei.then_some(FeldNachricht::ZuschnittUebernehmen),
                     true
                 ),
-                grund.unwrap_or("Den Zuschnitt für diese Seite speichern (ein Rückgängig-Schritt)"),
+                grund.unwrap_or(tr!("Den Zuschnitt für diese Seite speichern (ein Rückgängig-Schritt)", "Save the crop for this page (a single undo step)")),
             ),
             hinweis(
                 feld(
-                    FOLGENDE_TEXT,
+                    FOLGENDE_TEXT.t(),
                     frei.then_some(FeldNachricht::ZuschnittFolgende),
                     false
                 ),
-                grund.unwrap_or("Auch auf allen folgenden Seiten dieses Ordners, die noch keinen Zuschnitt haben"),
+                grund.unwrap_or(tr!("Auch auf allen folgenden Seiten dieses Ordners, die noch keinen Zuschnitt haben", "Also on all following pages of this folder that have no crop yet")),
             ),
-            feld("Abbrechen", Some(FeldNachricht::ZuschnittAbbrechen), false),
-            info("Nur im Zuschnitt werden Felder und Zeilen erkannt; außerhalb (Unterlage, Nachbarseite, Finger) nichts. Der Zuschnitt gehört zur Seite und wird mit ihr gespeichert."),
+            feld(tr!("Abbrechen", "Cancel"), Some(FeldNachricht::ZuschnittAbbrechen), false),
+            info(tr!("Nur im Zuschnitt werden Felder und Zeilen erkannt; außerhalb (Unterlage, Nachbarseite, Finger) nichts. Der Zuschnitt gehört zur Seite und wird mit ihr gespeichert.", "Regions and lines are detected only inside the crop; nothing outside it (table, neighbouring page, fingers). The crop belongs to the page and is saved with it.")),
         ]
         .spacing(10)
         .align_y(Alignment::Center)
@@ -432,25 +472,25 @@ pub fn leiste<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Element<'a,
         row![
             hinweis(
                 feld("↻ 90°", FeldNachricht::Drehen(90), false),
-                gesperrt("Foto um 90° im Uhrzeigersinn drehen – Felder und Zeilen drehen mit (ein Rückgängig-Schritt)"),
+                gesperrt(tr!("Foto um 90° im Uhrzeigersinn drehen – Felder und Zeilen drehen mit (ein Rückgängig-Schritt)", "Rotate photo 90° clockwise – regions and lines rotate with it (a single undo step)")),
             ),
             hinweis(
                 feld("180°", FeldNachricht::Drehen(180), false),
-                gesperrt("Foto auf den Kopf stellen – Felder und Zeilen drehen mit (ein Rückgängig-Schritt)"),
+                gesperrt(tr!("Foto auf den Kopf stellen – Felder und Zeilen drehen mit (ein Rückgängig-Schritt)", "Turn photo upside down – regions and lines rotate with it (a single undo step)")),
             ),
             hinweis(
                 feld("↺ 90°", FeldNachricht::Drehen(270), false),
-                gesperrt("Foto um 90° gegen den Uhrzeigersinn drehen – Felder und Zeilen drehen mit (ein Rückgängig-Schritt)"),
+                gesperrt(tr!("Foto um 90° gegen den Uhrzeigersinn drehen – Felder und Zeilen drehen mit (ein Rückgängig-Schritt)", "Rotate photo 90° counter-clockwise – regions and lines rotate with it (a single undo step)")),
             ),
             hinweis(
-                feld(FOLGENDE_TEXT, FeldNachricht::DrehenFolgende, false),
-                gesperrt("Alle folgenden Seiten dieses Ordners genauso drehen wie diese (ihre Felder und Zeilen drehen mit)"),
+                feld(FOLGENDE_TEXT.t(), FeldNachricht::DrehenFolgende, false),
+                gesperrt(tr!("Alle folgenden Seiten dieses Ordners genauso drehen wie diese (ihre Felder und Zeilen drehen mit)", "Rotate all following pages of this folder like this one (their regions and lines rotate with them)")),
             ),
-            button(t("Fertig").size(13))
+            button(t(tr!("Fertig", "Done")).size(13))
                 .padding([6, 12])
                 .style(stil::knopf_primaer)
                 .on_press(Message::Feld(FeldNachricht::DrehenZeigen)),
-            info("Die Drehung gehört zur Seite und wird mit ihr gespeichert; das Foto wird dafür aus dem Originalfoto neu angelegt, die Erkennung, die Kopplung und der Export folgen ihr."),
+            info(tr!("Die Drehung gehört zur Seite und wird mit ihr gespeichert; das Foto wird dafür aus dem Originalfoto neu angelegt, die Erkennung, die Kopplung und der Export folgen ihr.", "The rotation belongs to the page and is saved with it; the photo is created anew from the original for this, and detection, linking and export follow it.")),
         ]
         .spacing(10)
         .align_y(Alignment::Center)

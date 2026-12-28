@@ -5,7 +5,7 @@ use super::PersonOrt;
 use super::besitzer::Besitzerbestand;
 use super::erschliessen::{belegt, beruf_gleich, partner, voller_name, widerspruch};
 use super::fassung::{Aufbereitet, AufbereitetePerson};
-use super::haushalt::{Wohnt, ist_taeufling, ist_verstorben};
+use super::haushalt::{ist_taeufling, ist_verstorben};
 use super::regelwerk::{Genannt, Gruppenantwort, Hausverweis, Regelwerk};
 use super::zaehlung::jahr;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -39,7 +39,7 @@ pub fn geschrieben(p: &AufbereitetePerson) -> String {
 /// Ein verstorbenes Kind; wie bei Täuflingen sind zwei davon zwei Kinder.
 fn ist_totes_kind((e, p): Nennung) -> bool {
     let b = p.geschrieben.bezeichnung.text.to_lowercase();
-    ist_verstorben(&p.ort.rolle)
+    ist_verstorben(&p.geschrieben.rolle)
         && ["kind", "sohn", "söhn", "tochter", "töchter"]
             .iter()
             .any(|k| b.contains(k))
@@ -49,7 +49,7 @@ fn ist_totes_kind((e, p): Nennung) -> bool {
 
 /// Eltern, Verstorbene und Personen der Berufslisten, also wer im Haus wohnt, ohne die Kinder.
 fn kommt_in_frage(n: Nennung) -> bool {
-    n.1.wohnt == Wohnt::Ja && !ist_taeufling(&n.1.ort.rolle) && !ist_totes_kind(n)
+    n.1.wohnt.im_haus() && !ist_taeufling(&n.1.geschrieben.rolle) && !ist_totes_kind(n)
 }
 
 pub(super) fn haus(e: &Aufbereitet) -> Option<(&str, &str)> {
@@ -68,7 +68,7 @@ pub fn ist_frau(rolle: &str) -> bool {
 /// Der Beruf; bei Frauen ohne eigenen der des Mannes.
 pub(super) fn beruf<'a>((e, p): Nennung<'a>) -> Option<&'a str> {
     belegt(&p.beruf).or_else(|| {
-        ist_frau(&p.ort.rolle)
+        ist_frau(&p.geschrieben.rolle)
             .then(|| belegt(&partner(e, p)?.beruf))
             .flatten()
     })

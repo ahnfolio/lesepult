@@ -104,7 +104,7 @@ fn schildchen_maschine_pruefer() {
             &zeichenkatalog::GLOSSAR_INFO_LEER,
             &zeichenkatalog::FELD_TIPP,
         ]) {
-            assert!(v.find(*tipp).is_err(), "nur Tooltip: {tipp}");
+            assert!(v.find(tipp.t()).is_err(), "nur Tooltip: {}", tipp.t());
         }
     }
     // Stelle des Prüfers (`maschine: false`): nur „Prüfer“.
@@ -203,10 +203,10 @@ fn fremdlesung_im_notiz_reiter() {
         let mut v = ui(&app);
         assert!(v.find("Transkribus Beispiel").is_ok(), "Quelle");
         assert!(v.find("unehel. Kind der ledig Anna Muster").is_ok(), "Text");
-        assert!(v.find(ki_lesung::FREMD_TIPP).is_err(), "nur Tooltip");
+        assert!(v.find(ki_lesung::FREMD_TIPP.t()).is_err(), "nur Tooltip");
     }
     assert_eq!(
-        ki_lesung::FREMD_TIPP,
+        ki_lesung::FREMD_TIPP.t(),
         "Maschinelle Lesung des ganzen Zeilenbilds – nur ein Hinweis"
     );
     // Zeile ohne Fremdlesung: nichts.

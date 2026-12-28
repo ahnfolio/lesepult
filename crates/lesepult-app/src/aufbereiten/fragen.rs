@@ -18,8 +18,11 @@ use lesepult_kern::aufbereiten::kennungen::Ungeklaert;
 use lesepult_kern::aufbereiten::regelwerk::{KurzArt, Regelwerk};
 use lesepult_kern::aufbereiten::vorschlaege::Abgelehnt;
 use lesepult_kern::aufbereiten::zaehlung::gruppe;
-use lesepult_kern::aufbereiten::{EintragOrt, PersonOrt};
+use lesepult_kern::aufbereiten::{EintragOrt, KEINE_PERSON, PersonOrt};
 use regex::Regex;
+use sprache::Wort;
+
+use super::anzeige;
 
 /// So erscheint Kurzschrift, die noch kein Mensch gelesen hat.
 const KURZSCHRIFT: &str = "⟨?⟩";
@@ -105,21 +108,26 @@ impl Punkt {
             return self.text.clone();
         }
         match &self.art {
-            PunktArt::Haus { moeglich } if moeglich.is_empty() => "Hausnummer?".into(),
+            PunktArt::Haus { moeglich } if moeglich.is_empty() => {
+                tr!("Hausnummer?", "House number?").into()
+            }
             PunktArt::Haus { moeglich } => {
                 let mut m = moeglich.clone();
                 m.dedup();
-                format!("Haus {}?", oder(&m))
+                trf!("Haus {}?", "House {}?", oder(&m))
             }
             PunktArt::Zaehlung { vorschlag, .. } => {
-                format!("{}?", vorschlag.as_deref().unwrap_or("Zählung"))
+                format!(
+                    "{}?",
+                    vorschlag.as_deref().unwrap_or(tr!("Zählung", "Numbering"))
+                )
             }
-            PunktArt::Datum => "Datum?".into(),
-            PunktArt::Rolle(_) => "Wohnt hier?".into(),
-            PunktArt::Nennung { .. } => "Wer ist das?".into(),
-            PunktArt::Angabe(_, GemeintFeld::Vorname) => "Vorname?".into(),
-            PunktArt::Angabe(_, GemeintFeld::Name) => "Name?".into(),
-            PunktArt::Angabe(..) => "Beruf?".into(),
+            PunktArt::Datum => tr!("Datum?", "Date?").into(),
+            PunktArt::Rolle(_) => tr!("Wohnt hier?", "Lives here?").into(),
+            PunktArt::Nennung { .. } => tr!("Wer ist das?", "Who is this?").into(),
+            PunktArt::Angabe(_, GemeintFeld::Vorname) => tr!("Vorname?", "First name?").into(),
+            PunktArt::Angabe(_, GemeintFeld::Name) => tr!("Name?", "Name?").into(),
+            PunktArt::Angabe(..) => tr!("Beruf?", "Occupation?").into(),
             PunktArt::Abkuerzung { .. } | PunktArt::Lesung | PunktArt::Unlesbar => {
                 self.text.clone()
             }
@@ -182,19 +190,19 @@ pub struct Tabelle {
     pub karten: Vec<super::personen::Karte>,
 }
 
-const MONATE: [&str; 12] = [
-    "Januar",
-    "Februar",
-    "März",
-    "April",
-    "Mai",
-    "Juni",
-    "Juli",
-    "August",
-    "September",
-    "Oktober",
-    "November",
-    "Dezember",
+const MONATE: [Wort; 12] = [
+    Wort::neu("Januar", "January"),
+    Wort::neu("Februar", "February"),
+    Wort::neu("März", "March"),
+    Wort::neu("April", "April"),
+    Wort::neu("Mai", "May"),
+    Wort::neu("Juni", "June"),
+    Wort::neu("Juli", "July"),
+    Wort::neu("August", "August"),
+    Wort::neu("September", "September"),
+    Wort::neu("Oktober", "October"),
+    Wort::neu("November", "November"),
+    Wort::neu("Dezember", "December"),
 ];
 
 /// „1809-05-30“ → „30. Mai 1809“, „1809-05“ → „Mai 1809“; anderes bleibt.
@@ -206,33 +214,63 @@ pub fn datum_lang(iso: &str) -> String {
         .and_then(|m| MONATE.get(m.parse::<usize>().ok()?.checked_sub(1)?));
     let tag = t.next().and_then(|d| d.parse::<u32>().ok());
     match (monat, tag) {
-        (Some(m), Some(d)) => format!("{d}. {m} {jahr}"),
-        (Some(m), None) => format!("{m} {jahr}"),
+        (Some(m), Some(d)) => trf!("{d}. {} {jahr}", "{d} {} {jahr}", m.t()),
+        (Some(m), None) => format!("{} {jahr}", m.t()),
         _ => iso.to_owned(),
     }
 }
 
-/// Liest „1809“, „1809-05-30“, „30.5.1809“ und „30. Mai 1809“ als ISO-Datum.
+/// Der Monat aus seinem Namen, abgekürzt ab drei Buchstaben, auch in alten Schreibweisen
+/// („Jänner“, „Juny“, „9ber“).
+fn monat_lesen(name: &str) -> Option<usize> {
+    let n = name.to_lowercase();
+    if n.chars().count() < 3 {
+        return None;
+    }
+    let alt = match n.as_str() {
+        "jänner" | "jenner" | "jän" => 1,
+        "feber" | "hornung" => 2,
+        "merz" | "maerz" => 3,
+        "may" => 5,
+        "juny" | "junius" => 6,
+        "july" | "julius" => 7,
+        "7ber" => 9,
+        "8ber" | "october" | "oct" => 10,
+        "9ber" => 11,
+        "10ber" | "xber" | "december" | "dec" => 12,
+        _ => 0,
+    };
+    if alt > 0 {
+        return Some(alt);
+    }
+    let i = MONATE.iter().position(|m| {
+        [m.de, m.en]
+            .iter()
+            .any(|m| m.to_lowercase().starts_with(&n))
+    });
+    Some(i? + 1)
+}
+
+/// Liest „1809“, „1809-05-30“, „30.5.1809“, „30. Mai 1809“, „30 May 1809“ und „den 4ten Jänner
+/// 1809“ als ISO-Datum, gleich in welcher Sprache die Oberfläche ist.
 pub fn datum_lesen(text: &str) -> Option<String> {
     static ISO: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$").unwrap());
-    static DEUTSCH: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?:(\d{1,2})\.\s*)?(?:(\d{1,2})\.|(\p{L}+)\.?)\s*(\d{4})$").unwrap()
+    static AUSGESCHRIEBEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)^(?:(?:am|den|d\.)\s+)?(?:(\d{1,2})(?:\.\s*|\s*(?:ten|te|t)\b\.?\s*|\s+))?",
+            r"(?:(\d{1,2})\.|((?:[789]|10)ber|\p{L}+)\.?)\s*(\d{4})$"
+        ))
+        .unwrap()
     });
     let text = text.trim();
     let zahl = |m: Option<regex::Match<'_>>| m.and_then(|m| m.as_str().parse::<usize>().ok());
     let (jahr, monat, tag) = if let Some(c) = ISO.captures(text) {
         (c[1].to_owned(), zahl(c.get(2)), zahl(c.get(3)))
     } else {
-        let c = DEUTSCH.captures(text)?;
+        let c = AUSGESCHRIEBEN.captures(text)?;
         let monat = match c.get(3) {
-            Some(name) => {
-                let n = name.as_str().to_lowercase();
-                let i = MONATE
-                    .iter()
-                    .position(|m| n.chars().count() >= 3 && m.to_lowercase().starts_with(&n))?;
-                Some(i + 1)
-            }
+            Some(name) => Some(monat_lesen(name.as_str())?),
             None => zahl(c.get(2)),
         };
         (c[4].to_owned(), monat, zahl(c.get(1)))
@@ -324,7 +362,7 @@ fn oder(teile: &[String]) -> String {
     match teile {
         [] => String::new(),
         [eins] => eins.clone(),
-        [vorn @ .., letzt] => format!("{} oder {letzt}", vorn.join(", ")),
+        [vorn @ .., letzt] => trf!("{} oder {letzt}", "{} or {letzt}", vorn.join(", ")),
     }
 }
 
@@ -333,12 +371,22 @@ fn haus_offen(e: &Aufbereitet) -> bool {
 }
 
 pub(super) fn zahlwort(n: usize) -> String {
-    const WORTE: [&str; 11] = [
-        "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn", "Elf", "Zwölf",
+    const WORTE: [Wort; 11] = [
+        Wort::neu("Zwei", "Two"),
+        Wort::neu("Drei", "Three"),
+        Wort::neu("Vier", "Four"),
+        Wort::neu("Fünf", "Five"),
+        Wort::neu("Sechs", "Six"),
+        Wort::neu("Sieben", "Seven"),
+        Wort::neu("Acht", "Eight"),
+        Wort::neu("Neun", "Nine"),
+        Wort::neu("Zehn", "Ten"),
+        Wort::neu("Elf", "Eleven"),
+        Wort::neu("Zwölf", "Twelve"),
     ];
     n.checked_sub(2)
         .and_then(|i| WORTE.get(i))
-        .map_or_else(|| n.to_string(), |w| (*w).into())
+        .map_or_else(|| n.to_string(), |w| w.t().into())
 }
 
 /// „Zwei Taufen der Familie nennen 114“
@@ -350,19 +398,30 @@ fn fund_text(f: &Hausfund, arten: &HashMap<&EintragOrt, &str>) -> String {
         .collect();
     a.dedup();
     let (eine, viele) = match a.as_slice() {
-        ["Taufe"] => ("Eine Taufe", "Taufen"),
-        ["Trauung"] => ("Eine Trauung", "Trauungen"),
-        ["Tod"] => ("Ein Sterbeeintrag", "Sterbeeinträge"),
-        _ => ("Ein Eintrag", "Einträge"),
+        ["Taufe"] => (tr!("Eine Taufe", "A baptism"), tr!("Taufen", "baptisms")),
+        ["Trauung"] => (
+            tr!("Eine Trauung", "A marriage"),
+            tr!("Trauungen", "marriages"),
+        ),
+        ["Tod"] => (
+            tr!("Ein Sterbeeintrag", "A death entry"),
+            tr!("Sterbeeinträge", "death entries"),
+        ),
+        _ => (tr!("Ein Eintrag", "An entry"), tr!("Einträge", "entries")),
     };
     let wer = if f.schwach {
-        "mit gleichem Namen"
+        tr!("mit gleichem Namen", "with the same name")
     } else {
-        "der Familie"
+        tr!("der Familie", "of the family")
     };
     match f.orte.len() {
-        0 | 1 => format!("{eine} {wer} nennt {}", f.haus),
-        n => format!("{} {viele} {wer} nennen {}", zahlwort(n), f.haus),
+        0 | 1 => trf!("{eine} {wer} nennt {}", "{eine} {wer} gives {}", f.haus),
+        n => trf!(
+            "{} {viele} {wer} nennen {}",
+            "{} {viele} {wer} give {}",
+            zahlwort(n),
+            f.haus
+        ),
     }
 }
 
@@ -380,9 +439,9 @@ fn wert_knopf(text: &str) -> Knopf {
 /// Lehnt ab, etwas zu deuten: Es bleibt, was dasteht.
 fn lassen(geschrieben: &str) -> Knopf {
     let text = if geschrieben.is_empty() {
-        "offen lassen"
+        tr!("offen lassen", "leave open")
     } else {
-        "so lassen"
+        tr!("so lassen", "leave as is")
     };
     knopf(text, Wahl::Nein)
 }
@@ -393,7 +452,11 @@ pub(super) fn titel(e: &GeschriebenerEintrag) -> String {
 }
 
 fn art(e: &GeschriebenerEintrag) -> &str {
-    if e.art.is_empty() { "Eintrag" } else { &e.art }
+    if e.art.is_empty() {
+        tr!("Eintrag", "Entry")
+    } else {
+        anzeige::art(&e.art_name)
+    }
 }
 
 /// Das Feld, zu dem die KI etwas vorschlagen darf. Kurzschrift liest nur ein Mensch, und die
@@ -422,10 +485,14 @@ fn ki_punkt(s: &Stelle, feld: GemeintFeld, sonst: &Punkt, ablage: &Ablage) -> Op
         art => art.clone(),
     };
     let text = match feld {
-        GemeintFeld::Hausnummer => format!("Haus {}?", v.wert),
+        GemeintFeld::Hausnummer => trf!("Haus {}?", "House {}?", v.wert),
         GemeintFeld::Datum => format!("{}?", datum_lang(&v.wert)),
-        GemeintFeld::Wohnt if v.wert == "ja" => "Wohnt in diesem Haus?".into(),
-        GemeintFeld::Wohnt => "Wohnt nicht in diesem Haus?".into(),
+        GemeintFeld::Wohnt if v.wert == "ja" => {
+            tr!("Wohnt in diesem Haus?", "Lives in this house?").into()
+        }
+        GemeintFeld::Wohnt => {
+            tr!("Wohnt nicht in diesem Haus?", "Doesn’t live in this house?").into()
+        }
         _ => format!("{}?", v.wert),
     };
     let platz = s
@@ -436,7 +503,10 @@ fn ki_punkt(s: &Stelle, feld: GemeintFeld, sonst: &Punkt, ablage: &Ablage) -> Op
         schluessel: format!("ki:{}#{}{platz}:{feld:?}", s.eintrag.rel, s.eintrag.id),
         art,
         text,
-        knoepfe: vec![knopf("ja", Wahl::Ja), knopf("nein", Wahl::Nein)],
+        knoepfe: vec![
+            knopf(tr!("ja", "yes"), Wahl::Ja),
+            knopf(tr!("nein", "no"), Wahl::Nein),
+        ],
         offen: true,
         ki: Some(Ki {
             vorschlag: Abgelehnt::zu(v),
@@ -460,6 +530,7 @@ fn bedeutungen(text: &str, feld: GemeintFeld, regeln: &Regelwerk) -> Vec<String>
     let art = match feld {
         GemeintFeld::Vorname => KurzArt::Vorname,
         GemeintFeld::Beruf => KurzArt::Beruf,
+        GemeintFeld::Gebaeude => KurzArt::Gebaeude,
         _ => return vec![text.to_owned()],
     };
     match mehrdeutig(text, art, regeln).into_iter().next() {
@@ -484,7 +555,7 @@ fn punkte_unlesbar(punkte: &mut HashMap<EintragOrt, Vec<Punkt>>, s: Option<Stell
         p.push(Punkt {
             schluessel,
             art: PunktArt::Unlesbar,
-            text: "Nicht lesbar".into(),
+            text: tr!("Nicht lesbar", "Not legible").into(),
             knoepfe: Vec::new(),
             offen: true,
             ki: None,
@@ -496,9 +567,18 @@ fn punkte_unlesbar(punkte: &mut HashMap<EintragOrt, Vec<Punkt>>, s: Option<Stell
 /// Wer eine früher übergebene Nennung heute ist.
 fn nennung_punkt(u: &Ungeklaert) -> Punkt {
     let wer = if u.geschrieben.is_empty() {
-        format!("„{}“ ohne Namen", u.rolle)
+        trf!(
+            "„{}“ ohne Namen",
+            "“{}” without a name",
+            anzeige::rolle(&u.rolle)
+        )
     } else {
-        format!("„{}“ ({})", u.geschrieben, u.rolle)
+        trf!(
+            "„{}“ ({})",
+            "“{}” ({})",
+            u.geschrieben,
+            anzeige::rolle(&u.rolle)
+        )
     };
     let namen: Vec<&str> = (u.moeglich.iter())
         .map(|m| m.geschrieben.as_str())
@@ -507,20 +587,30 @@ fn nennung_punkt(u: &Ungeklaert) -> Punkt {
         .map(|m| {
             let eindeutig = namen.iter().filter(|n| **n == m.geschrieben).count() == 1;
             let text = match (m.geschrieben.as_str(), eindeutig) {
-                ("", _) => format!("{} ohne Namen", m.rolle),
+                ("", _) => trf!(
+                    "{} ohne Namen",
+                    "{} without a name",
+                    anzeige::rolle(&m.rolle)
+                ),
                 (n, true) => n.to_owned(),
-                (n, false) => format!("{n} ({})", m.rolle),
+                (n, false) => format!("{n} ({})", anzeige::rolle(&m.rolle)),
             };
             knopf(text, Wahl::Nennung(Some(m.kennung.clone())))
         })
         .collect();
-    knoepfe.push(knopf("steht nicht mehr da", Wahl::Nennung(None)));
+    knoepfe.push(knopf(
+        tr!("steht nicht mehr da", "is no longer there"),
+        Wahl::Nennung(None),
+    ));
     Punkt {
         schluessel: format!("nennung:{}", u.kennung),
         art: PunktArt::Nennung {
             alt: u.kennung.clone(),
         },
-        text: format!("Früher stand hier {wer}. Wer ist das jetzt?"),
+        text: trf!(
+            "Früher stand hier {wer}. Wer ist das jetzt?",
+            "{wer} used to be here. Who is this now?"
+        ),
         knoepfe,
         offen: true,
         ki: None,
@@ -563,6 +653,15 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                 .iter()
                 .find(|p| p.ort == *o)
         };
+        // Was dort geschrieben steht, wo eine Abkürzung vorkommt.
+        let geschrieben_bei = |o: &PersonOrt, feld: GemeintFeld| {
+            if o.platz < KEINE_PERSON {
+                return Some(angabe(person(o)?, feld).1.text.clone());
+            }
+            let gebaeude = &nach_ort.get(&o.eintrag)?.geschrieben.gebaeude;
+            let (_, a) = gebaeude.iter().find(|(x, _)| x == o)?;
+            Some(a.text.clone())
+        };
         let hausnummer = |o: &EintragOrt| {
             nach_ort
                 .get(o)
@@ -578,24 +677,26 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                 } => {
                     let n = orte.len();
                     let text = match (n, moeglich.is_empty()) {
-                        (1, false) => format!("„{k}“ kann {} sein", oder(moeglich)),
-                        (1, true) => format!("Abkürzung „{k}“ ist nicht bekannt"),
-                        (_, false) => format!("„{k}“ steht an {n} Stellen"),
-                        (_, true) => format!("„{k}“ ist nicht bekannt, steht an {n} Stellen"),
+                        (1, false) => trf!("„{k}“ kann {} sein", "“{k}” can be {}", oder(moeglich)),
+                        (1, true) => trf!(
+                            "Abkürzung „{k}“ ist nicht bekannt",
+                            "Abbreviation “{k}” is not known"
+                        ),
+                        (_, false) => {
+                            trf!("„{k}“ steht an {n} Stellen", "“{k}” appears in {n} places")
+                        }
+                        (_, true) => trf!(
+                            "„{k}“ ist nicht bekannt, steht an {n} Stellen",
+                            "“{k}” is not known, appears in {n} places"
+                        ),
                     };
                     let mut knoepfe: Vec<Knopf> = moeglich.iter().map(|m| wert_knopf(m)).collect();
                     if knoepfe.is_empty() {
-                        knoepfe.push(knopf("eintragen …", Wahl::Eigenes));
+                        knoepfe.push(knopf(tr!("eintragen …", "enter …"), Wahl::Eigenes));
                     }
                     let orte = orte
                         .iter()
-                        .map(|o| {
-                            stelle(
-                                &o.eintrag,
-                                Some(o),
-                                angabe(person(o)?, art.feld()).1.text.clone(),
-                            )
-                        })
+                        .map(|o| stelle(&o.eintrag, Some(o), geschrieben_bei(o, art.feld())?))
                         .collect();
                     let art = PunktArt::Abkuerzung {
                         art: *art,
@@ -608,7 +709,7 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                     let _ = feld;
                     (
                         PunktArt::Lesung,
-                        "Kurzschrift, noch nicht gelesen".into(),
+                        tr!("Kurzschrift, noch nicht gelesen", "Shorthand, not read yet").into(),
                         Vec::new(),
                         vec![stelle(&o.eintrag, Some(o), String::new())],
                     )
@@ -638,15 +739,18 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                             } else if !a.text.is_empty() && a.text != *alt {
                                 knoepfe.push(wert_knopf(&a.text));
                             }
-                            format!("Die Abschrift ist geändert, früher stand hier „{alt}“")
+                            trf!(
+                                "Die Abschrift ist geändert, früher stand hier „{alt}“",
+                                "The transcription has changed; it used to say “{alt}” here"
+                            )
                         }
-                        None => g.grund.als_text(),
+                        None => anzeige::grund(&g.grund),
                     };
                     if g.alte_antwort.is_none() && !a.text.is_empty() && !mit_wiederholung(&a.text)
                     {
-                        knoepfe.push(knopf("so lassen", Wahl::Nein));
+                        knoepfe.push(knopf(tr!("so lassen", "leave as is"), Wahl::Nein));
                     }
-                    knoepfe.push(knopf("anderes …", Wahl::Eigenes));
+                    knoepfe.push(knopf(tr!("anderes …", "something else …"), Wahl::Eigenes));
                     (
                         PunktArt::Angabe(o.clone(), *feld),
                         text,
@@ -659,7 +763,10 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                     let (text, knoepfe) = match funde.as_slice() {
                         [eines] => (
                             fund_text(eines, &arten),
-                            vec![knopf("ja", Wahl::Ja), knopf("nein", Wahl::Nein)],
+                            vec![
+                                knopf(tr!("ja", "yes"), Wahl::Ja),
+                                knopf(tr!("nein", "no"), Wahl::Nein),
+                            ],
                         ),
                         _ => {
                             let doppelt = |h: &str| moeglich.iter().filter(|m| *m == h).count() > 1;
@@ -679,11 +786,15 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                                     }
                                 })
                                 .collect();
-                            k.push(knopf("offen lassen", Wahl::Nein));
+                            k.push(knopf(tr!("offen lassen", "leave open"), Wahl::Nein));
                             let text = if funde.len() == 2 {
-                                "Beide kommen in Frage".into()
+                                tr!("Beide kommen in Frage", "Both are possible").into()
                             } else {
-                                format!("{} Häuser kommen in Frage", zahlwort(funde.len()))
+                                trf!(
+                                    "{} Häuser kommen in Frage",
+                                    "{} houses are possible",
+                                    zahlwort(funde.len())
+                                )
                             };
                             (text, k)
                         }
@@ -705,7 +816,8 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                     if h.grund == Grund::Ungelesen {
                         (
                             PunktArt::Lesung,
-                            "Kurzschrift, noch nicht gelesen".into(),
+                            tr!("Kurzschrift, noch nicht gelesen", "Shorthand, not read yet")
+                                .into(),
                             Vec::new(),
                             vec![stelle(ort, None, String::new())],
                         )
@@ -719,14 +831,18 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                                 if let Some(w) = h.wert.as_ref().filter(|w| *w != alt) {
                                     knoepfe.push(wert_knopf(w));
                                 }
-                                "Die Abschrift ist seit der Antwort geändert".into()
+                                tr!(
+                                    "Die Abschrift ist seit der Antwort geändert",
+                                    "The transcription has changed since the answer"
+                                )
+                                .into()
                             }
-                            None => format!("Haus: {}", h.grund.als_text()),
+                            None => trf!("Haus: {}", "House: {}", anzeige::grund(&h.grund)),
                         };
                         let vorschlag = e.geschrieben.hausnummer.vorschlag.as_ref();
                         let vorschlag = vorschlag.filter(|v| h.alte_antwort.as_ref() != Some(v));
                         knoepfe.extend(vorschlag.map(|v| wert_knopf(v)));
-                        knoepfe.push(knopf("eintragen …", Wahl::Eigenes));
+                        knoepfe.push(knopf(tr!("eintragen …", "enter …"), Wahl::Eigenes));
                         knoepfe.push(lassen(&hausnummer(ort)));
                         (
                             PunktArt::Haus {
@@ -770,13 +886,14 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                                 .find(|(n, _)| n == z)
                                 .map_or(0, |t| t.1);
                             let ja = if n == 1 {
-                                "ja".to_owned()
+                                tr!("ja", "yes").to_owned()
                             } else {
-                                format!("ja, an {n} Stellen")
+                                trf!("ja, an {n} Stellen", "yes, in {n} places")
                             };
                             (
-                                format!(
+                                trf!(
                                     "Bei {passen} von {} Häusern passen die Namen",
+                                    "The names match for {passen} of {} houses",
                                     urteil.geprueft
                                 ),
                                 vec![knopf(ja, Wahl::Ja)],
@@ -784,9 +901,16 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                         }
                         None => (
                             if n == 1 {
-                                "Zählung der Häuser ist offen".to_owned()
+                                tr!(
+                                    "Zählung der Häuser ist offen",
+                                    "Numbering of the houses is open"
+                                )
+                                .to_owned()
                             } else {
-                                format!("Zählung der Häuser ist an {n} Stellen offen")
+                                trf!(
+                                    "Zählung der Häuser ist an {n} Stellen offen",
+                                    "Numbering of the houses is open in {n} places"
+                                )
                             },
                             Vec::new(),
                         ),
@@ -807,17 +931,25 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                     let d = &e.geschrieben.datum;
                     let roh = d.text.clone();
                     let text = match &d.vorschlag {
-                        Some(v) => format!("„〃“, im Eintrag davor steht {}", datum_lang(v)),
-                        None if d.herkunft == Herkunft::Abweichend => {
-                            "„〃“, im Eintrag davor steht nichts".into()
+                        Some(v) => trf!(
+                            "„〃“, im Eintrag davor steht {}",
+                            "“〃”, the entry before says {}",
+                            datum_lang(v)
+                        ),
+                        None if d.herkunft == Herkunft::Abweichend => tr!(
+                            "„〃“, im Eintrag davor steht nichts",
+                            "“〃”, the entry before says nothing"
+                        )
+                        .into(),
+                        None if roh.is_empty() => {
+                            tr!("Das Datum fehlt", "The date is missing").into()
                         }
-                        None if roh.is_empty() => "Das Datum fehlt".into(),
-                        None => format!("„{roh}“ ist kein Datum"),
+                        None => trf!("„{roh}“ ist kein Datum", "“{roh}” is not a date"),
                     };
                     let mut knoepfe: Vec<Knopf> = (d.vorschlag.iter())
                         .map(|v| knopf(datum_lang(v), Wahl::Wert(v.clone())))
                         .collect();
-                    knoepfe.push(knopf("eintragen …", Wahl::Eigenes));
+                    knoepfe.push(knopf(tr!("eintragen …", "enter …"), Wahl::Eigenes));
                     knoepfe.push(lassen(&roh));
                     (PunktArt::Datum, text, knoepfe, vec![stelle(ort, None, roh)])
                 }
@@ -829,8 +961,16 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                         .unwrap_or_default();
                     (
                         PunktArt::Rolle(o.clone()),
-                        format!("Wohnt {} ({}) in Haus {haus}?", p.anzeige(), o.rolle),
-                        vec![knopf("ja", Wahl::Ja), knopf("nein", Wahl::Nein)],
+                        trf!(
+                            "Wohnt {} ({}) in Haus {haus}?",
+                            "Does {} ({}) live in house {haus}?",
+                            anzeige::person(&p.anzeige()),
+                            anzeige::rolle_im_satz(&p.geschrieben.rolle_name)
+                        ),
+                        vec![
+                            knopf(tr!("ja", "yes"), Wahl::Ja),
+                            knopf(tr!("nein", "no"), Wahl::Nein),
+                        ],
                         vec![stelle(&o.eintrag, Some(o), o.rolle.clone())],
                     )
                 }
@@ -926,7 +1066,7 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                 punkte.push(Punkt {
                     schluessel,
                     art: PunktArt::Lesung,
-                    text: "Name unsicher gelesen".into(),
+                    text: tr!("Name unsicher gelesen", "Name read with doubt").into(),
                     knoepfe: Vec::new(),
                     offen: false,
                     ki: None,
@@ -937,7 +1077,7 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                 ort: g.ort.clone(),
                 zeilen: g.zeilen.clone(),
                 titel: match (e.datum.wert.as_deref(), g.datum.text.as_str()) {
-                    (None, "") => "ohne Datum".into(),
+                    (None, "") => tr!("ohne Datum", "no date").into(),
                     (d, roh) => datum_lang(d.unwrap_or(roh)),
                 },
                 unter: format!("{} · {}", art(g), seitenname(&g.ort.rel)),
@@ -975,6 +1115,11 @@ mod tests {
             ("29.2.1809", None),
             ("Mai", None),
             ("Ma 1809", None),
+            ("den 4ten Jänner 1878", Some("1878-01-04")),
+            ("4. 9ber 1809", Some("1809-11-04")),
+            ("12. 10ber 1809", Some("1809-12-12")),
+            ("3 Juny 1809", Some("1809-06-03")),
+            ("12.1809", Some("1809-12")),
         ] {
             assert_eq!(datum_lesen(ein).as_deref(), aus, "{ein}");
         }

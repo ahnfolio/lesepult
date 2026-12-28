@@ -83,7 +83,7 @@ impl FormatArt {
 /// Die Zeile lässt sich im Feld ohne Klammern nicht verlustfrei zeigen; sie wird
 /// im Quelltext bearbeitet.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("Zeile nicht ohne Klammern darstellbar: {grund}")]
+#[error("{}", trf!("Zeile nicht ohne Klammern darstellbar: {grund}", "Line cannot be shown without brackets: {grund}", grund = .grund))]
 pub struct NichtDarstellbar {
     /// Was nicht geht (für die Meldung).
     pub grund: String,
@@ -402,9 +402,10 @@ impl Zeilenmodell {
     pub fn aus_auszeichnung(text: &str) -> Result<Zeilenmodell, NichtDarstellbar> {
         let m = Self::lesen(text)?;
         if m.zu_auszeichnung() != text {
-            return Err(nicht(
+            return Err(nicht(tr!(
                 "Auszeichnung überkreuzt, leer, unvollständig oder ohne Grenze wiederholt",
-            ));
+                "Markup overlapping, empty, incomplete or repeated without a boundary"
+            )));
         }
         Ok(m)
     }
@@ -451,7 +452,10 @@ impl Zeilenmodell {
                     Format::Blei => Fmt::Blei,
                     Format::Ueberschrieben { vorher } => Fmt::Ueberschrieben { vorher },
                     Format::KurzOffen | Format::Kreismarke => {
-                        return Err(nicht("Kurzschrift oder Kreismarke in anderer Auszeichnung"));
+                        return Err(nicht(tr!(
+                            "Kurzschrift oder Kreismarke in anderer Auszeichnung",
+                            "Shorthand or circle mark inside other markup"
+                        )));
                     }
                 });
             }
@@ -463,8 +467,9 @@ impl Zeilenmodell {
                 None => {
                     for c in text.chars() {
                         if verboten(c) {
-                            return Err(nicht(format!(
-                                "„{c}“ steht als Text, nicht als Auszeichnung"
+                            return Err(nicht(trf!(
+                                "„{c}“ steht als Text, nicht als Auszeichnung",
+                                "“{c}” stands as text, not as markup"
                             )));
                         }
                         zeichen.push(Zeichen {

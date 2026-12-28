@@ -77,10 +77,22 @@ impl Default for Aktualisierung {
     }
 }
 
+/// Gewünschte Sprache der Oberfläche.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SprachWahl {
+    /// Deutsch, wenn der Rechner deutsch eingestellt ist, sonst Englisch.
+    #[default]
+    System,
+    Deutsch,
+    Englisch,
+}
+
 /// Einstellungen der App.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppEinstellungen {
+    pub sprache: SprachWahl,
     /// Ordner der Python-App (der mit `pruefen.py`).
     pub programmordner: Option<PathBuf>,
     /// Zuletzt geöffnete Projektordner, neueste zuerst.
@@ -93,6 +105,8 @@ pub struct AppEinstellungen {
     pub marken: bool,
     /// Foto und Text gekoppelt.
     pub gekoppelt: bool,
+    /// Breite der rechten Spalte in Punkten, wenn sie jemand gezogen hat.
+    pub rechte_spalte: Option<u16>,
     /// Ordner des Nachschlagewerks für alle Projekte.
     pub nachschlagewerk: Option<PathBuf>,
     pub export: BTreeMap<String, Value>,
@@ -114,12 +128,14 @@ pub struct AppEinstellungen {
 impl Default for AppEinstellungen {
     fn default() -> Self {
         AppEinstellungen {
+            sprache: SprachWahl::System,
             programmordner: None,
             zuletzt: Vec::new(),
             frist_s: 20,
             schriftgroesse: 14,
             marken: true,
             gekoppelt: true,
+            rechte_spalte: None,
             nachschlagewerk: None,
             export: BTreeMap::new(),
             ansicht: BTreeMap::new(),
@@ -137,7 +153,7 @@ impl Default for AppEinstellungen {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EinstellungenFehler {
     /// Nicht lesbar oder kein gültiger Inhalt; Grund für die Meldung.
-    #[error("Einstellungen nicht lesbar: {0}")]
+    #[error("{}", trf!("Einstellungen nicht lesbar: {0}", "Settings not readable: {0}", .0))]
     Kaputt(String),
 }
 

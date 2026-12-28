@@ -52,10 +52,15 @@ fn stelle(app: &mut App, i: usize, k: usize) {
     assert_eq!(offen(app).stelle, Some(k));
 }
 
+/// Die Zahl am Reiter „Unsicher“.
+fn zahl(app: &App) -> usize {
+    inspektor::reiter(app.projekt().unwrap())[0].zahl
+}
+
 fn titel(app: &App) -> Vec<String> {
     inspektor::reiter(app.projekt().unwrap())
         .into_iter()
-        .map(|(_, t)| t)
+        .map(|r| r.titel)
         .collect()
 }
 
@@ -70,7 +75,8 @@ fn lesart_uebernehmen_loest_auf() {
     stelle(&mut app, 2, 0);
     {
         let mut u = ui(&app);
-        assert!(u.find("Unsicher · 1").is_ok());
+        assert!(u.find("Unsicher").is_ok());
+        assert_eq!(zahl(&app), 1);
         assert!(u.find("unehel.").is_ok(), "Wort und Vorschlag");
         assert!(u.find("ehel.").is_ok(), "zweite Lesart als Chip");
     }
@@ -89,7 +95,7 @@ fn lesart_uebernehmen_loest_auf() {
     assert_eq!(offen(&app).stelle, None);
     {
         let mut u = ui(&app);
-        assert!(u.find("Unsicher · 0").is_ok(), "Zähler −1");
+        assert_eq!(zahl(&app), 0, "Zähler −1");
         assert!(u.find("3 zu prüfen").is_ok(), "Badge −1, ohne zu speichern");
     }
     // Ein Rückgängig-Schritt.
@@ -248,10 +254,10 @@ fn reiter_der_zusaetze() {
     oeffnen(&mut app, SAM_9001);
     // Ohne gewählte Zeile: „Seite“.
     senden(&mut app, Message::ZeileWaehlen(None));
-    assert_eq!(titel(&app), ["Seite", "Nachschlagen"]);
+    assert_eq!(titel(&app), ["Seite"]);
     senden(&mut app, Message::ZeileWaehlen(Some(2)));
     let t = titel(&app);
-    assert_eq!(&t[..3], ["Unsicher · 1", "Notiz", "Nachschlagen"]);
+    assert_eq!(&t[..2], ["Unsicher", "Notiz"]);
     assert!(t.contains(&"Einträge".to_string()), "{t:?}");
     assert!(t.contains(&"Kurzschrift".to_string()), "{t:?}");
     {
@@ -262,9 +268,9 @@ fn reiter_der_zusaetze() {
     // Ein Reiter eines Zusatzes lässt sich wählen.
     let kurz = inspektor::reiter(app.projekt().unwrap())
         .into_iter()
-        .find(|(_, t)| t == "Kurzschrift")
+        .find(|r| r.titel == "Kurzschrift")
         .unwrap()
-        .0;
+        .art;
     assert_eq!(kurz, InspektorReiter::Zusatz(ZusatzId::Bildausschnitte));
     insp(&mut app, N::Reiter(kurz));
     assert_eq!(offen(&app).inspektor, kurz);
@@ -275,9 +281,10 @@ fn reiter_der_zusaetze() {
         "unsicher": [{"stelle": "[?Muster]", "x": 0.3, "lesarten": ["Muster"], "zeichen": null, "grund": ""}]}]}),
     );
     senden(&mut frei, Message::ZeileWaehlen(Some(0)));
-    assert_eq!(titel(&frei), ["Unsicher · 1", "Notiz", "Nachschlagen"]);
+    assert_eq!(titel(&frei), ["Unsicher", "Notiz"]);
     let mut u = ui(&frei);
-    assert!(u.find("Unsicher · 1").is_ok());
+    assert_eq!(zahl(&frei), 1);
+    assert!(u.find("Unsicher").is_ok());
     assert!(u.find("Notiz").is_ok());
     assert!(u.find("Einträge").is_err());
     assert!(u.find("Kurzschrift").is_err());
@@ -451,7 +458,7 @@ fn stopps_aus_text() {
     let (_d, _a, mut app, _, _) = app_mit_dickert();
     oeffnen(&mut app, SAM_9001);
     senden(&mut app, Message::ZeileWaehlen(None));
-    assert_eq!(titel(&app), ["Seite", "Nachschlagen"]);
+    assert_eq!(titel(&app), ["Seite"]);
     insp(&mut app, N::StoppsGeaendert("0.63, 0.40".into()));
     assert_eq!(offen(&app).seite.doc()["tabstopps"], json!([0.4, 0.63]));
     insp(&mut app, N::StoppsGeaendert(String::new()));
@@ -492,7 +499,7 @@ fn erklaerungen_nur_tooltip() {
             assert!(u.find(sichtbar).is_ok(), "{sichtbar}");
         }
         for tipp in inspektor_unsicher::TIPPS {
-            assert!(u.find(*tipp).is_err(), "nur Tooltip: {tipp}");
+            assert!(u.find(tipp.t()).is_err(), "nur Tooltip: {tipp}");
         }
     }
     insp(&mut app, N::Reiter(InspektorReiter::Notiz));
@@ -502,14 +509,14 @@ fn erklaerungen_nur_tooltip() {
         assert!(u.find("Zeile löschen").is_ok());
         assert!(u.find("Ersetzen in Zeilen …").is_ok());
         for tipp in inspektor_notiz::TIPPS {
-            assert!(u.find(*tipp).is_err(), "nur Tooltip: {tipp}");
+            assert!(u.find(tipp.t()).is_err(), "nur Tooltip: {tipp}");
         }
     }
     senden(&mut app, Message::ZeileWaehlen(None));
     let mut u = ui(&app);
     assert!(u.find("Spaltenanfänge").is_ok());
     for tipp in inspektor_seite::TIPPS {
-        assert!(u.find(*tipp).is_err(), "nur Tooltip: {tipp}");
+        assert!(u.find(tipp.t()).is_err(), "nur Tooltip: {tipp}");
     }
 }
 

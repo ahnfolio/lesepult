@@ -152,9 +152,9 @@ fn ungueltige_frist_abgelehnt() {
         // Sichtbar abgelehnt, die Eingabe bleibt stehen.
         assert_eq!(app.einstellungen_fenster.frist_eingabe, falsch);
         let fehler = app.einstellungen_fenster.frist_fehler.clone();
-        assert_eq!(fehler.as_deref(), Some(fenster::FRIST_UNGUELTIG));
+        assert_eq!(fehler.as_deref(), Some(fenster::FRIST_UNGUELTIG.t()));
         assert!(
-            ui(&app).find(fenster::FRIST_UNGUELTIG).is_ok(),
+            ui(&app).find(fenster::FRIST_UNGUELTIG.t()).is_ok(),
             "Fehler sichtbar"
         );
     }
@@ -164,7 +164,7 @@ fn ungueltige_frist_abgelehnt() {
     senden(&mut app, Message::FristGeaendert("1".into()));
     assert_eq!(app.einstellungen.frist_s, 1);
     assert!(app.einstellungen_fenster.frist_fehler.is_none());
-    assert!(ui(&app).find(fenster::FRIST_UNGUELTIG).is_err());
+    assert!(ui(&app).find(fenster::FRIST_UNGUELTIG.t()).is_err());
     assert_eq!(gespeichert(&app).frist_s, 1);
 }
 
@@ -195,20 +195,10 @@ fn zusatzseiten_im_fenster() {
     // Bildausschnitte: die Arten.
     senden(&mut app, Message::EinstellungenBereich(3));
     assert!(ui(&app).find("Kurzschrift-Wortbild").is_ok());
-    // Einträge: Arten und Rollen.
+    // Einträge: die Arten und der Weg zum Fenster.
     senden(&mut app, Message::EinstellungenBereich(4));
-    {
-        let mut s = ui(&app);
-        for t in [
-            "Arten",
-            "Rollen",
-            "Taufe",
-            "Buchbeschreibung",
-            "Mutter",
-            "Pate",
-        ] {
-            assert!(s.find(t).is_ok(), "„{t}“ fehlt");
-        }
+    for t in ["Eintragsarten", "Taufe", "Buchbeschreibung", "Bearbeiten …"] {
+        assert!(ui(&app).find(t).is_ok(), "„{t}“ fehlt");
     }
     // Ein freies Projekt ohne Zusätze hat nur die drei Bereiche des Kerns.
     let (_d2, mut frei, _o) = app_mit_projekt();
@@ -351,7 +341,7 @@ fn tastenkuerzel_vollstaendig() {
 
     let dokumentiert: BTreeSet<&str> = hilfe::KUERZEL
         .iter()
-        .flat_map(|(t, _)| t.split(hilfe::ODER))
+        .flat_map(|(t, _)| t.t().split(hilfe::ODER.t()))
         .collect();
     let mut alle = BTreeSet::new();
     for (wer, tasten) in [
@@ -375,20 +365,22 @@ fn tastenkuerzel_vollstaendig() {
         );
     }
     // Jede Bedeutung einmal; Tooltips finden ihre Taste.
-    let bedeutungen: BTreeSet<&str> = hilfe::KUERZEL.iter().map(|(_, b)| *b).collect();
+    let bedeutungen: BTreeSet<&str> = hilfe::KUERZEL.iter().map(|(_, b)| b.t()).collect();
     assert_eq!(bedeutungen.len(), hilfe::KUERZEL.len());
+    let englisch: BTreeSet<&str> = hilfe::KUERZEL.iter().map(|(_, b)| b.en).collect();
+    assert_eq!(englisch.len(), hilfe::KUERZEL.len());
     assert_eq!(
-        hilfe::mit_taste("Öffnen", hilfe::OEFFNEN),
+        hilfe::mit_taste("Öffnen", hilfe::OEFFNEN.t()),
         if cfg!(target_os = "macos") {
             "Öffnen (Cmd+O)"
         } else {
             "Öffnen (Strg+O)"
         }
     );
-    assert_eq!(hilfe::taste_nr(hilfe::ZEILE_VERSCHIEBEN, 1), "Alt+↓");
+    assert_eq!(hilfe::taste_nr(hilfe::ZEILE_VERSCHIEBEN.t(), 1), "Alt+↓");
     assert_eq!(
         app::Workspace::Pruefen.kuerzel(),
-        hilfe::taste(hilfe::PRUEFEN)
+        hilfe::taste(hilfe::PRUEFEN.t())
     );
 
     // Hilfe › Tastenkürzel: der Dialog aus derselben Liste.
@@ -401,7 +393,11 @@ fn tastenkuerzel_vollstaendig() {
     assert!(matches!(app.dialog, Some(Dialog::Tastenkuerzel)));
     {
         let mut s = ui(&app);
-        for t in ["Tastenkürzel", hilfe::NAECHSTE, hilfe::taste(hilfe::SUCHEN)] {
+        for t in [
+            "Tastenkürzel",
+            hilfe::NAECHSTE.t(),
+            hilfe::taste(hilfe::SUCHEN.t()),
+        ] {
             assert!(s.find(t).is_ok(), "„{t}“ fehlt");
         }
     }
@@ -537,16 +533,19 @@ fn erklaertexte_nehmen_tasten_aus_kuerzel() {
     let texte = [
         (
             abschrift::VERWAIST_TIPP.as_str(),
-            vec![hilfe::ALLES, hilfe::KOPIEREN, hilfe::ESC],
+            vec![hilfe::ALLES.t(), hilfe::KOPIEREN.t(), hilfe::ESC.t()],
         ),
-        (zeilenlage::TEILEN_WIE.as_str(), vec![hilfe::ZEILE_TEILEN]),
+        (
+            zeilenlage::TEILEN_WIE.as_str(),
+            vec![hilfe::ZEILE_TEILEN.t()],
+        ),
         (
             zeilenlage::LOESCHEN_TIPP.as_str(),
-            vec![hilfe::RUECKGAENGIG],
+            vec![hilfe::RUECKGAENGIG.t()],
         ),
         (
             felder_werkzeug::FELD_LOESCHEN_TIPP.as_str(),
-            vec![hilfe::RUECKGAENGIG],
+            vec![hilfe::RUECKGAENGIG.t()],
         ),
     ];
     for (text, bedeutungen) in texte {
@@ -558,4 +557,49 @@ fn erklaertexte_nehmen_tasten_aus_kuerzel() {
             assert!(!text.contains(alt), "„{text}“ nennt noch „{alt}“");
         }
     }
+}
+
+#[test]
+fn eintraege_lassen_sich_je_projekt_einschalten() {
+    let (_d, mut app, ordner) = app_mit_projekt();
+    let datei = ordner.join("projekt.json");
+    let mut j: serde_json::Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
+    j["zusaetze"] = serde_json::json!(["diktat"]);
+    j["eigenes"] = serde_json::json!(1);
+    std::fs::write(&datei, j.to_string()).unwrap();
+
+    let da = |app: &App| {
+        app.projekt()
+            .unwrap()
+            .zusaetze
+            .iter()
+            .any(|z| z.name() == "Einträge")
+    };
+    assert!(!da(&app));
+    senden(&mut app, Message::EintraegeSchalten(true));
+    assert!(da(&app), "{:?}", app.meldung);
+    let gelesen = || -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap()
+    };
+    assert_eq!(
+        gelesen()["zusaetze"],
+        serde_json::json!(["diktat", "eintraege"])
+    );
+    assert_eq!(gelesen()["eigenes"], 1);
+
+    // Ausgeschaltet verschwindet auch „Aufbereiten“, wenn man gerade dort ist.
+    senden(
+        &mut app,
+        Message::WorkspaceWaehlen(app::Workspace::Aufbereiten),
+    );
+    senden(&mut app, Message::EintraegeSchalten(false));
+    assert!(!da(&app));
+    assert_eq!(app.projekt().unwrap().workspace, app::Workspace::Seiten);
+    assert_eq!(gelesen()["zusaetze"], serde_json::json!(["diktat"]));
+
+    // Eine kaputte Datei bleibt, wie sie ist.
+    std::fs::write(&datei, "{").unwrap();
+    senden(&mut app, Message::EintraegeSchalten(true));
+    assert!(!da(&app) && app.meldung.as_ref().unwrap().fehler);
+    assert_eq!(std::fs::read_to_string(&datei).unwrap(), "{");
 }

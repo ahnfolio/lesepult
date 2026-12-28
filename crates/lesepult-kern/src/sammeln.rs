@@ -354,7 +354,7 @@ pub fn seite_aendern(
     }) || rel.contains('\\') && rel.split('\\').any(|t| t == "..");
     if ungueltig {
         return Err(SeiteAendernFehler::Speichern(
-            SpeicherFehler::KeinSeitenpfad("Pfad außerhalb".into()),
+            SpeicherFehler::KeinSeitenpfad(tr!("Pfad außerhalb", "Path outside").into()),
         ));
     }
     ziel_pruefen(p, rel).map_err(SeiteAendernFehler::Speichern)?;

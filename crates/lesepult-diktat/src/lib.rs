@@ -3,6 +3,9 @@
 //! Ohne Oberfläche. Ton und Text verlassen den Rechner nie; aus dem Netz kommt nur auf
 //! Wunsch einmalig das Sprachmodell ([`modell`]).
 
+#[macro_use]
+extern crate sprache;
+
 pub mod aufnahme;
 pub mod befehle;
 pub mod dienst;

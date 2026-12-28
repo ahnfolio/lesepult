@@ -84,7 +84,7 @@ impl App {
         match n {
             W::Zeigen => {
                 if self.lauf.is_some() {
-                    self.melden(LAEUFT_SCHON, false, None);
+                    self.melden(LAEUFT_SCHON.t(), false, None);
                     return Task::none();
                 }
                 let Some(t) = self.projekt() else {
@@ -116,9 +116,9 @@ impl App {
                 return Task::perform(
                     async move {
                         rfd::AsyncFileDialog::new()
-                            .set_title("Projekt weitergeben")
+                            .set_title(tr!("Projekt weitergeben", "Share project"))
                             .set_file_name(format!("{name}.{ENDUNG}"))
-                            .add_filter("Lesepult-Projekt", &[ENDUNG])
+                            .add_filter(tr!("Lesepult-Projekt", "Lesepult project"), &[ENDUNG])
                             .save_file()
                             .await
                             .map(|h| h.path().to_path_buf())
@@ -137,14 +137,14 @@ impl App {
             W::Gepackt(ziel, ergebnis) => self.gepackt(ziel, ergebnis),
             W::DateiWaehlen => {
                 if self.lauf.is_some() {
-                    self.melden(LAEUFT_SCHON, false, None);
+                    self.melden(LAEUFT_SCHON.t(), false, None);
                     return Task::none();
                 }
                 return Task::perform(
                     async {
                         rfd::AsyncFileDialog::new()
-                            .set_title("Projektdatei einlesen")
-                            .add_filter("Lesepult-Projekt", &[ENDUNG])
+                            .set_title(tr!("Projektdatei einlesen", "Import project file"))
+                            .add_filter(tr!("Lesepult-Projekt", "Lesepult project"), &[ENDUNG])
                             .pick_file()
                             .await
                             .map(|h| h.path().to_path_buf())
@@ -157,8 +157,15 @@ impl App {
                 let d = datei.clone();
                 return Task::perform(
                     blockierend_ergebnis(move || {
-                        mit_frist_ergebnis(PRUEF_FRIST, move || paket::ansehen(&d))
-                            .map_err(|_| "Der Speicherort antwortet nicht.".to_string())?
+                        mit_frist_ergebnis(PRUEF_FRIST, move || paket::ansehen(&d)).map_err(
+                            |_| {
+                                tr!(
+                                    "Der Speicherort antwortet nicht.",
+                                    "The storage location is not responding."
+                                )
+                                .to_string()
+                            },
+                        )?
                     }),
                     move |r| m(W::Angesehen(datei.clone(), r)),
                 );
@@ -171,16 +178,26 @@ impl App {
                     ablage,
                 })));
             }
-            W::Angesehen(_, Err(e)) => {
-                self.melden(e, true, Some(("Andere wählen …", m(W::DateiWaehlen))))
-            }
+            W::Angesehen(_, Err(e)) => self.melden(
+                e,
+                true,
+                Some((
+                    tr!("Andere wählen …", "Choose another …"),
+                    m(W::DateiWaehlen),
+                )),
+            ),
             W::AblageWaehlen => {
                 let start = self
                     .einlesen_dialog()
                     .and_then(|d| d.ablage.parent().map(Path::to_path_buf));
-                return ordnerwahl("Wo soll das Projekt liegen?", start, move |p| {
-                    m(W::AblageGewaehlt(p))
-                });
+                return ordnerwahl(
+                    tr!(
+                        "Wo soll das Projekt liegen?",
+                        "Where should the project go?"
+                    ),
+                    start,
+                    move |p| m(W::AblageGewaehlt(p)),
+                );
             }
             W::AblageGewaehlt(None) => {}
             W::AblageGewaehlt(Some(p)) => {
@@ -218,16 +235,17 @@ impl App {
             return Task::none();
         };
         let p = t.projekt.clone();
-        let titel = format!("„{}“ wird gepackt", t.anzeigename());
+        let titel = trf!("„{}“ wird gepackt", "Packing “{}”", t.anzeigename());
         let z = ziel.clone();
         self.lauf_starten(
             titel,
-            "Dateien",
+            tr!("Dateien", "files"),
             move |abbrechen, stand| {
                 // Nach dem ergänzten Namen hat der Speichern-Dialog nicht gefragt.
                 if ergaenzt && z.exists() {
-                    return Err(format!(
+                    return Err(trf!(
                         "„{}“ gibt es schon. Bitte einen anderen Namen wählen.",
+                        "“{}” already exists. Please choose another name.",
                         z.file_name().unwrap_or_default().to_string_lossy()
                     ));
                 }
@@ -242,26 +260,40 @@ impl App {
         match ergebnis {
             Ok(g) => {
                 let mut saetze = vec![
-                    format!(
+                    trf!(
                         "„{}“ enthält {}{}.",
+                        "“{}” contains {}{}.",
                         ziel.file_name().unwrap_or_default().to_string_lossy(),
-                        anzahl(g.seiten, "Seite", "Seiten"),
+                        anzahl(g.seiten, tr!("Seite", "page"), tr!("Seiten", "pages")),
                         if g.fotos > 0 {
-                            format!(" und {}", anzahl(g.fotos, "Foto", "Fotos"))
+                            trf!(
+                                " und {}",
+                                " and {}",
+                                anzahl(g.fotos, tr!("Foto", "photo"), tr!("Fotos", "photos"))
+                            )
                         } else {
-                            " ohne Fotos".into()
+                            tr!(" ohne Fotos", " without photos").into()
                         }
                     ),
-                    "Am anderen Rechner in Lesepult: „Projektdatei einlesen …“.".into(),
+                    tr!(
+                        "Am anderen Rechner in Lesepult: „Projektdatei einlesen …“.",
+                        "On the other computer, in Lesepult: “Import project file …”."
+                    )
+                    .into(),
                 ];
                 if !g.fotos_fehlen.is_empty() {
-                    saetze.push(format!(
+                    saetze.push(trf!(
                         "{} nicht dabei:",
-                        anzahl(g.fotos_fehlen.len(), "Foto ist", "Fotos sind")
+                        "{} not included:",
+                        anzahl(
+                            g.fotos_fehlen.len(),
+                            tr!("Foto ist", "photo"),
+                            tr!("Fotos sind", "photos")
+                        )
                     ));
                 }
                 self.bericht_zeigen(Bericht {
-                    titel: "Projekt gepackt".into(),
+                    titel: tr!("Projekt gepackt", "Project packed").into(),
                     saetze,
                     einzeln: g.fotos_fehlen,
                     ordner: ziel.parent().map(Path::to_path_buf),
@@ -269,16 +301,22 @@ impl App {
             }
             Err(e) if e == ABGEBROCHEN => {
                 self.melden(
-                    "Weitergeben abgebrochen, es wurde keine Datei geschrieben.",
+                    tr!(
+                        "Weitergeben abgebrochen, es wurde keine Datei geschrieben.",
+                        "Sharing cancelled, no file was written."
+                    ),
                     false,
                     None,
                 );
             }
             Err(e) => self.melden(
-                format!("Projekt nicht weitergegeben: {e}"),
+                trf!(
+                    "Projekt nicht weitergegeben: {e}",
+                    "Project not shared: {e}"
+                ),
                 true,
                 Some((
-                    "Erneut versuchen …",
+                    tr!("Erneut versuchen …", "Try again …"),
                     Message::Weitergabe(WeitergabeNachricht::Zeigen),
                 )),
             ),
@@ -292,8 +330,8 @@ impl App {
         let bekannt = self.bekannte_projekte();
         let arbeit = self.arbeit_wurzel.clone();
         self.lauf_starten(
-            format!("„{}“ wird eingelesen", d.inhalt.titel),
-            "Dateien",
+            trf!("„{}“ wird eingelesen", "Importing “{}”", d.inhalt.titel),
+            tr!("Dateien", "files"),
             move |abbrechen, stand| {
                 // Der Ordnername bestimmt auch den Arbeitsordner: beide müssen frei sein.
                 let belegt = |n: &str| {
@@ -312,47 +350,67 @@ impl App {
             Ok(a) => a,
             Err(e) if e == ABGEBROCHEN => {
                 self.melden(
-                    "Einlesen abgebrochen, es wurde nichts angelegt.",
+                    tr!(
+                        "Einlesen abgebrochen, es wurde nichts angelegt.",
+                        "Import cancelled, nothing was created."
+                    ),
                     false,
                     None,
                 );
                 return Task::none();
             }
             Err(e) => {
-                self.melden(format!("Projektdatei nicht eingelesen: {e}"), true, None);
+                self.melden(
+                    trf!(
+                        "Projektdatei nicht eingelesen: {e}",
+                        "Project file not imported: {e}"
+                    ),
+                    true,
+                    None,
+                );
                 return Task::none();
             }
         };
-        let mut saetze = vec![format!(
+        let mut saetze = vec![trf!(
             "„{}“ mit {} liegt jetzt in:\n{}",
+            "“{}” with {} is now in:\n{}",
             a.inhalt.titel,
-            anzahl(a.inhalt.seiten, "Seite", "Seiten"),
+            anzahl(
+                a.inhalt.seiten,
+                tr!("Seite", "page"),
+                tr!("Seiten", "pages")
+            ),
             a.daten.parent().unwrap_or(&a.daten).display()
         )];
         match &a.fotos {
             Some(f) => self.einstellungen.fotoordner_merken(&a.daten, f.clone()),
             None => saetze.push(
-                "Fotos sind nicht dabei. Den Ordner mit den Fotos wählst du unter Einstellungen › Projekt."
+                tr!("Fotos sind nicht dabei. Den Ordner mit den Fotos wählst du unter Einstellungen › Projekt.", "Photos are not included. Choose the folder with the photos under Settings › Project.")
                     .into(),
             ),
         }
         if a.inhalt.fotos_fehlen > 0 {
-            saetze.push(format!(
+            saetze.push(trf!(
                 "{} schon beim Packen und {} nicht dabei.",
-                anzahl(a.inhalt.fotos_fehlen, "Foto fehlte", "Fotos fehlten"),
+                "{} already missing when the project was packed and {} not included.",
+                anzahl(
+                    a.inhalt.fotos_fehlen,
+                    tr!("Foto fehlte", "photo was"),
+                    tr!("Fotos fehlten", "photos were")
+                ),
                 if a.inhalt.fotos_fehlen == 1 {
-                    "ist"
+                    tr!("ist", "is")
                 } else {
-                    "sind"
+                    tr!("sind", "are")
                 }
             ));
         }
         saetze.push(
-            "Das ist eine eigene Kopie: Änderungen hier kommen nicht von selbst auf den anderen Rechner."
+            tr!("Das ist eine eigene Kopie: Änderungen hier kommen nicht von selbst auf den anderen Rechner.", "This is a separate copy: changes made here do not reach the other computer by themselves.")
                 .into(),
         );
         self.bericht_zeigen(Bericht {
-            titel: "Projekt eingelesen".into(),
+            titel: tr!("Projekt eingelesen", "Project imported").into(),
             saetze,
             einzeln: Vec::new(),
             ordner: a.daten.parent().map(Path::to_path_buf),
@@ -379,35 +437,40 @@ pub fn weitergeben_dialog<'a>(app: &'a App, d: &'a WeitergebenDialog) -> Element
     let mut inhalt = Column::new()
         .spacing(14)
         .push(t(
-            "Packt das ganze Projekt in eine Datei. Die kannst du auf einen Stick kopieren oder verschicken und am anderen Rechner in Lesepult einlesen.",
+            tr!("Packt das ganze Projekt in eine Datei. Die kannst du auf einen Stick kopieren oder verschicken und am anderen Rechner in Lesepult einlesen.", "Packs the whole project into one file. You can copy it to a USB stick or send it, and import it in Lesepult on the other computer."),
         ))
         .push(hinweis(
             checkbox(d.fotos && hat_fotos)
-                .label("Fotos beilegen")
+                .label(tr!("Fotos beilegen", "Include photos"))
                 .size(15)
                 .text_size(13)
                 .style(stil::kaestchen)
                 .on_toggle_maybe(
                     hat_fotos.then_some(|b| Message::Weitergabe(WeitergabeNachricht::Fotos(b))),
                 ),
-            "Die Originalfotos in voller Größe; die Datei wird dadurch groß",
+            tr!("Die Originalfotos in voller Größe; die Datei wird dadurch groß", "The original photos in full size; this makes the file large"),
         ));
     if !hat_fotos {
-        inhalt = inhalt.push(klein(
+        inhalt = inhalt.push(klein(tr!(
             "Für dieses Projekt ist kein Fotoordner gewählt (Einstellungen › Projekt).",
-        ));
+            "No photo folder is chosen for this project (Settings › Project)."
+        )));
     }
     inhalt = inhalt.push(klein(
-        "Danach gibt es zwei getrennte Kopien. Wer gemeinsam an einem Projekt arbeitet, öffnet besser auf beiden Rechnern denselben Ordner in der Nextcloud.",
+        tr!("Danach gibt es zwei getrennte Kopien. Wer gemeinsam an einem Projekt arbeitet, öffnet besser auf beiden Rechnern denselben Ordner in der Nextcloud.", "After this there are two separate copies. To work on a project together, it is better to open the same Nextcloud folder on both computers."),
     ));
     gestalt::dialog(
-        "Projekt weitergeben",
+        tr!("Projekt weitergeben", "Share project"),
         None,
         inhalt.into(),
         vec![
-            knopf("Abbrechen", Some(Message::MenueSchliessen), false),
             knopf(
-                "Speichern unter …",
+                tr!("Abbrechen", "Cancel"),
+                Some(Message::MenueSchliessen),
+                false,
+            ),
+            knopf(
+                tr!("Speichern unter …", "Save as …"),
                 Some(m(WeitergabeNachricht::Ziel)),
                 true,
             ),
@@ -421,32 +484,45 @@ pub fn weitergeben_dialog<'a>(app: &'a App, d: &'a WeitergebenDialog) -> Element
 pub fn einlesen_dialog(d: &EinlesenDialog) -> Element<'_, Message> {
     let m = Message::Weitergabe;
     let fotos = match d.inhalt.fotos {
-        0 => "ohne Fotos".to_string(),
-        n => anzahl(n, "Foto", "Fotos"),
+        0 => tr!("ohne Fotos", "without photos").to_string(),
+        n => anzahl(n, tr!("Foto", "photo"), tr!("Fotos", "photos")),
     };
     let inhalt = Column::new()
         .spacing(14)
         .push(t(format!(
             "„{}“: {}, {fotos}",
             d.inhalt.titel,
-            anzahl(d.inhalt.seiten, "Seite", "Seiten")
+            anzahl(
+                d.inhalt.seiten,
+                tr!("Seite", "page"),
+                tr!("Seiten", "pages")
+            )
         )))
         .push(ordner_zeile(
-            "Ablegen in",
+            tr!("Ablegen in", "Save in"),
             Some(d.ablage.clone()),
             "",
             Some(m(WeitergabeNachricht::AblageWaehlen)),
         ))
-        .push(klein(
+        .push(klein(tr!(
             "Lesepult legt dort einen neuen Ordner an und überschreibt nichts.",
-        ));
+            "Lesepult creates a new folder there and overwrites nothing."
+        )));
     gestalt::dialog(
-        "Projektdatei einlesen",
+        tr!("Projektdatei einlesen", "Import project file"),
         None,
         inhalt.into(),
         vec![
-            knopf("Abbrechen", Some(Message::MenueSchliessen), false),
-            knopf("Einlesen", Some(m(WeitergabeNachricht::Einlesen)), true),
+            knopf(
+                tr!("Abbrechen", "Cancel"),
+                Some(Message::MenueSchliessen),
+                false,
+            ),
+            knopf(
+                tr!("Einlesen", "Import"),
+                Some(m(WeitergabeNachricht::Einlesen)),
+                true,
+            ),
         ],
         520.0,
         Message::MenueSchliessen,

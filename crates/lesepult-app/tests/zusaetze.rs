@@ -195,6 +195,7 @@ impl Zusatz for Borgt {
     fn inspektor<'a>(&'a self, k: &Kontext<'a>) -> Option<zusaetze::InspektorTab<'a>> {
         let seite = k.seite?;
         Some(zusaetze::InspektorTab {
+            symbol: gestalt::symbole::UMRAHMT,
             titel: seite.rel.clone(),
             inhalt: iced::widget::text(seite.rel.as_str()).into(),
         })

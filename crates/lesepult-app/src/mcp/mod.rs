@@ -52,7 +52,8 @@ Auszeichnung: [?Wort] ist eine unsichere Lesung, Tabulator trennt Spalten. ⟨?�
 Kurzschrift, die ein Mensch noch lesen muss: keine Lesung dafür vorschlagen, auch nicht aus dem Foto. \
 Auch Gänsefüßchen und andere Zeichen für „wie oben“ genau so abschreiben, nie durch das Wort darüber ersetzen. \
 Einträge (Taufen, Todesfälle …) stehen in eintraege_lesen; eintraege_schreiben legt sie aus den Zeilen an, \
-Namen und Hausnummern so, wie sie geschrieben sind. \
+Namen und Hausnummern so, wie sie geschrieben sind. Auch aus Fließtext: ein Eintrag kann über mehrere Zeilen gehen, \
+und zu einer Zeile können mehrere gehören. Was die KI einträgt, zeigt Lesepult als „KI“, bis ein Mensch es bestätigt. \
 Aufbereiten: aufbereiten_fragen nennt, was in den Einträgen offen ist; mit aufbereiten_vorschlagen etwas vorschlagen, \
 aber nur mit einem Grund aus den Abschriften, sonst die Frage offen lassen. Entscheiden wird ein Mensch. \
 Namen: erst ohne Hilfe lesen und Unsicheres als [?Wort] eintragen. Danach nennt namen_nachschlagen, wer in dem Haus bekannt ist; \

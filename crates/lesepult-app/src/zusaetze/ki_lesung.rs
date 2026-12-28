@@ -30,22 +30,34 @@ use crate::inspektor::{InspektorNachricht, InspektorReiter, gewaehlte_zeile, kla
 use crate::inspektor_unsicher::{eintrag, gezeigte_stelle, kurz_bei};
 
 /// Tooltip der Fremdlesungen.
-pub const FREMD_TIPP: &str = "Maschinelle Lesung des ganzen Zeilenbilds – nur ein Hinweis";
+pub const FREMD_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Maschinelle Lesung des ganzen Zeilenbilds – nur ein Hinweis",
+    "Machine reading of the whole line image – only a hint",
+);
 /// Tooltip des Schildchens „Maschine“.
-pub const MASCHINE_TIPP: &str = "Die Maschine ist sich unsicher";
+pub const MASCHINE_TIPP: sprache::Wort =
+    sprache::Wort::neu("Die Maschine ist sich unsicher", "The machine is unsure");
 /// Tooltip des Schildchens „Prüfer“.
-pub const PRUEFER_TIPP: &str = "Der Prüfer ist sich unsicher";
+pub const PRUEFER_TIPP: sprache::Wort =
+    sprache::Wort::neu("Der Prüfer ist sich unsicher", "The reviewer is unsure");
 /// Tooltip der Begründung.
-pub const GRUND_TIPP: &str =
-    "Warum die Maschine sich unsicher war; die Begründung lässt sich hier ändern";
+pub const GRUND_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Warum die Maschine sich unsicher war; die Begründung lässt sich hier ändern",
+    "Why the machine was unsure; the reason can be changed here",
+);
 /// Tooltip des Werkzeugs.
-pub const WERKZEUG_TIPP: &str = "Zur nächsten unsicheren Stelle, die von der Maschine stammt (Stellen nur des Prüfers werden übersprungen)";
+pub const WERKZEUG_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Zur nächsten unsicheren Stelle, die von der Maschine stammt (Stellen nur des Prüfers werden übersprungen)",
+    "To the next unclear passage that comes from the machine (passages only from the reviewer are skipped)",
+);
 /// Tooltip einer Kurzschrift-Stelle.
-pub const KURZ_TIPP: &str =
-    "Kurzschrift – liest nur ein Mensch; die App zeigt hier keine Maschinenlesung";
+pub const KURZ_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Kurzschrift – liest nur ein Mensch; die App zeigt hier keine Maschinenlesung",
+    "Shorthand – only a person reads it; the app shows no machine reading here",
+);
 
 /// Alle Tooltips des Zusatzes (keiner steht dauerhaft da).
-pub const TIPPS: &[&str] = &[
+pub const TIPPS: &[sprache::Wort] = &[
     FREMD_TIPP,
     MASCHINE_TIPP,
     PRUEFER_TIPP,
@@ -77,10 +89,10 @@ pub struct KiLesung {
 pub fn schildchen(u: &Map<String, Value>) -> Vec<&'static str> {
     let mut s = Vec::new();
     if u.get("maschine") != Some(&Value::Bool(false)) {
-        s.push("Maschine");
+        s.push(tr!("Maschine", "Machine"));
     }
     if wahr(u.get("pruefer")) {
-        s.push("Prüfer");
+        s.push(tr!("Prüfer", "Reviewer"));
     }
     s
 }
@@ -94,10 +106,10 @@ fn wahr(v: Option<&Value>) -> bool {
 }
 
 fn schild<'a>(titel: &'static str) -> Element<'a, Message> {
-    let (grund, schrift, tipp) = if titel == "Prüfer" {
-        (stil::VIOLETT_GRUND, stil::VIOLETT, PRUEFER_TIPP)
+    let (grund, schrift, tipp) = if titel == tr!("Prüfer", "Reviewer") {
+        (stil::VIOLETT_GRUND, stil::VIOLETT, PRUEFER_TIPP.t())
     } else {
-        (stil::BERNSTEIN_GRUND, stil::BERNSTEIN, MASCHINE_TIPP)
+        (stil::BERNSTEIN_GRUND, stil::BERNSTEIN, MASCHINE_TIPP.t())
     };
     hinweis(
         container(
@@ -124,8 +136,10 @@ impl KiLesung {
         if ist_kurz_u(u) || kurz_bei(&o.seite, zi, ki) {
             // Nur der Hinweis, nie Lesung oder Begründung.
             return Some(hinweis(
-                text("Kurzschrift-Stelle").size(13).color(stil::GEDAEMPFT),
-                KURZ_TIPP,
+                text(tr!("Kurzschrift-Stelle", "Shorthand passage"))
+                    .size(13)
+                    .color(stil::GEDAEMPFT),
+                KURZ_TIPP.t(),
             ));
         }
         let mut reihe = Row::new().spacing(6).align_y(Alignment::Center);
@@ -135,7 +149,7 @@ impl KiLesung {
         let mut c = Column::new().spacing(8).width(Length::Fill).push(reihe);
         if u.get("maschine") != Some(&Value::Bool(false)) {
             c = c.push(klappe_msg(
-                "Begründung der Maschine",
+                tr!("Begründung der Maschine", "Reason given by the machine"),
                 self.grund_offen,
                 Message::Zusatz(ZusatzNachricht::KiLesung(Nachricht::GrundUmschalten)),
             ));
@@ -156,7 +170,7 @@ impl KiLesung {
                                     ))
                                 }),
                         )
-                        .push(info(GRUND_TIPP)),
+                        .push(info(GRUND_TIPP.t())),
                 );
             }
         }
@@ -188,12 +202,12 @@ impl KiLesung {
                 .spacing(6)
                 .align_y(Alignment::Center)
                 .push(
-                    text("Fremdlesung")
+                    text(tr!("Fremdlesung", "Other machine reading"))
                         .size(12)
                         .font(stil::SANS_HALBFETT)
                         .color(stil::GEDAEMPFT),
                 )
-                .push(info(FREMD_TIPP)),
+                .push(info(FREMD_TIPP.t())),
         );
         for f in liste {
             let feld = |s: &str| f.get(s).and_then(Value::as_str).unwrap_or("").to_owned();
@@ -219,7 +233,7 @@ impl Zusatz for KiLesung {
     }
 
     fn name(&self) -> &'static str {
-        "KI-Lesung"
+        tr!("KI-Lesung", "AI reading")
     }
 
     fn felder(&self) -> &'static [Feld] {
@@ -250,8 +264,8 @@ impl Zusatz for KiLesung {
     fn werkzeuge(&self, _k: &Kontext<'_>) -> Vec<Werkzeug> {
         vec![Werkzeug {
             pfad: symbole::NAECHSTE_STELLE,
-            name: "Nächste Maschinen-Stelle",
-            hinweis: WERKZEUG_TIPP,
+            name: tr!("Nächste Maschinen-Stelle", "Next machine passage"),
+            hinweis: WERKZEUG_TIPP.t(),
             workspaces: &[Workspace::Abschreiben, Workspace::Pruefen],
             nachricht: Some(Message::Zusatz(ZusatzNachricht::KiLesung(
                 Nachricht::NaechsteMaschine,
@@ -306,17 +320,20 @@ impl Zusatz for KiLesung {
                     .seite()
                     .map(|o| crate::editor::zeilen_nummer(&o.seite, zi))
                     .unwrap_or_default();
-                k.seite_aendern_als(&format!("Begründung in Zeile {n}"), |s| {
-                    if let Some(u) = s
-                        .zeile_mut(zi)
-                        .and_then(|z| z.get_mut("unsicher"))
-                        .and_then(Value::as_array_mut)
-                        .and_then(|l| l.get_mut(ki))
-                        .and_then(Value::as_object_mut)
-                    {
-                        u.insert("grund".into(), neu);
-                    }
-                });
+                k.seite_aendern_als(
+                    &trf!("Begründung in Zeile {n}", "Reason in line {n}"),
+                    |s| {
+                        if let Some(u) = s
+                            .zeile_mut(zi)
+                            .and_then(|z| z.get_mut("unsicher"))
+                            .and_then(Value::as_array_mut)
+                            .and_then(|l| l.get_mut(ki))
+                            .and_then(Value::as_object_mut)
+                        {
+                            u.insert("grund".into(), neu);
+                        }
+                    },
+                );
             }
         }
         Task::none()

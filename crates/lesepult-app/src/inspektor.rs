@@ -32,24 +32,40 @@ use lesepult_kern::zusatz::ZusatzId;
 use serde_json::Value;
 
 use crate::app::{App, Message, Schliessen, Workspace};
+use crate::band::{kuerzen, wortbreite};
 use crate::inspektor_seite::SeitenFeld;
 use crate::projekt::ProjektTab;
 use crate::pruefen::OffeneSeite;
 use crate::zusaetze::kontext::Kontext;
-use gestalt::{hinweis, stil};
+use gestalt::{hinweis, pfad, stil, symbol, symbole};
 
-/// Breite der Spalte.
+/// Breite der Spalte, solange niemand sie zieht.
 pub const BREITE: f32 = 340.0;
+const BREITE_MIN: f32 = 280.0;
+const BREITE_MAX: f32 = 760.0;
+/// Der Griff am linken Rand (für Tests).
+pub const GRIFF: iced::widget::Id = iced::widget::Id::new("spalte-griff");
 
 /// Tooltip von Ansicht › „Inspektor“ (Abschreiben).
-pub const WERKZEUG_TIPP: &str = "Rechte Spalte mit unsicheren Stellen, Notiz, Nachschlagen und den Zusätzen ein- oder ausblenden";
+pub const WERKZEUG_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Rechte Spalte mit unsicheren Stellen, Notiz, Nachschlagen und den Zusätzen ein- oder ausblenden",
+    "Show or hide the right-hand column with unclear passages, note, reference and the add-ons",
+);
 /// Tooltip von „Nächste →“.
-pub const NAECHSTE_TIPP: &str =
-    "Zur nächsten unsicheren Stelle, nach der letzten auf die nächste ungeprüfte Seite (n)";
+pub const NAECHSTE_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Zur nächsten unsicheren Stelle, nach der letzten auf die nächste ungeprüfte Seite (n)",
+    "To the next unclear passage, after the last one to the next unreviewed page (n)",
+);
 /// Meldung, wenn die Seite keine Stelle der Maschine hat.
-pub const KEINE_MASCHINE: &str = "Keine Stelle der Maschine auf dieser Seite.";
+pub const KEINE_MASCHINE: sprache::Wort = sprache::Wort::neu(
+    "Keine Stelle der Maschine auf dieser Seite.",
+    "No machine-marked passage on this page.",
+);
 /// Meldung, wenn es keine offenen Stellen mehr gibt.
-pub const KEINE_STELLEN: &str = "Keine unsicheren Stellen mehr zu prüfen.";
+pub const KEINE_STELLEN: sprache::Wort = sprache::Wort::neu(
+    "Keine unsicheren Stellen mehr zu prüfen.",
+    "No more unclear passages to review.",
+);
 
 /// Reiter des Inspektors. Zusätze bringen eigene Reiter mit (`Zusatz(id)`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,10 +231,22 @@ pub fn sichtbar(tab: &ProjektTab) -> bool {
         }
 }
 
+/// Breite beim Ziehen am linken Rand: der Zeiger steht bei `x` in einem Fenster der Breite
+/// `fenster`. Für Foto und Text bleibt mindestens die Hälfte.
+pub fn gezogen(x: f32, fenster: f32) -> f32 {
+    let breite = fenster - x - crate::pruefen::INSPEKTOR_ABSTAND;
+    breite.min(fenster / 2.0).clamp(BREITE_MIN, BREITE_MAX)
+}
+
+/// Gemerkte Breite in den Grenzen.
+pub fn breite_aus(gemerkt: Option<u16>) -> f32 {
+    gemerkt.map_or(BREITE, |b| f32::from(b).clamp(BREITE_MIN, BREITE_MAX))
+}
+
 /// Breite, die der Inspektor samt Abständen rechts einnimmt (0, wenn er nicht dasteht).
 pub fn platz(tab: &ProjektTab) -> f32 {
     if sichtbar(tab) {
-        BREITE + crate::pruefen::INSPEKTOR_ABSTAND
+        tab.rechte_spalte + crate::pruefen::INSPEKTOR_ABSTAND
     } else {
         0.0
     }
@@ -273,48 +301,88 @@ fn zaehlen(tab: &ProjektTab, o: &OffeneSeite) -> (u32, u32, u32) {
 pub fn karten_text(hier: u32, andere: u32, seiten: u32) -> String {
     let n = hier + andere;
     if n == 0 {
-        return "Keine unsicheren Stellen mehr".into();
+        return tr!("Keine unsicheren Stellen mehr", "No more unclear passages").into();
     }
     let stellen = if n == 1 {
-        "1 unsichere Stelle".to_string()
+        tr!("1 unsichere Stelle", "1 unclear passage").to_string()
     } else {
-        format!("{n} unsichere Stellen")
+        trf!("{n} unsichere Stellen", "{n} unclear passages")
     };
     let weitere = if seiten == 1 {
-        "1 weiteren Seite".to_string()
+        tr!("1 weiteren Seite", "1 more page").to_string()
     } else {
-        format!("{seiten} weiteren Seiten")
+        trf!("{seiten} weiteren Seiten", "{seiten} more pages")
     };
     match (hier > 0, seiten > 0) {
-        (true, true) => format!("{stellen} auf dieser und {weitere}"),
-        (true, false) => format!("{stellen} auf dieser Seite"),
-        (false, _) => format!("{stellen} auf {weitere}"),
+        (true, true) => trf!(
+            "{stellen} auf dieser und {weitere}",
+            "{stellen} on this page and {weitere}"
+        ),
+        (true, false) => trf!("{stellen} auf dieser Seite", "{stellen} on this page"),
+        (false, _) => trf!("{stellen} auf {weitere}", "{stellen} on {weitere}"),
     }
 }
 
-/// Die Reiter, die gerade zu sehen sind, mit ihrem Titel.
-pub fn reiter(tab: &ProjektTab) -> Vec<(InspektorReiter, String)> {
+/// Ein Reiter über der rechten Spalte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reiter {
+    pub art: InspektorReiter,
+    pub titel: String,
+    pub symbol: &'static str,
+    /// Offene Stellen, als kleine Zahl am Symbol.
+    pub zahl: usize,
+}
+
+impl Reiter {
+    fn neu(art: InspektorReiter, titel: impl Into<String>, symbol: &'static str) -> Reiter {
+        Reiter {
+            art,
+            titel: titel.into(),
+            symbol,
+            zahl: 0,
+        }
+    }
+}
+
+/// Die Reiter, die gerade zu sehen sind.
+pub fn reiter(tab: &ProjektTab) -> Vec<Reiter> {
     let Some(o) = tab.offen.as_ref() else {
         return Vec::new();
     };
+    // Kein fester Reiter: Er kommt aus der Suchzeile und bleibt, bis er geschlossen wird.
+    let nachschlagen = tab.nachschlagen.zu_sehen().then(|| {
+        Reiter::neu(
+            InspektorReiter::Nachschlagen,
+            tr!("Nachschlagen", "Reference"),
+            symbole::BUCH,
+        )
+    });
     let Some(i) = gewaehlte_zeile(o) else {
-        return vec![
-            (InspektorReiter::Seite, "Seite".into()),
-            (InspektorReiter::Nachschlagen, "Nachschlagen".into()),
-        ];
+        let seite = Reiter::neu(InspektorReiter::Seite, tr!("Seite", "Page"), pfad::DOKUMENT);
+        return [Some(seite), nachschlagen].into_iter().flatten().collect();
     };
-    let n = o.seite.zeile(i).map_or(0, stellen_zahl);
     let mut aus = vec![
-        (InspektorReiter::Unsicher, format!("Unsicher · {n}")),
-        (InspektorReiter::Notiz, "Notiz".into()),
-        (InspektorReiter::Nachschlagen, "Nachschlagen".into()),
+        Reiter {
+            zahl: o.seite.zeile(i).map_or(0, stellen_zahl),
+            ..Reiter::neu(
+                InspektorReiter::Unsicher,
+                tr!("Unsicher", "Unclear"),
+                symbole::ICH_UNSICHER,
+            )
+        },
+        Reiter::neu(InspektorReiter::Notiz, tr!("Notiz", "Note"), pfad::STIFT),
     ];
     let k = kontext(tab, o);
     for z in &tab.zusaetze {
         if let Some(r) = z.inspektor(&k) {
-            aus.push((InspektorReiter::Zusatz(z.id()), r.titel));
+            aus.push(Reiter::neu(
+                InspektorReiter::Zusatz(z.id()),
+                r.titel,
+                r.symbol,
+            ));
         }
     }
+    aus.extend(nachschlagen);
     aus
 }
 
@@ -324,9 +392,9 @@ pub fn aktiver(tab: &ProjektTab) -> Option<InspektorReiter> {
     let liste = reiter(tab);
     liste
         .iter()
-        .find(|(r, _)| *r == o.inspektor)
+        .find(|r| r.art == o.inspektor)
         .or(liste.first())
-        .map(|(r, _)| *r)
+        .map(|r| r.art)
 }
 
 fn kontext<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Kontext<'a> {
@@ -394,11 +462,15 @@ pub(crate) fn karte<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, 
     );
     if hier + andere > 0 {
         r = r.push(hinweis(
-            button(text("Nächste →").size(13).font(stil::SANS_HALBFETT))
-                .padding([4, 10])
-                .style(stil::knopf)
-                .on_press(Message::Inspektor(InspektorNachricht::ZuPruefenKlick)),
-            NAECHSTE_TIPP,
+            button(
+                text(tr!("Nächste →", "Next →"))
+                    .size(13)
+                    .font(stil::SANS_HALBFETT),
+            )
+            .padding([4, 10])
+            .style(stil::knopf)
+            .on_press(Message::Inspektor(InspektorNachricht::ZuPruefenKlick)),
+            NAECHSTE_TIPP.t(),
         ));
     }
     container(r)
@@ -408,18 +480,77 @@ pub(crate) fn karte<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, 
         .into()
 }
 
+const REITER_SCHRIFT: f32 = 12.0;
+/// Platz links und rechts eines Worts.
+const REITER_RAND: f32 = 4.0;
+
+/// Die Reiter in einer Zeile, Symbol über dem Wort, je nach Wortlänge breit.
+fn reiter_leiste<'a>(
+    alle: Vec<Reiter>,
+    aktiv: Option<InspektorReiter>,
+    spalte: f32,
+) -> Element<'a, Message> {
+    let platz = |r: &Reiter| wortbreite(&r.titel, REITER_SCHRIFT) + 2.0 * REITER_RAND;
+    let je = (spalte - 12.0) / alle.iter().map(platz).sum::<f32>().max(1.0);
+    let zeile = alle.into_iter().fold(Row::new(), |zeile, r| {
+        let an = Some(r.art) == aktiv;
+        let breite = platz(&r) * je;
+        let farbe = if an {
+            stil::BLAU_DUNKEL
+        } else {
+            stil::GEDAEMPFT
+        };
+        // Reicht die Zeile nicht für alle Namen, wird jeder etwas kürzer.
+        let titel = kuerzen(&r.titel, REITER_SCHRIFT, breite - 2.0);
+        let zahl: Element<'a, Message> = if r.zahl > 0 {
+            container(text(r.zahl.to_string()).size(11).color(stil::BERNSTEIN))
+                .padding([0, 5])
+                .style(stil::zahl)
+                .into()
+        } else {
+            space().into()
+        };
+        let kopf = row![
+            space().width(Length::Fill),
+            symbol(r.symbol, 20.0, farbe),
+            container(zahl).width(Length::Fill),
+        ];
+        let knopf = button(
+            column![
+                kopf,
+                text(titel)
+                    .size(REITER_SCHRIFT)
+                    .color(farbe)
+                    .wrapping(text::Wrapping::None),
+            ]
+            .spacing(4)
+            .width(Length::Fill)
+            .align_x(Alignment::Center),
+        )
+        .padding(iced::Padding::ZERO.top(8).bottom(5))
+        .width(Length::Fill)
+        .style(stil::flach)
+        .on_press(Message::Inspektor(InspektorNachricht::Reiter(r.art)));
+        let strich = container(space().width(Length::Fill).height(3));
+        let strich = if an {
+            strich.style(stil::reiter_strich)
+        } else {
+            strich
+        };
+        zeile.push(column![knopf, strich].width(breite))
+    });
+    column![
+        container(zeile)
+            .center_x(Length::Fill)
+            .style(stil::reiter_leiste),
+        gestalt::linie(),
+    ]
+    .into()
+}
+
 /// Die Spalte des Inspektors.
 pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Message> {
     let aktiv = aktiver(tab);
-    let mut leiste = Row::new().spacing(4);
-    for (r, titel) in reiter(tab) {
-        leiste = leiste.push(
-            button(text(titel).size(13).font(stil::SANS_HALBFETT))
-                .padding([5, 10])
-                .style(stil::filter(Some(r) == aktiv))
-                .on_press(Message::Inspektor(InspektorNachricht::Reiter(r))),
-        );
-    }
     let inhalt: Element<'a, Message> = match aktiv {
         Some(InspektorReiter::Unsicher) => crate::inspektor_unsicher::ansicht(tab, o),
         Some(InspektorReiter::Notiz) => crate::inspektor_notiz::ansicht(tab, o),
@@ -435,21 +566,21 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         }
         None => space().into(),
     };
-    container(
-        column![
-            leiste.wrap().vertical_spacing(4),
-            // Der Balken steht neben dem Inhalt, nicht darüber (sonst verdeckt er rechte
-            // Knöpfe wie „+ Eintrag“; Task 35, Bildschirmfoto „Nachschlagen“).
+    container(column![
+        reiter_leiste(reiter(tab), aktiv, tab.rechte_spalte),
+        // Der Balken steht neben dem Inhalt, nicht darüber (sonst verdeckt er rechte
+        // Knöpfe wie „+ Eintrag“; Task 35, Bildschirmfoto „Nachschlagen“).
+        container(
             scrollable(container(inhalt).padding([6, 4]).width(Length::Fill))
                 .direction(scrollable::Direction::Vertical(
                     scrollable::Scrollbar::new().spacing(4),
                 ))
-                .height(Length::Fill),
-        ]
-        .spacing(10),
-    )
-    .padding(12)
-    .width(BREITE)
+                .height(Length::Fill)
+        )
+        .padding([8, 12]),
+    ])
+    .padding(1)
+    .width(tab.rechte_spalte)
     .height(Length::Fill)
     .style(stil::karte)
     .into()
@@ -573,7 +704,7 @@ impl App {
                 o.stelle = Some(k);
             }),
             (None, None) => {
-                self.melden(KEINE_STELLEN, false, None);
+                self.melden(KEINE_STELLEN.t(), false, None);
                 Task::none()
             }
         }
@@ -604,7 +735,7 @@ impl App {
             (Some(i), Some(k)) => **z > (i, k),
         };
         let Some(&(i, k)) = orte.iter().find(nach).or(orte.first()) else {
-            self.melden(KEINE_MASCHINE, false, None);
+            self.melden(KEINE_MASCHINE.t(), false, None);
             return Task::none();
         };
         self.navigieren(move |o| {
@@ -663,7 +794,7 @@ impl App {
                     self.melden(
                         veraltet_text(&n, &offen),
                         false,
-                        Some(("Neu laden", neu_laden(tab))),
+                        Some((tr!("Neu laden", "Reload"), neu_laden(tab))),
                     );
                 }
                 return;
@@ -690,11 +821,11 @@ impl App {
             let n = crate::editor::zeilen_nummer(&o.seite, zi);
             o.zeile_waehlen(Some(zi));
             self.melden(
-                format!(
-                    "Quelltext der Zeile {n} ist nicht übernommen (Auszeichnung unvollständig oder die Zeile inzwischen geändert): „{offen}“ – erst vervollständigen oder verwerfen."
+                trf!(
+                    "Quelltext der Zeile {n} ist nicht übernommen (Auszeichnung unvollständig oder die Zeile inzwischen geändert): „{offen}“ – erst vervollständigen oder verwerfen.", "Source text of line {n} has not been applied (markup incomplete or the line has changed in the meantime): “{offen}” – complete or discard it first."
                 ),
                 false,
-                Some(("Verwerfen", Message::Inspektor(InspektorNachricht::QuelltextVerwerfen(tab)))),
+                Some((tr!("Verwerfen", "Discard"), Message::Inspektor(InspektorNachricht::QuelltextVerwerfen(tab)))),
             );
             return;
         }
@@ -719,7 +850,10 @@ impl App {
         let alte_zeile = puffer_zeile(o, &q);
         let offen = q.inhalt.text();
         if offen != q.basis {
-            let text = format!("Quelltext nicht übernommen: „{offen}“");
+            let text = trf!(
+                "Quelltext nicht übernommen: „{offen}“",
+                "Source text not applied: “{offen}”"
+            );
             self.melden(text, false, None);
         }
         if let (Some(zi), Some((a, b))) = (alte_zeile, eigenes_paar(&q)) {
@@ -769,14 +903,15 @@ impl App {
             let offen = q.inhalt.text();
             if offen != q.basis {
                 let n = crate::editor::zeilen_nummer(&o.seite, q.zeile);
-                let text = format!(
-                    "Quelltext der Zeile {n} ist nicht übernommen (Auszeichnung unvollständig oder die Zeile inzwischen geändert): „{offen}“ – erst vervollständigen oder verwerfen."
+                let text = trf!(
+                    "Quelltext der Zeile {n} ist nicht übernommen (Auszeichnung unvollständig oder die Zeile inzwischen geändert): „{offen}“ – erst vervollständigen oder verwerfen.",
+                    "Source text of line {n} has not been applied (markup incomplete or the line has changed in the meantime): “{offen}” – complete or discard it first."
                 );
                 self.melden(
                     text,
                     false,
                     Some((
-                        "Verwerfen",
+                        tr!("Verwerfen", "Discard"),
                         Message::Inspektor(InspektorNachricht::QuelltextVerwerfen(tab)),
                     )),
                 );
@@ -840,8 +975,9 @@ pub fn stellen_orte(s: &Seite) -> Vec<(usize, usize)> {
 /// Meldung, wenn die Zeile von außen geändert wurde, während im Quelltext ungespeicherter
 /// Text steht (R79).
 pub fn veraltet_text(n: &str, offen: &str) -> String {
-    format!(
-        "Zeile {n} wurde inzwischen geändert – der Quelltext im Inspektor ist nicht übernommen: „{offen}“. „Neu laden“ zeigt die neue Fassung (der Text im Feld fällt weg)."
+    trf!(
+        "Zeile {n} wurde inzwischen geändert – der Quelltext im Inspektor ist nicht übernommen: „{offen}“. „Neu laden“ zeigt die neue Fassung (der Text im Feld fällt weg).",
+        "Line {n} has changed in the meantime – the source text in the inspector has not been applied: “{offen}”. “Reload” shows the new version (the text in the field is lost)."
     )
 }
 

@@ -1,11 +1,15 @@
 //! Kern von Lesepult ohne Oberfläche.
 
+#[macro_use]
+extern crate sprache;
+
 pub mod anlegen;
 pub mod aufbereiten;
 pub mod auszeichnung;
 pub mod bilder;
 pub mod datei;
 pub mod einstellungen;
+pub mod eintragsarten;
 pub mod export;
 pub mod fehler;
 pub mod felder;

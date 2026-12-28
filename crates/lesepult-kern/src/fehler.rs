@@ -4,13 +4,13 @@
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Fehler {
     /// Die Daten sind kein gültiges JSON.
-    #[error("kein gültiges JSON: {0}")]
+    #[error("{}", trf!("kein gültiges JSON: {0}", "not valid JSON: {0}", .0))]
     Json(String),
     /// Lesen oder Schreiben einer Datei ist fehlgeschlagen.
-    #[error("Datei-Fehler: {0}")]
+    #[error("{}", trf!("Datei-Fehler: {0}", "File error: {0}", .0))]
     Io(String),
     /// Gültiges JSON, aber nicht im erwarteten Aufbau.
-    #[error("ungültige Daten: {0}")]
+    #[error("{}", trf!("ungültige Daten: {0}", "invalid data: {0}", .0))]
     Ungueltig(String),
 }
 

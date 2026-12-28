@@ -59,7 +59,7 @@ fn zeilen(texte: &[&str]) -> Value {
             json!({"n": i + 1, "y": 0.1 + 0.05 * i as f64, "x0": 0.1, "x1": 0.9, "text": t})
         })
         .collect();
-    json!({"zeilen": z})
+    json!({"bild": "DSC1.jpg", "zeilen": z})
 }
 
 fn text(app: &App, i: usize) -> String {
@@ -111,6 +111,71 @@ fn foto_setzen(o: &mut OffeneSeite) {
 
 // ---------- Ansicht ----------
 
+/// Eine Abschrift ohne Foto: nur der Text, ohne Meldung, ohne Zoom und ohne Werkzeuge im Foto.
+/// Nennt die Seite dagegen ein Foto, das fehlt, steht das da.
+#[test]
+fn seite_ohne_foto_zeigt_nur_text() {
+    let seite = |bild: &str| json!({"bild": bild, "zeilen": [{"n": 1, "text": "114 Joh. Muster"}]});
+    for ws in [Workspace::Abschreiben, Workspace::Pruefen] {
+        let (_d, mut app) = app_mit(&seite(""), &seite("fehlt.jpg"), ws);
+        assert!(app.meldung.is_none(), "{:?}", app.meldung);
+        assert!(offen(&app).ohne_foto() && offen(&app).bildfehler.is_none());
+        let mut u = ui(&app);
+        assert!(u.find("Anpassen").is_err(), "kein Zoom");
+        assert!(u.find("Foto wird geladen …").is_err());
+        assert!(u.find("Ansicht: Spiegelseite").is_ok());
+        assert!(u.find("Seite 1 / 2").is_ok());
+        drop(u);
+        assert_eq!(
+            lesepult_app::felder_werkzeug::lage_sperrgrund(app.projekt().unwrap()),
+            Some("Diese Seite hat kein Foto")
+        );
+        app.menue = Some(lesepult_app::app::Menue::AnsichtFuss);
+        assert!(ui(&app).find("Foto und Text gekoppelt").is_err());
+        app.menue = None;
+
+        senden(&mut app, Message::SeiteOeffnen("DSC2.json".into()));
+        assert!(app.meldung.is_some(), "das genannte Foto fehlt");
+        assert!(ui(&app).find("Anpassen").is_ok());
+    }
+}
+
+/// Lange Abschrift ohne Foto: Das Blatt passt sich in die Mitte ein, die Ansicht folgt der
+/// Schreibmarke, und eine neue Zeile bekommt keine erfundene Lage.
+#[test]
+fn lange_seite_ohne_foto() {
+    let z: Vec<Value> = (1..=90).map(|n| json!({"n": n, "text": "Anna"})).collect();
+    let (_d, mut app) = app_mit_seite(&json!({"zeilen": z}), Workspace::Abschreiben);
+    // Auch entkoppelt gibt es ohne Foto nur eine Ansicht.
+    app.projekt_mut().unwrap().gekoppelt = false;
+    spiegel(&mut app, SpiegelNachricht::Feld(Size::new(1400.0, 600.0)));
+    let a = offen(&app).spiegel_sicht(false);
+    assert_eq!((a.s, a.tx, a.ty), (1.0, 200.0, 0.0));
+
+    offen_mut(&mut app).zeile_waehlen(Some(79));
+    let zeile = offen(&app).bildgroesse().unwrap().height as f64
+        * lesepult_kern::satz::text_lage(&offen(&app).seite, 79).unwrap();
+    assert!(offen_mut(&mut app).zu_zeile());
+    let oben = offen(&app).spiegel_sicht(false).ty as f64 + zeile;
+    assert!((0.0..600.0).contains(&oben), "{oben}");
+
+    spiegel(
+        &mut app,
+        SpiegelNachricht::Bewegen {
+            wohin: Wohin::Ende,
+            erweitern: false,
+        },
+    );
+    spiegel(&mut app, SpiegelNachricht::Enter);
+    tippen(&mut app, "neu");
+    pause(&mut app);
+    let i = marke(&app).zeile;
+    assert_eq!(text(&app, i), "neu");
+    let s = &offen(&app).seite;
+    assert_eq!(s.zeilen_anzahl(), 91);
+    assert!(s.zeile(i).unwrap().get("y").is_none(), "{:?}", s.zeile(i));
+}
+
 #[test]
 fn abschreiben_zeigt_spiegelseite() {
     let (_d, mut app) = app_mit_seite(
@@ -148,7 +213,8 @@ fn abschreiben_zeigt_spiegelseite() {
 
 #[test]
 fn leere_seite_bietet_erkennung_an() {
-    let (_d, mut app) = app_mit_seite(&json!({"zeilen": []}), Workspace::Abschreiben);
+    let leer = json!({"bild": "DSC1.jpg", "zeilen": []});
+    let (_d, mut app) = app_mit(&leer, &json!({"zeilen": []}), Workspace::Abschreiben);
     {
         let mut u = ui(&app);
         u.click("Felder und Zeilen aus dem Foto …")
@@ -160,10 +226,10 @@ fn leere_seite_bietet_erkennung_an() {
             "{n:?}"
         );
     }
-    // Eine Seite mit Zeilen bietet es nicht an.
+    // Ohne Foto gibt es nichts zu erkennen.
     senden(&mut app, Message::SeiteOeffnen("DSC2.json".into()));
     let mut u = ui(&app);
-    assert!(u.find("Felder und Zeilen aus dem Foto …").is_ok());
+    assert!(u.find("Felder und Zeilen aus dem Foto …").is_err());
 }
 
 // ---------- Schreibmarke beim Öffnen ----------

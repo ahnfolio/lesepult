@@ -43,6 +43,7 @@ use crate::felder_werkzeug::FeldNachricht;
 use crate::foto::{Abbildung, FotoAnsicht, KLICK_WEG, rad_delta, rahmen_aus};
 use crate::pruefen::OffeneSeite;
 use crate::zusaetze::Zusatz;
+use crate::zusaetze::uebernehmen::Griff;
 use gestalt::stil;
 
 /// Die offene Zeile, für die `bau` gilt: Index in der Anzeige und Stand.
@@ -128,6 +129,8 @@ enum Taste {
     },
     /// Cmd/Strg+V: die Zwischenablage lesen.
     Einfuegen,
+    /// Cmd/Strg+K: „Übernehmen als“ unter der Schreibmarke.
+    Uebernehmen,
     /// Nehmen, aber nichts tun (etwa eine tote Taste).
     Schlucken,
     /// Gehört der App.
@@ -139,11 +142,14 @@ fn spiegel(n: SpiegelNachricht) -> Taste {
 }
 
 /// Nimmt die Spiegelseite selbst Strg/Cmd + dieses Zeichen (Alles wählen, Kopieren,
-/// Ausschneiden, Einfügen)? Für Hilfe › Tastenkürzel ([`crate::hilfe`]).
+/// Ausschneiden, Einfügen, Übernehmen als)? Für Hilfe › Tastenkürzel ([`crate::hilfe`]).
 pub fn befehl_nimmt(key: &keyboard::Key, m: keyboard::Modifiers) -> bool {
     matches!(key, keyboard::Key::Character(_))
         && (m.command() || m.control())
-        && matches!(taste(key, m, None), Taste::Nachricht(_) | Taste::Einfuegen)
+        && matches!(
+            taste(key, m, None),
+            Taste::Nachricht(_) | Taste::Einfuegen | Taste::Uebernehmen
+        )
 }
 
 /// Die Bedeutung eines Tastendrucks bei Fokus auf der Spiegelseite (siehe Moduldoku).
@@ -194,6 +200,7 @@ fn taste(key: &keyboard::Key, m: keyboard::Modifiers, text: Option<&str>) -> Tas
             "c" if !m.shift() => spiegel(SpiegelNachricht::Kopieren),
             "x" if !m.shift() => spiegel(SpiegelNachricht::Ausschneiden),
             "v" if !m.shift() => Taste::Einfuegen,
+            "k" if !m.shift() => Taste::Uebernehmen,
             _ => Taste::Lassen,
         },
         _ if befehl || m.logo() => Taste::Lassen,
@@ -210,6 +217,28 @@ fn taste(key: &keyboard::Key, m: keyboard::Modifiers, text: Option<&str>) -> Tas
             }
         }
     }
+}
+
+/// Was eine Taste in der Auswahl „Übernehmen als“ tut.
+fn griff(key: &keyboard::Key, modified: &keyboard::Key, m: keyboard::Modifiers) -> Option<Griff> {
+    Some(match (key.as_ref(), modified.as_ref()) {
+        (keyboard::Key::Named(Named::ArrowLeft), _) => Griff::Teil(-1),
+        (keyboard::Key::Named(Named::ArrowRight), _) => Griff::Teil(1),
+        (keyboard::Key::Named(Named::Tab), _) => Griff::Teil(if m.shift() { -1 } else { 1 }),
+        (keyboard::Key::Named(Named::ArrowUp), _) => Griff::Eintrag(-1),
+        (keyboard::Key::Named(Named::ArrowDown), _) => Griff::Eintrag(1),
+        (keyboard::Key::Character(k), keyboard::Key::Character(mit)) => {
+            // Ziffern auch, wo sie mit Umschalt liegen (französische Tastatur).
+            let ziffer = [k, mit].into_iter().find_map(|z| z.parse::<u8>().ok());
+            match (ziffer, k.to_lowercase().as_str()) {
+                (Some(z), _) => Griff::Feld(z),
+                (None, "p") => Griff::NeuePerson,
+                (None, "e") => Griff::NeuerEintrag,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
 }
 
 impl Spiegelseite<'_> {
@@ -324,7 +353,9 @@ impl Widget<Message, Theme, Renderer> for Spiegelseite<'_> {
         let senden = |shell: &mut Shell<'_, Message>, n: SpiegelNachricht| {
             shell.publish(Message::Spiegel(n));
         };
-        let schreibt = self.offen.schreibmarke.is_some();
+        // Offene Auswahl „Übernehmen als“: Die Tasten gelten ihr, nie dem Text darunter.
+        let waehlt = self.offen.spiegel.menue.is_some() && self.offen.spiegel.uebernehmen.is_some();
+        let schreibt = self.offen.schreibmarke.is_some() && !waehlt;
         // Fokus: im Widget (sofort) oder in der App (bleibt, wenn sich die Ansicht ringsum
         // ändert und das Widget neu entsteht).
         let fokus = z.fokus || self.offen.spiegel.fokus;
@@ -352,6 +383,21 @@ impl Widget<Message, Theme, Renderer> for Spiegelseite<'_> {
             Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => z.tasten = *m,
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key,
+                modified_key,
+                modifiers,
+                ..
+            }) if waehlt
+                && !shell.is_event_captured()
+                && !matches!(key, keyboard::Key::Named(Named::Escape))
+                && !(modifiers.command() || modifiers.control() || modifiers.logo()) =>
+            {
+                if let Some(g) = griff(key, modified_key, *modifiers) {
+                    senden(shell, SpiegelNachricht::UebernehmenTaste(g));
+                }
+                shell.capture_event();
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
                 modifiers,
                 text,
                 ..
@@ -367,6 +413,13 @@ impl Widget<Message, Theme, Renderer> for Spiegelseite<'_> {
                     Taste::Einfuegen => {
                         if let Some(text) = clipboard.read(Kind::Standard) {
                             senden(shell, SpiegelNachricht::Einfuegen(Some(text)));
+                        }
+                    }
+                    Taste::Uebernehmen => {
+                        let r = (z.bau.as_ref()).and_then(|bau| self.marke_rechteck(bau, &a));
+                        if let Some(r) = r {
+                            let ort = Point::new(r.x, r.y + r.height + 6.0);
+                            senden(shell, SpiegelNachricht::UebernehmenBei(ort));
                         }
                     }
                     Taste::Senkrecht { runter, erweitern } => {

@@ -23,7 +23,8 @@ use crate::foto::Abbildung;
 use gestalt::stil;
 
 /// Tooltip einer Zeile ohne Lage.
-pub const OHNE_LAGE: &str = "ohne Lage im Foto";
+pub const OHNE_LAGE: sprache::Wort =
+    sprache::Wort::neu("ohne Lage im Foto", "no position in the photo");
 
 /// Ein Element der Zeichnung (Feldpunkte).
 #[derive(Debug, Clone, PartialEq)]
@@ -208,7 +209,7 @@ pub fn grundliste_von(bau: &Bau, a: &Abbildung, welche: Zeilen) -> Vec<Strich> {
         }
         let zl = zeilen_lage(zb, a);
         let (u0, u1) = (zl.u_von(zb.satz.x0), zl.u_von(zb.satz.x1));
-        if zb.satz.ohne_lage {
+        if zb.satz.ohne_lage && !bau.ohne_foto {
             aus.push(Strich::Flaeche {
                 ecken: band(&zl, u0, u1, zl.abstand * 0.45),
                 farbe: stil::BERNSTEIN_GRUND,
@@ -349,8 +350,8 @@ pub fn tooltip_bei(bau: &Bau, a: &Abbildung, q: Point) -> Option<&'static str> {
     bau.zeilen
         .iter()
         .find(|z| z.satz.zeile == i)
-        .filter(|z| z.satz.ohne_lage)
-        .map(|_| OHNE_LAGE)
+        .filter(|z| z.satz.ohne_lage && !bau.ohne_foto)
+        .map(|_| OHNE_LAGE.t())
 }
 
 /// Zeichnet einen Tooltip neben dem Zeiger (wie `stil::tooltip`), innerhalb von `feld`.

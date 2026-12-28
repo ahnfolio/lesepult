@@ -2,7 +2,7 @@
 
 use iced::widget::{
     Column, Row, button, center, column, container, mouse_area, opaque, row, space, stack, svg,
-    tooltip,
+    toggler, tooltip,
 };
 use iced::{Alignment, Color, Element, Length};
 
@@ -148,7 +148,7 @@ pub fn einstellungen<'a, M: Clone + 'a>(
     );
     let fuss = row![
         space().width(Length::Fill),
-        button(t("Schließen"))
+        button(t(tr!("Schließen", "Close")))
             .padding([7, 14])
             .style(stil::knopf)
             .on_press(schliessen.clone())
@@ -156,7 +156,7 @@ pub fn einstellungen<'a, M: Clone + 'a>(
     .align_y(Alignment::Center);
     let karte = container(
         column![
-            halbfett("Einstellungen", 20),
+            halbfett(tr!("Einstellungen", "Settings"), 20),
             row![
                 container(liste).padding(6),
                 container(space().width(1).height(Length::Fill)).style(stil::trenner),
@@ -173,6 +173,49 @@ pub fn einstellungen<'a, M: Clone + 'a>(
     .height(520)
     .style(stil::menue);
     modal(karte.into(), schliessen)
+}
+
+/// Überschrift einer Einstellung mit ⓘ.
+pub fn einstellungs_titel<'a, M: 'a>(name: &'a str, tipp: &'a str) -> Element<'a, M> {
+    row![halbfett(name, 15), info(tipp)]
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .into()
+}
+
+/// Überschrift mit ⓘ links und einem Bedienelement rechts.
+pub fn einstellungs_zeile<'a, M: 'a>(
+    name: &'a str,
+    tipp: &'a str,
+    rechts: Element<'a, M>,
+) -> Element<'a, M> {
+    row![
+        einstellungs_titel(name, tipp),
+        space().width(Length::Fill),
+        rechts
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// Ein Schalter mit Namen links und Tooltip; ohne `nachricht` nur Anzeige.
+pub fn einstellungs_schalter<'a, M: 'a>(
+    name: &'a str,
+    tipp: &'a str,
+    an: bool,
+    nachricht: Option<fn(bool) -> M>,
+) -> Element<'a, M> {
+    row![
+        hinweis(t(name), tipp),
+        space().width(Length::Fill),
+        toggler(an)
+            .on_toggle_maybe(nachricht)
+            .size(18)
+            .style(stil::schalter),
+    ]
+    .align_y(Alignment::Center)
+    .into()
 }
 
 /// Werkzeugknopf der Leiste: Symbol und Name, optional mit Tooltip.

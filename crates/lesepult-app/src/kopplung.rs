@@ -118,14 +118,17 @@ fn grundlinie(z: &serde_json::Map<String, Value>) -> Option<Vec<[f64; 2]>> {
 }
 
 /// Lage der Zeile `i` als Bruchteil der Höhe: mit `grundlinie` deren Höhe in der Mitte
-/// (zwischen erstem und letztem Punkt), sonst `y`; ohne beides `None`.
+/// (zwischen erstem und letztem Punkt), sonst `y`; ohne beides `None`
+/// (auf einer Seite aus reinem Text ihr Platz auf dem Blatt).
 pub fn zeilen_lage(s: &Seite, i: usize) -> Option<f64> {
     let z = s.zeile(i)?;
     if let Some(gl) = grundlinie(z) {
         let mitte = (gl[0][0] + gl[gl.len() - 1][0]) / 2.0;
         return Some(foto::gl_hoehe(&gl, mitte));
     }
-    z.get("y").and_then(Value::as_f64)
+    z.get("y")
+        .and_then(Value::as_f64)
+        .or_else(|| lesepult_kern::satz::text_lage(s, i))
 }
 
 /// Die Zeilen, deren Lage ([`zeilen_lage`]) in `[y0, y1]` liegt; mit `x0`/`x1` (Task
@@ -323,7 +326,7 @@ impl OffeneSeite {
     /// Ansicht der Spiegelseite (Task 25g): gekoppelt dieselbe wie das Foto (gleicher
     /// Ausschnitt, gleicher Zoom), sonst ihre eigene.
     pub fn spiegel_sicht(&self, gekoppelt: bool) -> FotoAnsicht {
-        if gekoppelt {
+        if gekoppelt || self.ohne_foto() {
             self.ansicht
         } else {
             self.spiegel_ansicht
@@ -333,7 +336,7 @@ impl OffeneSeite {
     /// Die Ansicht, die Zoomen und Verschieben auf der Spiegelseite ändern
     /// ([`OffeneSeite::spiegel_sicht`]): gekoppelt die des Fotos.
     pub fn spiegel_sicht_mut(&mut self, gekoppelt: bool) -> &mut FotoAnsicht {
-        if gekoppelt {
+        if gekoppelt || self.ohne_foto() {
             &mut self.ansicht
         } else {
             &mut self.spiegel_ansicht

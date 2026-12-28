@@ -63,7 +63,7 @@ impl<'a> KontextMut<'a> {
     /// `false`, wenn keine Seite offen ist oder Änderungen gesperrt sind
     /// ([`KontextMut::sperren`]); dann wird `f` nicht aufgerufen.
     pub fn seite_aendern(&mut self, f: impl FnOnce(&mut Seite)) -> bool {
-        self.seite_aendern_als("Änderung", f)
+        self.seite_aendern_als(tr!("Änderung", "Change"), f)
     }
 
     /// Wie [`KontextMut::seite_aendern`], mit der Beschreibung des Rückgängig-Schritts

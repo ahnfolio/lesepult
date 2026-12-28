@@ -1,9 +1,10 @@
 //! Dauerhafte Kennungen für die Übergabe an die Hausgeschichte: Projekt, Eintrag und Nennung
 //! (eine Person in einem Eintrag). Regeln in `docs/uebergabe-format.md`, „Kennungen“.
 //!
-//! Die `id` eines Eintrags ist nur je Seite eindeutig, und eine Person hat in der Abschrift gar
-//! keine. Deshalb steht hier zu jeder übergebenen Nennung, mit welcher Rolle und welchem Namen
-//! sie dastand; daran wird sie wiedererkannt, nie am Platz allein.
+//! Die `id` eines Eintrags ist nur je Seite eindeutig, und Personen haben erst seit den eigenen
+//! Eintragsarten eine. Ist sie bekannt, zählt nur sie. Sonst steht hier zu jeder übergebenen
+//! Nennung, mit welcher Rolle und welchem Namen sie dastand; daran wird sie wiedererkannt, nie
+//! am Platz allein. Zeilen von Listen haben immer eine `id`.
 
 use super::EintragOrt;
 use super::PersonOrt;
@@ -42,6 +43,9 @@ fn ist_da(z: &Zustand) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Nennungskennung {
     pub kennung: String,
+    /// `id` der Person in der Seitendatei.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub rolle: String,
     pub geschrieben: String,
     #[serde(default, skip_serializing_if = "ist_da")]
@@ -53,8 +57,9 @@ pub struct Nennungskennung {
 impl Nennungskennung {
     /// Könnten beide dieselbe Nennung sein? Mit anderer Rolle und anderem Namen nicht.
     fn kann_sein(&self, b: &Nennungskennung) -> bool {
-        rolle(&self.rolle) == rolle(&b.rolle)
-            || (!self.geschrieben.is_empty() && self.geschrieben == b.geschrieben)
+        passt_id(&self.id, &b.id)
+            && (rolle(&self.rolle) == rolle(&b.rolle)
+                || (!self.geschrieben.is_empty() && self.geschrieben == b.geschrieben))
     }
 }
 
@@ -63,6 +68,9 @@ pub struct Eintragskennung {
     pub kennung: String,
     #[serde(default)]
     pub nennungen: Vec<Nennungskennung>,
+    /// `id` einer Listenzeile → ihre Kennung; bleibt, auch wenn die Zeile gerade fehlt.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub listenzeilen: BTreeMap<String, String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -84,6 +92,8 @@ pub struct Kennungen {
 pub struct Zuordnung {
     pub eintraege: HashMap<EintragOrt, String>,
     pub nennungen: HashMap<PersonOrt, String>,
+    /// Eintrag und `id` der Zeile.
+    pub listenzeilen: HashMap<(EintragOrt, String), String>,
     /// Frühere Nennungen, die nicht sicher wiederzufinden sind.
     pub ungeklaert: HashMap<EintragOrt, Vec<String>>,
 }
@@ -101,6 +111,11 @@ pub struct Ungeklaert {
     pub geschrieben: String,
     /// Wer es heute sein könnte.
     pub moeglich: Vec<Nennungskennung>,
+}
+
+/// Zwei bekannte und verschiedene ids sind nie dieselbe Person.
+fn passt_id(a: &Option<String>, b: &Option<String>) -> bool {
+    a.is_none() || b.is_none() || a == b
 }
 
 /// Rolle zum Vergleichen; „Kind“ und „Täufling“ sind dieselbe.
@@ -138,6 +153,7 @@ fn nur_anders_gelesen(a: &str, b: &str) -> bool {
 /// Eine Nennung, wie sie heute dasteht.
 struct Heute {
     platz: usize,
+    id: Option<String>,
     rolle: String,
     geschrieben: String,
 }
@@ -151,6 +167,13 @@ impl Eintragskennung {
         let mut frei: Vec<bool> = vec![true; alt.len()];
         // Mehrere Gleiche, von denen welche fehlen: Welche, lässt sich nicht sagen.
         let mut unklar: BTreeSet<usize> = BTreeSet::new();
+
+        for (i, h) in heute.iter().enumerate().filter(|(_, h)| h.id.is_some()) {
+            if let Some(j) = (0..alt.len()).find(|&j| frei[j] && alt[j].id == h.id) {
+                wer[i] = Some(j);
+                frei[j] = false;
+            }
+        }
 
         // Gleiche Rolle und gleicher Name; erst unter denen, die zuletzt dastanden.
         for stufe in [
@@ -166,17 +189,22 @@ impl Eintragskennung {
                     .push(i);
             }
             for ((r, name), hier) in gleich {
+                let passt = |j: &usize| hier.iter().any(|&i| passt_id(&heute[i].id, &alt[*j].id));
                 let dort: Vec<usize> = (0..alt.len())
                     .filter(|&j| frei[j] && stufe.contains(&alt[j].zustand))
+                    .filter(passt)
                     .filter(|&j| alt[j].geschrieben == name && rolle(&alt[j].rolle) == r)
                     .collect();
                 if stufe[0] == Zustand::Da && dort.len() > hier.len() {
                     unklar.extend(dort);
                     continue;
                 }
-                for (i, j) in hier.into_iter().zip(dort) {
-                    wer[i] = Some(j);
-                    frei[j] = false;
+                for i in hier {
+                    let passt = |j: &&usize| frei[**j] && passt_id(&heute[i].id, &alt[**j].id);
+                    if let Some(&j) = dort.iter().find(passt) {
+                        wer[i] = Some(j);
+                        frei[j] = false;
+                    }
                 }
             }
         }
@@ -192,6 +220,7 @@ impl Eintragskennung {
                 .filter(|&j| rolle(&alt[j].rolle) == r)
                 .collect();
             if let ([i], [j]) = (hier.as_slice(), dort.as_slice())
+                && passt_id(&heute[*i].id, &alt[*j].id)
                 && nur_anders_gelesen(&heute[*i].geschrieben, &alt[*j].geschrieben)
             {
                 wer[*i] = Some(*j);
@@ -213,6 +242,9 @@ impl Eintragskennung {
                     if n.rolle != h.rolle || n.geschrieben != h.geschrieben {
                         (n.rolle, n.geschrieben) = (h.rolle.clone(), h.geschrieben.clone());
                     }
+                    if h.id.is_some() {
+                        n.id.clone_from(&h.id);
+                    }
                     if n.zustand != Zustand::Fraglich {
                         n.zustand = Zustand::Da;
                     }
@@ -221,6 +253,7 @@ impl Eintragskennung {
                 None => {
                     alt.push(Nennungskennung {
                         kennung: neu(),
+                        id: h.id.clone(),
                         rolle: h.rolle.clone(),
                         geschrieben: h.geschrieben.clone(),
                         zustand: Zustand::Fraglich,
@@ -280,6 +313,7 @@ impl Kennungen {
                 .or_insert_with(|| Eintragskennung {
                     kennung: neu(),
                     nennungen: Vec::new(),
+                    listenzeilen: BTreeMap::new(),
                     rest: Map::new(),
                 });
             let heute: Vec<Heute> = e
@@ -287,6 +321,7 @@ impl Kennungen {
                 .iter()
                 .map(|p| Heute {
                     platz: p.ort.platz,
+                    id: p.geschrieben.id.clone(),
                     rolle: p.ort.rolle.clone(),
                     geschrieben: geschrieben(p),
                 })
@@ -299,6 +334,11 @@ impl Kennungen {
                     rolle: h.rolle,
                 };
                 z.nennungen.insert(person, k.nennungen[j].kennung.clone());
+            }
+            for l in &e.geschrieben.listen {
+                let kennung = k.listenzeilen.entry(l.id.clone()).or_insert_with(&mut *neu);
+                let stelle = (ort.clone(), l.id.clone());
+                z.listenzeilen.insert(stelle, kennung.clone());
             }
             let mut offen: Vec<String> = k
                 .nennungen

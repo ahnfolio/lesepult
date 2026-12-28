@@ -44,18 +44,21 @@ pub(super) fn partner<'a>(
     e: &'a Aufbereitet,
     p: &AufbereitetePerson,
 ) -> Option<&'a AufbereitetePerson> {
-    let gesucht: &[&str] = match p.ort.rolle.to_lowercase().as_str() {
+    let gesucht: &[&str] = match p.geschrieben.rolle.to_lowercase().as_str() {
         "vater" => &["mutter"],
         "mutter" => &["vater"],
         r if ist_verstorben(r) => &["ehefrau", "ehemann", "witwe", "witwer"],
         "ehefrau" | "ehemann" | "witwe" | "witwer" => {
-            return e.personen.iter().find(|q| ist_verstorben(&q.ort.rolle));
+            return e
+                .personen
+                .iter()
+                .find(|q| ist_verstorben(&q.geschrieben.rolle));
         }
         _ => return None,
     };
     e.personen
         .iter()
-        .find(|q| gesucht.contains(&q.ort.rolle.to_lowercase().as_str()))
+        .find(|q| gesucht.contains(&q.geschrieben.rolle.to_lowercase().as_str()))
 }
 
 /// `Some(true)`: derselbe Partner, `Some(false)`: ein anderer, `None`: nicht zu sagen.
@@ -101,7 +104,7 @@ pub(super) fn widerspruch(
         return Some("alt und jung");
     }
     let tot = |e: &Aufbereitet, p: &AufbereitetePerson| {
-        e.geschrieben.art == "Tod" && ist_verstorben(&p.ort.rolle)
+        e.geschrieben.art == "Tod" && ist_verstorben(&p.geschrieben.rolle)
     };
     let (da, db) = (a.datum.wert.as_deref(), b.datum.wert.as_deref());
     match (tot(a, p), tot(b, q)) {
@@ -118,10 +121,10 @@ pub(super) fn hauptperson(e: &Aufbereitet) -> Option<&AufbereitetePerson> {
     let mut im_haus = e
         .personen
         .iter()
-        .filter(|p| p.wohnt == Wohnt::Ja && !ist_taeufling(&p.ort.rolle));
+        .filter(|p| p.wohnt == Wohnt::Ja && !ist_taeufling(&p.geschrieben.rolle));
     if let Some(v) = im_haus
         .clone()
-        .find(|p| p.ort.rolle.eq_ignore_ascii_case("vater"))
+        .find(|p| p.geschrieben.rolle.eq_ignore_ascii_case("vater"))
     {
         return Some(v);
     }

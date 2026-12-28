@@ -43,11 +43,18 @@ pub fn blockierend<T: Send + 'static>(
         });
     async move {
         if let Err(e) = gestartet {
-            return Err(format!("Arbeits-Thread nicht gestartet: {e}"));
+            return Err(trf!(
+                "Arbeits-Thread nicht gestartet: {e}",
+                "Worker thread not started: {e}"
+            ));
         }
         match empfaenger.await {
             Ok(ergebnis) => ergebnis,
-            Err(_) => Err("Arbeit im Hintergrund abgebrochen".into()),
+            Err(_) => Err(tr!(
+                "Arbeit im Hintergrund abgebrochen",
+                "Background work cancelled"
+            )
+            .into()),
         }
     }
 }
@@ -87,7 +94,11 @@ pub fn mit_nachzuegler<T: Send + 'static>(
     let fertig = |r: Result<Result<T, String>, FristFehler>| {
         Fortgang::Fertig(match r {
             Ok(ergebnis) => ergebnis,
-            Err(_) => Err("Die Arbeit im Hintergrund ist abgestürzt.".into()),
+            Err(_) => Err(tr!(
+                "Die Arbeit im Hintergrund ist abgestürzt.",
+                "The background work crashed."
+            )
+            .into()),
         })
     };
     std::thread::spawn(move || {
@@ -113,8 +124,15 @@ fn absturz_text(p: &(dyn std::any::Any + Send)) -> String {
         .map(|s| s.to_string())
         .or_else(|| p.downcast_ref::<String>().cloned());
     match grund {
-        Some(g) => format!("Die Arbeit im Hintergrund ist abgestürzt: {g}"),
-        None => "Die Arbeit im Hintergrund ist abgestürzt.".into(),
+        Some(g) => trf!(
+            "Die Arbeit im Hintergrund ist abgestürzt: {g}",
+            "The background work crashed: {g}"
+        ),
+        None => tr!(
+            "Die Arbeit im Hintergrund ist abgestürzt.",
+            "The background work crashed."
+        )
+        .into(),
     }
 }
 

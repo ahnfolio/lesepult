@@ -530,7 +530,7 @@ fn gesperrt_aendert_nichts() {
         let name = format!("{m:?}");
         senden(&mut app, m);
         assert_eq!(offen(&app).seite, vorher, "{name}");
-        assert_eq!(meldung(&app), NOTFASSUNG_OFFEN, "{name}");
+        assert_eq!(meldung(&app), NOTFASSUNG_OFFEN.t(), "{name}");
         assert!(app.dialog.is_none(), "{name}");
     }
     offen_mut(&mut app).notfassung = false;
@@ -544,7 +544,7 @@ fn gesperrt_aendert_nichts() {
         },
     );
     assert_eq!(offen(&app).seite, vorher);
-    assert_eq!(meldung(&app), SEITE_LAEDT);
+    assert_eq!(meldung(&app), SEITE_LAEDT.t());
     assert!(!offen(&app).geaendert);
 }
 

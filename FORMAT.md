@@ -7,6 +7,8 @@ Je Foto eine Datei `.json` im Abschriftordner. Lesepult hält sich an dieses For
 
 Lageangaben sind Bruchteile (0–1) der **Arbeitskopie** (aufrecht): `x` von links, `y` von oben. Sie sind grob (±0,01) und dienen nur zum Anspringen und zum späteren Sammeln unsicherer Stellen.
 
+Eine Seite ohne Foto (etwa eine übernommene Abschrift) nennt weder `bild` noch `foto` noch `arbeitskopie`: Lesepult zeigt dann nur den Text. Ohne `felder` und ohne `y` stehen die Zeilen untereinander, und neue Zeilen bekommen kein `y`. Nennt die Seite ein Foto, das fehlt, wird das gemeldet.
+
 `drehung` (0, 90, 180, 270): Drehung im Uhrzeigersinn, mit der die Arbeitskopie aus dem (EXIF-aufrechten) Original gebaut ist. Lesepult kann sie ändern („Foto drehen“ im Werkzeug „Felder“): dann drehen alle Lagen der Seite mit (Felder, Zuschnitt, Zeilen, `tabstopps` bei 180°, Rahmen und Stellen), und die Arbeitskopie wird aus dem Original neu gebaut. Welche Drehung jede lokale Kopie hat, steht in `<arbeit>/_bilder/drehung.json` (`{"<Pfad unter _bilder>": {"drehung": 180, "stand": "<Bytes>:<Änderungszeit in ns>"}}`, je Rechner, nicht synchronisiert); passt eine Kopie nicht zur `drehung` ihrer Seite (oder ist sie seitdem verändert), baut Lesepult sie neu (`bilder::arbeitskopie_ausrichten`). Ist nichts gemerkt und das Original nicht erreichbar, wird die vorhandene Kopie ungeprüft gezeigt (nichts wird gemerkt), aber keine Lage daraus gewonnen: Die Lesepult warnt und sperrt solange alles, was Lagen aus dem Foto schreibt, und die Werkzeuge messen nicht. Vom Original abgeleitete Daten mit eigenen Kästen (`_voll/`, `zeichen_eigen.json` `quelle.kasten`/`belege`) drehen nicht mit.
 
 ```json
@@ -115,6 +117,12 @@ Seiten anderer Projekte haben dasselbe Format; die Dickert-Felder (`band`, `eint
 - `hausnummer`: Text wie geschrieben, ohne Auszeichnung („386⅓“).
 - `alter`, `ursache`, `bemerkung`: Text oder `null`.
 - `id` (optional): stabile Kennung des Eintrags (`e-` + 8 Hex-Zeichen), sonst wie bei den Zeilen: von Lesepult beim Speichern vergeben, eindeutig je Seite, von Agenten und Werkzeugen unverändert gelassen; neue Einträge ohne `id` sind erlaubt.
+- `personen[].id` (optional): `p-` + 8 Hex-Zeichen, vergeben wie die `id` des Eintrags, unverändert lassen. `personen[].folge` (optional): Verhältnis zur Person davor, `"gemeinsam"` oder `"danach"` (etwa zwei Besitzer nacheinander).
+- `werte` (optional, am Eintrag, an der Person und an Listenzeilen): eigene Felder des Projekts, `{"<Schlüssel>": "Text"}`, Schlüssel `f-…` aus `_eintraege/arten.json`. Leere fehlen.
+- `listen` (optional, am Eintrag): `{"<Schlüssel>": [{"id": "l-…", "werte": {…}}]}`, etwa die Gebäude eines Hauses; Schlüssel `l-…` aus `_eintraege/arten.json`.
+- `von_ki` (optional, am Eintrag, an der Person und an Listenzeilen): Schlüssel der Felder, die eine KI ausgefüllt und noch kein Mensch bestätigt oder geändert hat, z. B. `["vorname", "beruf"]`.
+
+**Eigene Eintragsarten:** `_eintraege/arten.json` im Abschriftordner, `{"schema": 1, "arten": [{"schluessel", "name", "aufbereiten", "rollen": [{"schluessel", "name", "bedeutet", "wohnt"}], "felder": [{"schluessel", "name", "form", "wo", "bedeutet"}], "listen": [{"schluessel", "name"}]}]}`. Fehlt die Datei, gelten die mitgelieferten Arten. Die Seiten nennen Schlüssel, nie Namen; umbenennen lässt sich deshalb alles. `form`: `text`, `zahl`, `betrag`, `datum`. `wo`: `eintrag`, `person` oder der Schlüssel einer Liste. `ausgeblendet: true` steht nicht mehr zur Wahl, vorhandene Angaben bleiben. Unbekanntes bleibt erhalten; Agenten ändern die Datei nicht.
 
 ## Seite
 
@@ -202,14 +210,14 @@ Antworten aus dem Bereich „Aufbereiten“ (Zusatz `eintraege`), unter `<daten>
 ```
 
 - `person`: Platz in `personen[]` und Rolle; fehlt sie, gilt die Antwort dem Eintrag.
-- `feld`: `vorname`, `name`, `beruf`, `hausnummer`, `zaehlung`, `datum`, `aufnahme`, `wohnt` (`ja`/`nein`, `geschrieben` ist die Rolle). `art`: `bestaetigt`, `ueberschrieben`, `abgelehnt`.
+- `feld`: `vorname`, `name`, `beruf`, `hausnummer`, `zaehlung`, `datum`, `aufnahme`, `wohnt` (`ja`/`nein`, `geschrieben` ist die Rolle), `gebaeude` (bei eigenen Eintragsarten; `person` ist dann `[ab 10000, "<Feld>@<id der Listenzeile>"]`, es zählt nur der Name). `art`: `bestaetigt`, `ueberschrieben`, `abgelehnt`.
 - `geschrieben`: was beim Antworten dastand. Steht dort inzwischen anderes, gilt die Antwort nicht mehr.
 - `vorschlaege_abgelehnt` (optional, neben `antworten`): abgelehnte Vorschläge der KI als `{eintrag, person, feld, wert}`. Dieselben kommen nicht wieder.
 - `namenshilfe` (optional): `true`, wenn der Name mit Hilfe der Hausgeschichte gelesen wurde.
 
 Vorschläge der KI sind keine Antworten: `{"vorschlaege": [{"eintrag", "person", "feld", "wert", "grund", "geschrieben"}]}`, Felder wie oben, höchstens einer je Stelle. Steht dort inzwischen anderes als `geschrieben`, verfällt er.
 
-`regeln.json`: `abkuerzungen` (Abkürzung eines Vornamens → Bedeutungen; mehrere: noch offen), `abkuerzungen_beruf` (dasselbe für Berufe), `familiennamen` (geschrieben → gemeint), `berufe_gleich`, `zaehlungen` (`name`, `von`, `bis`), `gleich_bis`, `abstand_jahre`, `zaehlung_je_gruppe`, `gruppen`, `vorauswahl`.
+`regeln.json`: `abkuerzungen` (Abkürzung eines Vornamens → Bedeutungen; mehrere: noch offen), `abkuerzungen_beruf` (dasselbe für Berufe), `abkuerzungen_gebaeude` (dasselbe für Gebäude, nur wenn es welche gibt), `familiennamen` (geschrieben → gemeint), `berufe_gleich`, `zaehlungen` (`name`, `von`, `bis`), `gleich_bis`, `abstand_jahre`, `zaehlung_je_gruppe`, `gruppen`, `vorauswahl`.
 
 `vorauswahl` sagt, wer in „Personen“ vorab angehakt ist: `abschrift` für Einträge, `hausgeschichte` für Personen von dort. Beide haben `regeln` und `zutreffen` (so viele Regeln müssen zutreffen). Eine Regel hat `name`, `an`, je `haus`, `beruf`, `partner` und `kind` eine Bedingung (`passt`, `kein_widerspruch` oder `egal`), `mindestens` (so viele der vier Angaben müssen passen) und `jahre` (Abstand, der noch passt). Eine Vorauswahl ist keine Antwort: Sie wird nicht gespeichert und ändert sich mit den Regeln.
 
@@ -219,7 +227,7 @@ Vorschläge der KI sind keine Antworten: `{"vorschlaege": [{"eintrag", "person",
 - `{"getrennt": [[Nennung …], [Nennung …]]}`: je Liste eine andere Person.
 - `{"zugeordnet": {"wer": […], "person": {"id", "name", "kennung", "projekt"}}}` und `{"nicht_zugeordnet": …}`: ist die Person der Hausgeschichte oder ausdrücklich nicht. `kennung` (der Person) und `projekt` (der Projektdatei) gibt es ab Schema 6 der Hausgeschichte; dann gilt die Antwort, solange die Kennung dort zu genau einer Person mit ähnlichem Namen führt, auch nach dem Zusammenführen. Ohne Kennung müssen `id` und Name noch zusammenpassen. Sonst wird neu gefragt.
 
-`kennungen.json` entsteht mit der ersten Übergabe: `{"herkunft", "seiten": {Seite: {id des Eintrags: {"kennung", "nennungen": [{"kennung", "rolle", "geschrieben", "zustand"}]}}}}`. Kennungen sind 32 Hex-Zeichen und ändern sich nie; an Rolle und geschriebenem Namen wird eine Nennung wiedererkannt. `zustand` fehlt im Normalfall; sonst `ungeklaert` (nicht sicher wiedergefunden), `fraglich` (könnte die ungeklärte sein) oder `weg` (steht nicht mehr im Eintrag, die Kennung bleibt reserviert). Die Übergabedatei selbst ist für das Programm Hausgeschichte bestimmt und hier nicht beschrieben.
+`kennungen.json` entsteht mit der ersten Übergabe: `{"herkunft", "seiten": {Seite: {id des Eintrags: {"kennung", "nennungen": [{"kennung", "id" (der Person, falls sie eine hat; dann zählt nur sie), "rolle", "geschrieben", "zustand"}], "listenzeilen": {id der Zeile: Kennung}}}}}`. Kennungen sind 32 Hex-Zeichen und ändern sich nie; an Rolle und geschriebenem Namen wird eine Nennung wiedererkannt. `zustand` fehlt im Normalfall; sonst `ungeklaert` (nicht sicher wiedergefunden), `fraglich` (könnte die ungeklärte sein) oder `weg` (steht nicht mehr im Eintrag, die Kennung bleibt reserviert). Die Übergabedatei selbst ist für das Programm Hausgeschichte bestimmt und hier nicht beschrieben.
 
 Gespeichert wird mit `stand`-Prüfung wie bei Seiten; gibt es die Datei schon, ohne dass sie geladen wurde, ist das ein Konflikt. Unbekannte zusätzliche Felder bleiben erhalten. Versteht die App eine Antwort nicht, meldet sie die Datei als Fehler und überschreibt sie nicht.
 

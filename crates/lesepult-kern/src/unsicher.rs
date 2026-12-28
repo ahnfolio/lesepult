@@ -45,7 +45,10 @@ static OHNE_AUSZEICHNUNG: LazyLock<Regex> =
 
 /// Meldung der Web-App, wenn eine Stelle nicht mehr zum Text passt
 /// (`pruefen.html:1761`, `1263`).
-const GEAENDERT: &str = "Stelle hat sich geändert – Zeile neu wählen";
+const GEAENDERT: sprache::Wort = sprache::Wort::neu(
+    "Stelle hat sich geändert – Zeile neu wählen",
+    "Passage has changed – select the line again",
+);
 
 /// Felder eines Eintrags, die beim Auflösen mit ersetzt werden (`sammel.py:112`).
 const EINTRAG_FELDER: [&str; 5] = ["alter", "ursache", "bemerkung", "hausnummer", "datum"];
@@ -767,11 +770,11 @@ pub fn kasten_setzen(
 /// Stellen den ersten Eintrag behält) entfernt das genau Eintrag `k`; danach folgt
 /// [`abgleichen`] für den Rest wie dort.
 pub fn ist_kurzschrift(s: &mut Seite, zi: usize, k: usize) -> Result<(), String> {
-    let z = s.zeile_mut(zi).ok_or(GEAENDERT)?;
+    let z = s.zeile_mut(zi).ok_or(GEAENDERT.t())?;
     let text = text_der(z).to_owned();
-    let m = STELLE.find_iter(&text).nth(k).ok_or(GEAENDERT)?;
+    let m = STELLE.find_iter(&text).nth(k).ok_or(GEAENDERT.t())?;
     if unsicher_liste(z).get(k).and_then(stelle_von) != Some(m.as_str()) {
-        return Err(GEAENDERT.into());
+        return Err(GEAENDERT.t().into());
     }
     let neu_text = format!("{}⟨?⟩{}", &text[..m.start()], &text[m.end()..]);
     z.insert("text".into(), Value::String(neu_text));
@@ -967,12 +970,15 @@ pub struct Uebernahme {
 /// Meldung der Web-App, wenn die Zeile inzwischen anders geändert wurde.
 fn anders_geaendert(z: Option<&Map<String, Value>>) -> String {
     match z.and_then(|z| z.get("n")) {
-        Some(n) => format!(
-            "Zeile {n} wurde inzwischen anders geändert – Bearbeitung im Feld nicht übernommen"
+        Some(n) => trf!(
+            "Zeile {n} wurde inzwischen anders geändert – Bearbeitung im Feld nicht übernommen",
+            "Line {n} has been changed differently in the meantime – edit in the field not applied"
         ),
-        None => {
-            "Zeile wurde inzwischen anders geändert – Bearbeitung im Feld nicht übernommen".into()
-        }
+        None => tr!(
+            "Zeile wurde inzwischen anders geändert – Bearbeitung im Feld nicht übernommen",
+            "Line has been changed differently in the meantime – edit in the field not applied"
+        )
+        .into(),
     }
 }
 
@@ -1092,10 +1098,15 @@ pub fn quelltext_uebernehmen(
     }
     if let Some(los) = neue_lose_auszeichnung(vorher, neu) {
         if los == "□" && neu.contains("□]") {
-            return Err("Umrahmtes steht als [□…], ohne □ vor der schließenden Klammer.".into());
+            return Err(tr!(
+                "Umrahmtes steht als [□…], ohne □ vor der schließenden Klammer.",
+                "Framed text is written as [□…], without □ before the closing bracket."
+            )
+            .into());
         }
-        return Err(format!(
-            "Die Auszeichnung ist unvollständig („{los}“ ohne Gegenstück) – nicht übernommen, der Text bleibt im Feld."
+        return Err(trf!(
+            "Die Auszeichnung ist unvollständig („{los}“ ohne Gegenstück) – nicht übernommen, der Text bleibt im Feld.",
+            "The markup is incomplete (“{los}” without its counterpart) – not applied, the text stays in the field."
         ));
     }
     let z_alt = z.clone();
@@ -1195,24 +1206,24 @@ fn stelle_nr(s: &Seite, zi: usize, nr: usize) -> Option<(KurzStelle, Vec<KurzSte
 pub fn wortbild_lesen(s: &mut Seite, zi: usize, nr: usize, lesung: &str) -> Result<(), String> {
     let lesung = ohne_spitz(lesung.trim_matches(js_leerraum));
     if lesung.is_empty() {
-        return Err("Erst Lesung eintippen".into());
+        return Err(tr!("Erst Lesung eintippen", "Type a reading first").into());
     }
-    let (st, alle) = stelle_nr(s, zi, nr).ok_or(GEAENDERT)?;
+    let (st, alle) = stelle_nr(s, zi, nr).ok_or(GEAENDERT.t())?;
     if let Some(k) = st.k {
         if !aufloesen_mit(s, zi, k, &format!("⟨{lesung}⟩"), "Prüfer", Fassung::Web) {
-            return Err(GEAENDERT.into());
+            return Err(GEAENDERT.t().into());
         }
-        let z = s.zeile_mut(zi).ok_or(GEAENDERT)?;
+        let z = s.zeile_mut(zi).ok_or(GEAENDERT.t())?;
         if let Some(Value::Object(b)) = liste_mut(z, "aufgeloest").last_mut() {
             b.insert("lesung".into(), Value::String(lesung));
         }
         return Ok(());
     }
-    let z = s.zeile_mut(zi).ok_or(GEAENDERT)?;
+    let z = s.zeile_mut(zi).ok_or(GEAENDERT.t())?;
     let text = text_der(z).to_owned();
     if text.get(st.start..st.ende) != Some(st.stelle.as_str()) || !liste_oder_leer(z, "aufgeloest")
     {
-        return Err(GEAENDERT.into());
+        return Err(GEAENDERT.t().into());
     }
     let neu = format!("⟨{lesung}⟩");
     let ri = rahmen_index(z, &st, &alle);

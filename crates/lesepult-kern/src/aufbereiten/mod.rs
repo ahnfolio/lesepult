@@ -20,6 +20,7 @@ pub mod namenshilfe;
 pub mod personen;
 pub mod regelwerk;
 pub mod uebergabe;
+pub mod uebergabe_arten;
 pub mod vergleich;
 pub mod vorschlaege;
 pub mod zaehlung;
@@ -32,11 +33,15 @@ pub struct EintragOrt {
     pub id: String,
 }
 
+/// Ab hier ist [`PersonOrt::platz`] keine Person.
+pub const KEINE_PERSON: usize = 10_000;
+
 /// Eine Person in einem Eintrag.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PersonOrt {
     pub eintrag: EintragOrt,
-    /// Stelle in `personen[]`.
+    /// Stelle in `personen[]`. Ab [`KEINE_PERSON`] ist es eine Angabe zu einem Gebäude; dann
+    /// steht in `rolle`, zu welchem ([`geschrieben::GeschriebenerEintrag::gebaeude`]).
     pub platz: usize,
     pub rolle: String,
 }

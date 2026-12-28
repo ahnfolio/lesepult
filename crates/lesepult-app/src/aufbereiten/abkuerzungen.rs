@@ -360,8 +360,8 @@ impl Aufbereiten {
             return;
         }
         let text = match heisst.as_slice() {
-            [eine] => format!("„{kurz}“ heißt {eine}"),
-            _ => format!("„{kurz}“ gelöscht"),
+            [eine] => trf!("„{kurz}“ heißt {eine}", "“{kurz}” means {eine}"),
+            _ => trf!("„{kurz}“ gelöscht", "“{kurz}” deleted"),
         };
         let gemeint = |z: &&mut KurzZeile| z.art == art && z.kurz == kurz;
         if let Some(z) = self.kurz.zeilen.iter_mut().find(gemeint) {
@@ -395,7 +395,7 @@ impl Aufbereiten {
         let antwort = wert.clone().map(|w| (w, AntwortArt::Bestaetigt));
         let a = stelle_antworten(&o.stelle, g.0.feld(), antwort, ablage, &inhalt);
         o.hier = wert;
-        let text = format!("„{}“ an einer Stelle", g.1);
+        let text = trf!("„{}“ an einer Stelle", "“{}” in one place", g.1);
         self.schritt(text, vec![a]);
     }
 
@@ -463,7 +463,7 @@ impl App {
                 a.neu_zaehlen();
             }
             // Ab hier wird etwas entschieden.
-            _ if a.ablage.is_none() => melden = Some(NOCH_NICHT_GELADEN.to_owned()),
+            _ if a.ablage.is_none() => melden = Some(NOCH_NICHT_GELADEN.t().into()),
             K::Festlegen(s, wert) => {
                 a.kurz.waehlen(Some(s.clone()));
                 a.kurz_setzen(s, vec![wert]);
@@ -472,7 +472,15 @@ impl App {
             K::EingabeFertig => {
                 let wert = a.kurz.eingabe.trim().to_owned();
                 match (a.kurz.eigenes.clone(), a.kurz.gewaehlt.clone()) {
-                    _ if wert.is_empty() => melden = Some("Bitte erst etwas eintragen.".into()),
+                    _ if wert.is_empty() => {
+                        melden = Some(
+                            tr!(
+                                "Bitte erst etwas eintragen.",
+                                "Please enter something first."
+                            )
+                            .into(),
+                        )
+                    }
                     (Some(Eigenes::Alle), Some(s)) => a.kurz_setzen(s, vec![wert]),
                     (Some(Eigenes::Stelle(ort)), _) => a.kurz_stelle_setzen(&ort, Some(wert)),
                     _ => {}
@@ -496,10 +504,18 @@ impl App {
                 };
                 let (kurz, heisst) = (neu.kurz.trim().to_owned(), neu.heisst.trim().to_owned());
                 if !ist_wort(&kurz) {
-                    melden =
-                        Some("Eine Abkürzung ist ein einzelnes Wort, zum Beispiel „Häck.“.".into());
+                    melden = Some(
+                        tr!(
+                            "Eine Abkürzung ist ein einzelnes Wort, zum Beispiel „Häck.“.",
+                            "An abbreviation is a single word, for example “Häck.”."
+                        )
+                        .into(),
+                    );
                 } else if heisst.is_empty() {
-                    melden = Some(format!("Bitte eintragen, was „{kurz}“ heißt."));
+                    melden = Some(trf!(
+                        "Bitte eintragen, was „{kurz}“ heißt.",
+                        "Please enter what “{kurz}” means."
+                    ));
                 } else {
                     let s = (neu.art, kurz);
                     a.kurz_setzen(s.clone(), vec![heisst]);

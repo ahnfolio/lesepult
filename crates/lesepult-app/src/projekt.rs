@@ -49,7 +49,10 @@ pub const VORSCHAU_ZAHL: usize = 4;
 /// Ab so vielen hängenden Lese-Threads (`datei::haengende()`) startet kein Leser mehr.
 pub const HAENGEND_GRENZE: usize = 8;
 /// Fehler der Seiten, die wegen hängender Nextcloud nicht mehr angefragt wurden.
-pub const NICHT_GELESEN: &str = "nicht gelesen – der Speicherort antwortet nicht";
+pub const NICHT_GELESEN: sprache::Wort = sprache::Wort::neu(
+    "nicht gelesen – der Speicherort antwortet nicht",
+    "not read – the storage location is not responding",
+);
 
 /// Wie eine Seitendatei gelesen wird. Standard ist `std::fs::read`; Tests setzen hier
 /// einen hängenden oder zählenden Leser ein (weitergereicht an `datei::lesen_mit`).
@@ -113,6 +116,8 @@ pub struct ProjektTab {
     pub oeffnet: Option<String>,
     /// Anteil des Fotos an der Breite von Foto und Abschrift (Trenner, 0,25–0,75).
     pub foto_anteil: f32,
+    /// Breite der rechten Spalte ([`crate::inspektor`]).
+    pub rechte_spalte: f32,
     /// Foto und Text gekoppelt (Task 23).
     pub gekoppelt: bool,
     /// Felder und Zeilen sind im Foto zu sehen, anfassen lassen sich die Zeilen (Task 25a):
@@ -236,6 +241,7 @@ impl ProjektTab {
             offen: None,
             oeffnet: None,
             foto_anteil: crate::pruefen::FOTO_ANTEIL,
+            rechte_spalte: crate::inspektor::BREITE,
             gekoppelt: true,
             lage: false,
             felder: false,
@@ -292,6 +298,33 @@ impl ProjektTab {
             o.feld_menue = None;
             o.feld_auswahl = None;
         }
+    }
+
+    /// Übernimmt andere Namen in `zusaetze`. Wer schon an war, behält seinen Zustand; nur neue
+    /// Zusätze starten.
+    pub(crate) fn zusaetze_setzen(&mut self, namen: Vec<String>) -> Task<Message> {
+        self.projekt.zusaetze = namen;
+        let mut alt = std::mem::take(&mut self.zusaetze);
+        let neu = zusaetze::fuer_projekt(&self.projekt.zusaetze_ein());
+        let mut starten = Vec::new();
+        for mut z in neu {
+            match alt.iter().position(|a| a.id() == z.id()) {
+                Some(i) => self.zusaetze.push(alt.swap_remove(i)),
+                None => {
+                    let k = Kontext {
+                        projekt: &self.projekt,
+                        seite: self.offen.as_ref(),
+                        workspace: self.workspace,
+                    };
+                    starten.push(ZusatzNachricht::an_tab(self.id, z.start(&k, self.frist)));
+                    self.zusaetze.push(z);
+                }
+            }
+        }
+        if !Workspace::fuer(self).contains(&self.workspace) {
+            self.workspace = Workspace::Seiten;
+        }
+        Task::batch(starten)
     }
 
     /// Startet die Hintergrundarbeit der eingeschalteten Zusätze (`Zusatz::start`), etwa das
@@ -371,9 +404,9 @@ impl ProjektTab {
                 && self
                     .ladefehler
                     .iter()
-                    .any(|(r, t)| *r == rel && t != NICHT_GELESEN);
+                    .any(|(r, t)| *r == rel && t != NICHT_GELESEN.t());
             if !echt {
-                self.fehler_eintragen(&rel, NICHT_GELESEN.to_string());
+                self.fehler_eintragen(&rel, NICHT_GELESEN.t().to_string());
             }
             self.fortschritt();
         }

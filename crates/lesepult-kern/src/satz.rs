@@ -10,7 +10,7 @@ use std::ops::Range;
 
 use serde_json::{Map, Value};
 
-use crate::felder::{felder, zuordnung};
+use crate::felder::{felder, nur_text, zuordnung};
 use crate::kurzschrift::klammern;
 use crate::seite::Seite;
 use crate::zeilen_bearbeiten::zeilenhoehe;
@@ -719,6 +719,28 @@ fn quelltext_kurzschrift(text: &str, kurz: impl Fn(usize) -> bool) -> Vec<Range<
     aus
 }
 
+/// Zeilenabstand auf einer Seite aus reinem Text, Anteil an der Breite des Blatts.
+const TEXT_ABSTAND: f64 = 0.03;
+/// Rand des Textes auf einer solchen Seite, Anteil an der Breite des Blatts.
+const TEXT_RAND: f64 = 0.03;
+
+/// Höhe des gedachten Blatts einer Seite ohne Foto, Anteil an seiner Breite: A4, bei reinem
+/// Text so hoch, dass alle Zeilen (und eine neue) darauf Platz haben.
+pub fn blatt_hoehe(s: &Seite) -> f64 {
+    let a4: f64 = 1.414;
+    if nur_text(s) {
+        a4.max((s.zeilen_anzahl() + 1) as f64 * TEXT_ABSTAND + 2.0 * TEXT_RAND)
+    } else {
+        a4
+    }
+}
+
+/// Höhe der Zeile `i` auf einer Seite aus reinem Text, Bruchteil des Blatts; sonst `None`.
+pub fn text_lage(s: &Seite, i: usize) -> Option<f64> {
+    (nur_text(s) && i < s.zeilen_anzahl())
+        .then(|| (TEXT_RAND + (i as f64 + 0.5) * TEXT_ABSTAND) / blatt_hoehe(s))
+}
+
 /// Setzt die Seite: Schriftgröße je Feld, Stelle, Teile, Stauchung und Drehung je Zeile.
 pub fn setzen(s: &Seite, verhaeltnis: f64, mass: &dyn Breitenmass) -> Satz {
     let verhaeltnis = if verhaeltnis.is_finite() && verhaeltnis > 0.0 {
@@ -726,10 +748,19 @@ pub fn setzen(s: &Seite, verhaeltnis: f64, mass: &dyn Breitenmass) -> Satz {
     } else {
         1.0
     };
-    let fl = felder(s);
+    let mut fl = felder(s);
+    let text = nur_text(s);
+    if text && let [f] = &mut fl[..] {
+        f.kasten = [TEXT_RAND, TEXT_RAND * verhaeltnis, 1.0 - TEXT_RAND, 1.0];
+    }
     let zu = zuordnung(s);
     let stopps = tabstopps(s);
-    let standard = zeilenhoehe(s);
+    // Reiner Text: Das Blatt wächst mit den Zeilen ([`blatt_hoehe`]), ihr Abstand bleibt.
+    let standard = if text {
+        TEXT_ABSTAND * verhaeltnis
+    } else {
+        zeilenhoehe(s)
+    };
 
     // Zeilenabstand je Feld (B-I1): je Zeile der Abstand zur nächsten tieferen Zeile des
     // Feldes, die sie waagerecht überlappt (wie `zeilenhoehe`); ab drei solchen Abständen

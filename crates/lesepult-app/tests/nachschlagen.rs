@@ -196,6 +196,22 @@ fn wort_an_schreibmarke_oben() {
     assert!(v.find("Zum Wort „dto“").is_ok());
     assert!(v.find("wie oben, Wiederholungszeichen").is_ok());
     drop(v);
+    // Kein fester Reiter: „Schließen“ bringt den davor zurück.
+    let mut da = |n| {
+        senden(&mut a.app, n);
+        let t = a.app.projekt().unwrap();
+        let da = (lesepult_app::inspektor::reiter(t).iter())
+            .any(|r| r.art == InspektorReiter::Nachschlagen);
+        (da, t.offen.as_ref().unwrap().inspektor)
+    };
+    assert_eq!(
+        da(Message::NachschlagenZu),
+        (false, InspektorReiter::Unsicher)
+    );
+    assert_eq!(
+        da(Message::NachschlagenZeigen),
+        (true, InspektorReiter::Nachschlagen)
+    );
     // Werkzeug „Nachschlagen“ in Abschreiben blendet den Inspektor ein.
     senden(
         &mut a.app,
@@ -204,6 +220,45 @@ fn wort_an_schreibmarke_oben() {
     a.app.projekt_mut().unwrap().inspektor_an = false;
     senden(&mut a.app, Message::NachschlagenZeigen);
     assert!(a.app.projekt().unwrap().inspektor_an);
+}
+
+#[test]
+fn leere_suchzeile_zeigt_das_wort_an_der_schreibmarke() {
+    let mut a = aufbau(Value::Null, true, |daten, _| {
+        let mut dto = eintrag("n-00000001", "dto");
+        dto.bedeutung = "ebenso".into();
+        ablegen(&daten.join("_nachschlagen"), &[dto]);
+    });
+    oeffnen(&mut a.app, SEITE);
+    let p = stelle_von(&a.app, 0, "dto") + 1;
+    marke(&mut a.app, 0, p, p);
+    senden(&mut a.app, Message::SucheWort);
+    {
+        let mut u = ui(&a.app);
+        for t in ["Zum Wort „dto“", "dto – ebenso", "Alle Einträge zeigen"] {
+            assert!(u.find(t).is_ok(), "{t}");
+        }
+    }
+    // Tippen: Es gilt, was im Feld steht. Esc schließt.
+    senden(&mut a.app, Message::Suche("d".into()));
+    assert!(ui(&a.app).find("Alle Einträge zeigen").is_err());
+    senden(&mut a.app, Message::Suche(String::new()));
+    senden(&mut a.app, Message::SucheSchliessen);
+    assert!(ui(&a.app).find("Alle Einträge zeigen").is_err());
+
+    // Ein Klick auf den Eintrag öffnet ihn neben dem Text.
+    senden(&mut a.app, Message::SucheWort);
+    senden(&mut a.app, Message::SucheWortEintrag(0));
+    let t = a.app.projekt().unwrap();
+    assert!(!t.suche.wort);
+    assert_eq!(
+        t.nachschlagen.karte.as_ref().unwrap().entwurf.stichwort,
+        "dto"
+    );
+    assert_eq!(
+        t.offen.as_ref().unwrap().inspektor,
+        InspektorReiter::Nachschlagen
+    );
 }
 
 #[test]
@@ -288,7 +343,7 @@ fn strg_l_uebernimmt_auswahl() {
     assert_eq!(dateien(&ordner).len(), 1);
     assert_eq!(
         a.app.meldung.as_ref().map(|m| m.text.as_str()),
-        Some(ns::STICHWORT_FEHLT)
+        Some(ns::STICHWORT_FEHLT.t())
     );
 }
 
@@ -367,8 +422,8 @@ fn ohne_gemeinsamen_ordner_hinweis() {
     senden(&mut a.app, Message::NachschlagenZeigen);
     {
         let mut v = ui(&a.app);
-        assert!(v.find(OHNE_ORDNER).is_ok());
-        assert!(v.find(ORDNER_WAEHLEN).is_ok());
+        assert!(v.find(OHNE_ORDNER.t()).is_ok());
+        assert!(v.find(ORDNER_WAEHLEN.t()).is_ok());
         assert!(v.find("Pfarrhof").is_ok(), "Projekt bleibt nutzbar");
     }
     // Ein Ordner, den es nicht lesen kann (eintraege ist eine Datei): Fehler nur dort.
@@ -755,7 +810,7 @@ fn eintrag_vor_dem_schliessen_gespeichert() {
     assert_eq!(a.app.tabs.len(), 2, "Tab bleibt offen");
     assert_eq!(
         a.app.meldung.as_ref().map(|m| m.text.as_str()),
-        Some(lesepult_app::speicherdienst::NACHSCHLAG_OHNE_STICHWORT)
+        Some(lesepult_app::speicherdienst::NACHSCHLAG_OHNE_STICHWORT.t())
     );
     // Mit Stichwort: erst geschrieben, dann geschlossen.
     senden(

@@ -4,7 +4,7 @@ Fotos handschriftlicher Vorlagen Zeile für Zeile abschreiben und prüfen: Kirch
 
 Lesepult gehört zusammen mit [Hausgeschichte](https://github.com/ahnfolio/hausgeschichte): Mit Lesepult schreibst du die Quelle ab, mit Hausgeschichte führst du die Angaben Haus für Haus zusammen. Jedes Programm lässt sich auch allein benutzen. Mehr dazu auf der [Webseite](https://ahnfolio.github.io/lesepult/).
 
-*Lesepult is a desktop app for transcribing photos of handwritten documents line by line, with the photo and the transcription side by side. The interface is in German.*
+*Lesepult is a desktop app for transcribing photos of handwritten documents line by line, with the photo and the transcription side by side. The interface is available in German and English.*
 
 ![Foto und Abschrift nebeneinander](bilder/spiegelseite.png)
 
@@ -18,7 +18,8 @@ Lesepult ist noch eine Vorschau. Die Bilder hier zeigen erfundene Seiten.
 - **Suchen und Ersetzen** über alle Seiten, dazu ein **Nachschlagewerk** für Abkürzungen und alte Ausdrücke.
 - **Diktieren:** Das Gesprochene wird auf dem eigenen Rechner erkannt. Der Ton wird nicht gespeichert und verlässt den Rechner nicht.
 - **Weitergeben:** als Text, Word oder ODT, oder das ganze Projekt als eine Datei.
-- **Einträge aufbereiten** (Zusatz `eintraege`, einzuschalten in `projekt.json` unter `"zusaetze"`): Abkürzungen auflösen, dieselbe Person über mehrere Einträge erkennen und alles an das Programm Hausgeschichte übergeben. Die Abschrift bleibt dabei unverändert.
+- **Einträge aufbereiten** (Zusatz `eintraege`, bei neuen Projekten an, sonst unter Einstellungen › Projekt): Abkürzungen auflösen, dieselbe Person über mehrere Einträge erkennen und alles an das Programm Hausgeschichte übergeben. Die Abschrift bleibt dabei unverändert.
+- **Eigene Eintragsarten:** Welche Arten, Rollen und Felder es gibt, legt jedes Projekt selbst fest, etwa für ein Brandkataster mit einer Liste der Gebäude.
 - **KI-Hilfe, wenn man möchte:** Über eine Schnittstelle (MCP) kann eine KI Seiten entziffern und eintragen. Das ist optional und von Haus aus nicht verbunden.
 
 ![Eine unsichere Stelle prüfen](bilder/pruefen.png)

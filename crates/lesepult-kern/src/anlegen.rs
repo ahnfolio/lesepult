@@ -80,25 +80,42 @@ pub struct Fotoliste {
 pub fn name_pruefen(name: &str) -> Result<String, String> {
     let name: String = name.trim().nfc().collect();
     if name.is_empty() {
-        return Err("Bitte einen Namen angeben.".into());
+        return Err(tr!("Bitte einen Namen angeben.", "Please enter a name.").into());
     }
     if name.to_lowercase() == "dickert" {
-        return Err("„Dickert“ ist schon vergeben – bitte einen anderen Namen angeben.".into());
+        return Err(tr!(
+            "„Dickert“ ist schon vergeben – bitte einen anderen Namen angeben.",
+            "“Dickert” is already taken – please enter another name."
+        )
+        .into());
     }
     if name.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])
         || name.chars().any(char::is_control)
     {
-        return Err("Der Name darf keines dieser Zeichen enthalten: < > : \" / \\ | ? *".into());
+        return Err(tr!(
+            "Der Name darf keines dieser Zeichen enthalten: < > : \" / \\ | ? *",
+            "The name must not contain any of these characters: < > : \" / \\ | ? *"
+        )
+        .into());
     }
     if name.starts_with(['.', '~', '_']) || name.ends_with('.') {
-        return Err("Der Name darf nicht mit . ~ _ anfangen und nicht mit . enden.".into());
+        return Err(tr!(
+            "Der Name darf nicht mit . ~ _ anfangen und nicht mit . enden.",
+            "The name must not start with . ~ _ or end with a dot."
+        )
+        .into());
     }
     if name.chars().count() > 80 {
-        return Err("Der Name ist zu lang (höchstens 80 Zeichen).".into());
+        return Err(tr!(
+            "Der Name ist zu lang (höchstens 80 Zeichen).",
+            "The name is too long (80 characters at most)."
+        )
+        .into());
     }
     if !name_geht(&name) {
-        return Err(format!(
-            "„{name}“ geht unter Windows nicht als Name – bitte einen anderen wählen."
+        return Err(trf!(
+            "„{name}“ geht unter Windows nicht als Name – bitte einen anderen wählen.",
+            "“{name}” does not work as a name on Windows – please choose another."
         ));
     }
     Ok(name)
@@ -128,7 +145,7 @@ pub fn ablage_vorschlag(name: &str, fotos: &Path) -> PathBuf {
     fotos
         .parent()
         .unwrap_or(fotos)
-        .join(format!("{} – Abschrift", name.trim()))
+        .join(trf!("{} – Abschrift", "{} – transcription", name.trim()))
 }
 
 /// Alle Fotos unter `ordner`, Ordner für Ordner natürlich sortiert („A 2“ vor „A 10“).
@@ -139,8 +156,9 @@ pub fn fotos_finden(ordner: &Path) -> Result<Fotoliste, String> {
             let e = e?;
             let name = e.file_name();
             let Some(name) = name.to_str() else {
-                aus.fehler.push(format!(
+                aus.fehler.push(trf!(
                     "{}: Der Dateiname enthält unlesbare Zeichen.",
+                    "{}: the file name contains unreadable characters.",
                     e.path().display()
                 ));
                 continue;
@@ -154,7 +172,10 @@ pub fn fotos_finden(ordner: &Path) -> Result<Fotoliste, String> {
                 let ergebnis = if tiefe < TIEFE {
                     gehen(&pfad, &format!("{rel}/"), tiefe + 1, aus)
                 } else {
-                    Err(std::io::Error::other("zu tief verschachtelt"))
+                    Err(std::io::Error::other(tr!(
+                        "zu tief verschachtelt",
+                        "nested too deeply"
+                    )))
                 };
                 if let Err(f) = ergebnis {
                     aus.fehler.push(format!("{rel}: {f}"));
@@ -174,7 +195,13 @@ pub fn fotos_finden(ordner: &Path) -> Result<Fotoliste, String> {
         Ok(())
     }
     let mut aus = Fotoliste::default();
-    gehen(ordner, "", 0, &mut aus).map_err(|e| format!("Fotoordner {}: {e}", ordner.display()))?;
+    gehen(ordner, "", 0, &mut aus).map_err(|e| {
+        trf!(
+            "Fotoordner {}: {e}",
+            "Photo folder {}: {e}",
+            ordner.display()
+        )
+    })?;
     aus.fotos.sort_by_cached_key(|r| ort::natuerlicher_pfad(r));
     aus.fremd.sort();
     Ok(aus)
@@ -216,30 +243,48 @@ pub fn ordnername_belegt<'a>(
 pub fn vorpruefen(a: &Auftrag, bekannt: &[PathBuf]) -> Result<Fotoliste, String> {
     let name = name_pruefen(&a.name)?;
     if a.fotos.as_os_str().is_empty() {
-        return Err("Bitte einen Fotoordner wählen.".into());
+        return Err(tr!(
+            "Bitte einen Fotoordner wählen.",
+            "Please choose a photo folder."
+        )
+        .into());
     }
     if !a.fotos.is_dir() {
-        return Err(format!("Fotoordner nicht gefunden: {}", a.fotos.display()));
+        return Err(trf!(
+            "Fotoordner nicht gefunden: {}",
+            "Photo folder not found: {}",
+            a.fotos.display()
+        ));
     }
     if !a.daten.is_absolute() {
-        return Err("Bitte einen Ordner für die Abschriften wählen.".into());
+        return Err(tr!(
+            "Bitte einen Ordner für die Abschriften wählen.",
+            "Please choose a folder for the transcriptions."
+        )
+        .into());
     }
     if let Some(b) = ordnername_belegt(&a.daten, bekannt) {
-        return Err(format!(
+        return Err(trf!(
             "Ein Projekt mit diesem Ordnernamen gibt es schon ({}). Bitte einen anderen Namen wählen.",
+            "A project with this folder name already exists ({}). Please choose another name.",
             b.display()
         ));
     }
     if a.daten.exists() {
         if !a.daten.is_dir() {
-            return Err(format!("„{}“ ist kein Ordner.", a.daten.display()));
+            return Err(trf!(
+                "„{}“ ist kein Ordner.",
+                "“{}” is not a folder.",
+                a.daten.display()
+            ));
         }
         if a.daten.join("projekt.json").exists() {
             let p = ort::projekt_aus_ordner(&a.daten, None, Path::new(""))
                 .map_err(|e| e.to_string())?;
             if p.titel != name || p.muster != ort::Muster::Frei {
-                return Err(format!(
+                return Err(trf!(
                     "In „{}“ liegt schon das Projekt „{}“. Bitte einen anderen Ordner wählen.",
+                    "“{}” already contains the project “{}”. Please choose another folder.",
                     a.daten.display(),
                     p.titel
                 ));
@@ -252,8 +297,9 @@ pub fn vorpruefen(a: &Auftrag, bekannt: &[PathBuf]) -> Result<Fotoliste, String>
                 !n.starts_with('.') && !n.starts_with('~') && n != "desktop.ini"
             })
         {
-            return Err(format!(
+            return Err(trf!(
                 "Der Ordner „{}“ ist nicht leer. Bitte einen neuen oder leeren Ordner für die Abschriften wählen.",
+                "The folder “{}” is not empty. Please choose a new or empty folder for the transcriptions.",
                 a.daten.display()
             ));
         }
@@ -261,13 +307,15 @@ pub fn vorpruefen(a: &Auftrag, bekannt: &[PathBuf]) -> Result<Fotoliste, String>
     let liste = fotos_finden(&a.fotos)?;
     if liste.fotos.is_empty() {
         return Err(if liste.fremd.is_empty() {
-            format!(
+            trf!(
                 "In „{}“ sind keine Fotos (JPG oder PNG).",
+                "There are no photos (JPG or PNG) in “{}”.",
                 a.fotos.display()
             )
         } else {
-            format!(
+            trf!(
                 "In „{}“ sind nur Bilder, die Lesepult nicht lesen kann ({}). Bitte als JPG speichern.",
+                "“{}” only contains images Lesepult cannot read ({}). Please save them as JPG.",
                 a.fotos.display(),
                 einige(&liste.fremd, 3)
             )
@@ -285,7 +333,11 @@ pub fn einige(l: &[String], hoechstens: usize) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     if l.len() > hoechstens {
-        t.push_str(&format!(" und {} weitere", l.len() - hoechstens));
+        t.push_str(&trf!(
+            " und {} weitere",
+            " and {} more",
+            l.len() - hoechstens
+        ));
     }
     t
 }
@@ -304,7 +356,11 @@ pub fn anlegen(
     let daten_neu = !a.daten.exists();
     std::fs::create_dir_all(&a.daten).map_err(|e| format!("{}: {e}", a.daten.display()))?;
     let datei = a.daten.join("projekt.json");
-    let zusaetze: &[&str] = if a.diktat { &["diktat"] } else { &[] };
+    let zusaetze: &[&str] = if a.diktat {
+        &["diktat", "eintraege"]
+    } else {
+        &["eintraege"]
+    };
     let inhalt = formatieren(&json!({
         "titel": name,
         "muster": "frei",
@@ -339,7 +395,9 @@ fn leere_ordner_entfernen(ordner: &Path) {
 /// Schreibt eine neue Datei; gibt es sie schon, bleibt sie, und das Ergebnis ist `false`.
 fn neu_schreiben(ziel: &Path, bytes: &[u8]) -> Result<bool, String> {
     let fehler = |e: std::io::Error| format!("{}: {e}", ziel.display());
-    let ordner = ziel.parent().ok_or("Zielpfad ohne Ordner")?;
+    let ordner = ziel
+        .parent()
+        .ok_or(tr!("Zielpfad ohne Ordner", "Target path without folder"))?;
     std::fs::create_dir_all(ordner).map_err(fehler)?;
     let zwischen = ordner.join(format!("~lesepult-{}.tmp", uuid::Uuid::new_v4().simple()));
     let ergebnis = (|| {
@@ -465,7 +523,11 @@ impl Ziele {
         };
         let name = stamm(foto);
         if doppelt.contains(name) {
-            return Err("Ein anderes Foto heißt genauso.".into());
+            return Err(tr!(
+                "Ein anderes Foto heißt genauso.",
+                "Another photo has the same name."
+            )
+            .into());
         }
         if let Some(rel) = seiten.get(name) {
             return Ok(Ziel {
@@ -475,27 +537,47 @@ impl Ziele {
         }
         let nummer = name.strip_prefix("SAM_").unwrap_or_default();
         if nummer.is_empty() || !nummer.bytes().all(|b| b.is_ascii_digit()) {
-            return Err("In diesem Projekt heißen die Fotos SAM_ und eine Zahl.".into());
+            return Err(tr!(
+                "In diesem Projekt heißen die Fotos SAM_ und eine Zahl.",
+                "In this project, photos are named SAM_ and a number."
+            )
+            .into());
         }
         // `foto_finden` sucht genau diese beiden Endungen.
         if !(foto.ends_with(".JPG") || foto.ends_with(".jpg")) {
-            return Err("In diesem Projekt enden die Fotos auf .JPG oder .jpg.".into());
+            return Err(tr!(
+                "In diesem Projekt enden die Fotos auf .JPG oder .jpg.",
+                "In this project, photo names end in .JPG or .jpg."
+            )
+            .into());
         }
         let baende = baende.get(fotoordner(foto));
         let (band, nachbar) = match baende.map(|b| (b.len(), b.iter().next())) {
             Some((1, Some(b))) => b,
-            Some(_) => return Err("Aus diesem Fotoordner kommen mehrere Bände.".into()),
+            Some(_) => {
+                return Err(tr!(
+                    "Aus diesem Fotoordner kommen mehrere Bände.",
+                    "Several volumes come from this photo folder."
+                )
+                .into());
+            }
             None => {
-                return Err(
-                    "Der Band ist nicht bekannt: Zu diesem Fotoordner gibt es noch keine Seite."
-                        .into(),
-                );
+                return Err(tr!(
+                    "Der Band ist nicht bekannt: Zu diesem Fotoordner gibt es noch keine Seite.",
+                    "The volume is unknown: there is no page for this photo folder yet."
+                )
+                .into());
             }
         };
         let doc: Value = lesen(&daten.join(nachbar), *frist)
             .map_err(|e| e.to_string())
             .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
-            .map_err(|e| format!("{nachbar} ist nicht lesbar: {e}"))?;
+            .map_err(|e| {
+                trf!(
+                    "{nachbar} ist nicht lesbar: {e}",
+                    "{nachbar} is not readable: {e}"
+                )
+            })?;
         Ok(Ziel {
             rel: format!("{band}/{name}.json"),
             band: Some((doc["ordner"].clone(), doc["unterordner"].clone())),
@@ -581,8 +663,8 @@ pub fn einlesen_auswahl(
         let rel = ziel.rel.clone();
         // `Projekt.json` wäre auf Mac und Windows dieselbe Datei wie `projekt.json`.
         if !ort::ist_seite(p, &rel) || ort::NICHT_SEITE.contains(&rel.to_lowercase().as_str()) {
-            bericht.fehler.push(format!(
-                "{foto}: Aus diesem Namen oder Ordner wird keine Seite (höchstens zwei Ordner tief, kein _ am Anfang, keine Konfliktkopie)."
+            bericht.fehler.push(trf!(
+                "{foto}: Aus diesem Namen oder Ordner wird keine Seite (höchstens zwei Ordner tief, kein _ am Anfang, keine Konfliktkopie).", "{foto}: this name or folder cannot become a page (at most two folders deep, no _ at the start, no conflicting copy)."
             ));
             continue;
         }
@@ -608,16 +690,17 @@ pub fn einlesen_auswahl(
                 continue;
             }
         } else if !foto.split('/').all(name_geht) {
-            bericht.fehler.push(format!(
-                "{foto}: Der Name enthält etwas, das unter Windows nicht geht (etwa / : ? * oder einen Punkt am Ende). Bitte umbenennen."
+            bericht.fehler.push(trf!(
+                "{foto}: Der Name enthält etwas, das unter Windows nicht geht (etwa / : ? * oder einen Punkt am Ende). Bitte umbenennen.", "{foto}: the name contains something that does not work on Windows (such as / : ? * or a dot at the end). Please rename it."
             ));
             continue;
         } else if belegt.insert(rel.to_lowercase()) {
             offen.push((foto, ziel));
             continue;
         }
-        bericht.fehler.push(format!(
-            "{foto}: Ein anderes Foto heißt genauso (nur die Endung ist anders)."
+        bericht.fehler.push(trf!(
+            "{foto}: Ein anderes Foto heißt genauso (nur die Endung ist anders).",
+            "{foto}: another photo has the same name (only the extension differs)."
         ));
     }
 
@@ -676,8 +759,9 @@ pub fn einlesen_auswahl(
         if abbrechen.load(Ordering::Relaxed) {
             bericht.abgebrochen = true;
         } else {
-            bericht.fehler.push(format!(
-                "Der Speicherort antwortet nicht – {rest} Fotos nicht eingelesen."
+            bericht.fehler.push(trf!(
+                "Der Speicherort antwortet nicht – {rest} Fotos nicht eingelesen.",
+                "The storage location is not responding – {rest} photos not imported."
             ));
         }
     }
@@ -731,9 +815,17 @@ fn seite_anlegen(
     .map_err(|e| match e {
         FristFehler::Abgelaufen => {
             haengt.fetch_add(1, Ordering::Relaxed);
-            "Der Speicherort liefert das Foto nicht.".to_string()
+            tr!(
+                "Der Speicherort liefert das Foto nicht.",
+                "The storage location does not deliver the photo."
+            )
+            .to_string()
         }
-        FristFehler::Abgestuerzt => "Die Erkennung der Zeilen ist abgestürzt.".into(),
+        FristFehler::Abgestuerzt => tr!(
+            "Die Erkennung der Zeilen ist abgestürzt.",
+            "Detecting the lines crashed."
+        )
+        .into(),
     })??;
     let (_, paare) = zuordnen(&seite, &l);
     anwenden(&mut seite, &l, &paare);

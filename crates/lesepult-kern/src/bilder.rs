@@ -62,6 +62,26 @@ pub fn arbeitskopie_pfad(p: &Projekt, s: &Seite) -> Option<PathBuf> {
     Some(p.bilder().join(sicher_relativ(&rel)?))
 }
 
+/// Eine Abschrift ohne Foto: Die Seite nennt weder `bild` noch `foto` noch `arbeitskopie`. Nennt
+/// sie eines, das fehlt, ist das ein Fehler und wird gemeldet.
+pub fn ohne_foto(s: &Seite) -> bool {
+    ["bild", "foto", "arbeitskopie"]
+        .iter()
+        .all(|k| text(s, k).is_none_or(|t| t.trim().is_empty()))
+}
+
+/// Warum es keine Arbeitskopie gibt, wenn [`arbeitskopie_pfad`] nichts liefert.
+pub fn keine_kopie(s: &Seite) -> &'static str {
+    if ohne_foto(s) {
+        tr!("Die Seite hat kein Foto.", "The page has no photo.")
+    } else {
+        tr!(
+            "Die Seite nennt keine Arbeitskopie.",
+            "The page does not name a working copy."
+        )
+    }
+}
+
 /// Sammelt in einem Gang `<name>.JPG` (`gross`) und `<name>.jpg` (`klein`) unter `ordner`
 /// (wie `rglob`, auch in Unterordnern; Verknüpfungen auf Ordner werden nicht betreten).
 /// Gibt `true` zurück, sobald ein zweites `.JPG` gefunden ist: dann ist das Ergebnis
@@ -102,12 +122,19 @@ fn rglob_foto(
 /// Grund auf Deutsch: Die Meldungen von `image` sind englisch.
 fn nicht_lesbar(quelle: &Path, e: &image::ImageError) -> String {
     let grund = match e {
-        image::ImageError::Unsupported(_) => "kein JPG- oder PNG-Bild".into(),
-        image::ImageError::Decoding(_) => "die Datei ist beschädigt oder unvollständig".into(),
+        image::ImageError::Unsupported(_) => {
+            tr!("kein JPG- oder PNG-Bild", "not a JPG or PNG image").into()
+        }
+        image::ImageError::Decoding(_) => tr!(
+            "die Datei ist beschädigt oder unvollständig",
+            "the file is damaged or incomplete"
+        )
+        .into(),
         e => e.to_string(),
     };
-    format!(
+    trf!(
         "Foto lässt sich nicht lesen ({}): {grund}",
+        "Photo cannot be read ({}): {grund}",
         quelle.display()
     )
 }
@@ -129,22 +156,29 @@ pub(crate) fn dickert_name(s: &Seite) -> Option<String> {
 /// Frei (`_bild_aus_foto`, pruefen.py:218-222): Feld `foto` relativ zu `fotos`, die Datei
 /// muss vorhanden sein. Liest nur Verzeichnisse, nie im Oberflächen-Thread aufrufen.
 pub fn foto_finden(p: &Projekt, s: &Seite) -> Result<PathBuf, String> {
-    let fotos = p
-        .fotos
-        .as_deref()
-        .filter(|f| f.is_dir())
-        .ok_or("Fotoordner nicht gefunden – in den Projekteinstellungen festlegen")?;
+    let fotos = p.fotos.as_deref().filter(|f| f.is_dir()).ok_or(tr!(
+        "Fotoordner nicht gefunden – in den Projekteinstellungen festlegen",
+        "Photo folder not found – set it in the project settings"
+    ))?;
     match p.muster {
         Muster::Dickert => {
-            let name = dickert_name(s).ok_or("Die Seite nennt weder `arbeitskopie` noch `bild`")?;
+            let name = dickert_name(s).ok_or(tr!(
+                "Die Seite nennt weder `arbeitskopie` noch `bild`",
+                "The page names neither `arbeitskopie` nor `bild`"
+            ))?;
             let (mut gross, mut klein) = (Vec::new(), Vec::new());
             let abgebrochen = rglob_foto(fotos, &name, &mut gross, &mut klein);
             // `.JPG` hat Vorrang (Python: `rglob(.JPG) or rglob(.jpg)`).
             let mut treffer = if gross.is_empty() { klein } else { gross };
             if treffer.len() != 1 {
-                return Err(format!(
+                return Err(trf!(
                     "{name}: {}{} Treffer im Fotoordner {}",
-                    if abgebrochen { "mindestens " } else { "" },
+                    "{name}: {}{} matches in the photo folder {}",
+                    if abgebrochen {
+                        tr!("mindestens ", "at least ")
+                    } else {
+                        ""
+                    },
                     treffer.len(),
                     fotos.display()
                 ));
@@ -152,16 +186,22 @@ pub fn foto_finden(p: &Projekt, s: &Seite) -> Result<PathBuf, String> {
             Ok(treffer.remove(0))
         }
         Muster::Frei => {
-            let rel = text(s, "foto").ok_or("Die Seite hat kein Feld `foto`")?;
-            let quelle = sicher_relativ(rel)
-                .map(|r| fotos.join(r))
-                .ok_or_else(|| format!("Foto liegt außerhalb des Fotoordners: {rel}"))?;
+            let rel = text(s, "foto").ok_or(tr!(
+                "Die Seite hat kein Feld `foto`",
+                "The page has no field `foto`"
+            ))?;
+            let quelle = sicher_relativ(rel).map(|r| fotos.join(r)).ok_or_else(|| {
+                trf!(
+                    "Foto liegt außerhalb des Fotoordners: {rel}",
+                    "Photo is outside the photo folder: {rel}"
+                )
+            })?;
             // Umlaute: Der Mac schreibt sie manchmal zerlegt („u“ + Punkte), Windows nicht.
             let andere: [fn(&str) -> String; 2] = [|r| r.nfc().collect(), |r| r.nfd().collect()];
             std::iter::once(quelle)
                 .chain(andere.iter().map(|f| fotos.join(f(rel))))
                 .find(|q| q.is_file())
-                .ok_or_else(|| format!("Foto fehlt: {rel}"))
+                .ok_or_else(|| trf!("Foto fehlt: {rel}", "Photo missing: {rel}"))
         }
     }
 }
@@ -210,8 +250,9 @@ fn einpassen(bild: DynamicImage, max: (u32, u32)) -> DynamicImage {
 /// von 90 Grad, wie sie `seite.py --drehung 0|90|180|270` schreibt.
 fn drehen(bild: DynamicImage, drehung: f64) -> Result<DynamicImage, String> {
     if !drehung.is_finite() || drehung % 90.0 != 0.0 {
-        return Err(format!(
-            "Drehung {drehung} wird nicht unterstützt (nur Vielfache von 90)"
+        return Err(trf!(
+            "Drehung {drehung} wird nicht unterstützt (nur Vielfache von 90)",
+            "Rotation {drehung} is not supported (only multiples of 90)"
         ));
     }
     Ok(match (drehung.rem_euclid(360.0) / 90.0) as u8 {
@@ -230,7 +271,10 @@ fn drehen(bild: DynamicImage, drehung: f64) -> Result<DynamicImage, String> {
 /// Datei bis zu 25 Versuche); das Original wird nie verändert. **Liest und schreibt große
 /// Dateien und rechnet: läuft nur außerhalb des Oberflächen-Threads** (`task::blockierend`).
 pub fn arbeitskopie_anlegen(p: &Projekt, s: &Seite) -> Result<PathBuf, String> {
-    let ziel = arbeitskopie_pfad(p, s).ok_or("Die Seite hat keine gültige `arbeitskopie`")?;
+    let ziel = arbeitskopie_pfad(p, s).ok_or(tr!(
+        "Die Seite hat keine gültige `arbeitskopie`",
+        "The page has no valid `arbeitskopie`"
+    ))?;
     let sperre = kopie_sperre(&ziel);
     let _g = sperre.lock().unwrap_or_else(|e| e.into_inner());
     anlegen_gesperrt(p, s, &ziel, None)
@@ -239,7 +283,10 @@ pub fn arbeitskopie_anlegen(p: &Projekt, s: &Seite) -> Result<PathBuf, String> {
 /// Wie [`arbeitskopie_anlegen`], aber nur, wenn die Kopie fehlt. Offene Seite und Übersicht
 /// wollen oft dieselbe: Wer zuletzt an die Reihe kommt, holt das Original nicht noch einmal.
 pub fn arbeitskopie_ergaenzen(p: &Projekt, s: &Seite) -> Result<PathBuf, String> {
-    let ziel = arbeitskopie_pfad(p, s).ok_or("Die Seite hat keine gültige `arbeitskopie`")?;
+    let ziel = arbeitskopie_pfad(p, s).ok_or(tr!(
+        "Die Seite hat keine gültige `arbeitskopie`",
+        "The page has no valid `arbeitskopie`"
+    ))?;
     let sperre = kopie_sperre(&ziel);
     let _g = sperre.lock().unwrap_or_else(|e| e.into_inner());
     if ziel.is_file() {
@@ -273,8 +320,13 @@ fn original_holen(
 ) -> Result<(PathBuf, Vec<u8>), String> {
     fn holen(p: &Projekt, s: &Seite) -> Result<(PathBuf, Vec<u8>), String> {
         let quelle = foto_finden(p, s)?;
-        let bytes = fs::read(&quelle)
-            .map_err(|e| format!("Foto lässt sich nicht öffnen ({}): {e}", quelle.display()))?;
+        let bytes = fs::read(&quelle).map_err(|e| {
+            trf!(
+                "Foto lässt sich nicht öffnen ({}): {e}",
+                "Photo cannot be opened ({}): {e}",
+                quelle.display()
+            )
+        })?;
         Ok((quelle, bytes))
     }
     let Some(frist) = frist else {
@@ -282,7 +334,13 @@ fn original_holen(
     };
     let ordner = p.fotos.clone().unwrap_or_default();
     let sperre = || ORIGINAL_HAENGT.lock().unwrap_or_else(|e| e.into_inner());
-    let haengt = || "der Fotoordner antwortet nicht".to_string();
+    let haengt = || {
+        tr!(
+            "der Fotoordner antwortet nicht",
+            "the photo folder is not responding"
+        )
+        .to_string()
+    };
     if sperre()
         .get(&ordner)
         .is_some_and(|t| t.elapsed() < ORIGINAL_PAUSE)
@@ -324,7 +382,11 @@ fn anlegen_gesperrt(
     if let (Ok(a), Ok(b)) = (ziel.canonicalize(), quelle.canonicalize())
         && a == b
     {
-        return Err("Die Arbeitskopie wäre das Originalfoto selbst".into());
+        return Err(tr!(
+            "Die Arbeitskopie wäre das Originalfoto selbst",
+            "The working copy would be the original photo itself"
+        )
+        .into());
     }
     let drehung = s
         .doc()
@@ -334,7 +396,13 @@ fn anlegen_gesperrt(
 
     let mut decoder = ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
-        .map_err(|e| format!("Foto lässt sich nicht öffnen ({}): {e}", quelle.display()))?
+        .map_err(|e| {
+            trf!(
+                "Foto lässt sich nicht öffnen ({}): {e}",
+                "Photo cannot be opened ({}): {e}",
+                quelle.display()
+            )
+        })?
         .into_decoder()
         .map_err(|e| nicht_lesbar(&quelle, &e))?;
     let ausrichtung = decoder.orientation().unwrap_or(Orientation::NoTransforms);
@@ -352,8 +420,11 @@ fn anlegen_gesperrt(
 /// Schreibt `bild` als JPEG (Qualität 85) nach `ziel`: über `~lesepult-*.tmp` im Zielordner,
 /// auf die Platte gebracht, dann umbenannt (bei gesperrter Datei bis zu 25 Versuche).
 fn jpeg_schreiben(ziel: &Path, bild: &image::RgbImage) -> Result<(), String> {
-    let ordner = ziel.parent().ok_or("Zielpfad ohne Ordner")?;
-    fs::create_dir_all(ordner).map_err(|e| format!("Ordner {}: {e}", ordner.display()))?;
+    let ordner = ziel
+        .parent()
+        .ok_or(tr!("Zielpfad ohne Ordner", "Target path without folder"))?;
+    fs::create_dir_all(ordner)
+        .map_err(|e| trf!("Ordner {}: {e}", "Folder {}: {e}", ordner.display()))?;
     let zwischen = ordner.join(format!("~lesepult-{}.tmp", uuid::Uuid::new_v4().simple()));
     let ergebnis = (|| -> Result<(), String> {
         let datei = fs::File::create(&zwischen).map_err(|e| e.to_string())?;
@@ -370,7 +441,13 @@ fn jpeg_schreiben(ziel: &Path, bild: &image::RgbImage) -> Result<(), String> {
     if ergebnis.is_err() {
         let _ = fs::remove_file(&zwischen);
     }
-    ergebnis.map_err(|e| format!("Arbeitskopie {}: {e}", ziel.display()))
+    ergebnis.map_err(|e| {
+        trf!(
+            "Arbeitskopie {}: {e}",
+            "Working copy {}: {e}",
+            ziel.display()
+        )
+    })
 }
 
 /// Name der Datei unter [`Projekt::bilder`], die je Arbeitskopie festhält, mit welcher
@@ -485,7 +562,10 @@ enum Ausrichtung {
 }
 
 fn ungeprueft_text(grund: &str) -> String {
-    format!("Ob das Foto zur Drehung der Seite passt, ist nicht geprüft: {grund}")
+    trf!(
+        "Ob das Foto zur Drehung der Seite passt, ist nicht geprüft: {grund}",
+        "Whether the photo matches the rotation of the page has not been checked: {grund}"
+    )
 }
 
 /// `frist`: so lange höchstens auf das Original warten, wenn die Kopie notfalls ungeprüft
@@ -515,8 +595,9 @@ fn ausrichten_gesperrt(
     };
     match anlegen_gesperrt(p, s, pfad, if widerspricht { None } else { frist }) {
         Ok(_) => Ok(Ausrichtung::NeuGebaut),
-        Err(e) if widerspricht => Err(format!(
-            "Das Foto passt nicht zur Drehung der Seite und lässt sich nicht neu anlegen: {e}"
+        Err(e) if widerspricht => Err(trf!(
+            "Das Foto passt nicht zur Drehung der Seite und lässt sich nicht neu anlegen: {e}",
+            "The photo does not match the rotation of the page and cannot be created again: {e}"
         )),
         Err(e) => Ok(Ausrichtung::Ungeprueft(e)),
     }
@@ -557,7 +638,7 @@ fn lesen_gesperrt<T>(
     frist: Option<Duration>,
     lesen: impl FnOnce(&Path, Option<&str>) -> Result<T, String>,
 ) -> Result<T, String> {
-    let pfad = arbeitskopie_pfad(p, s).ok_or("Die Seite nennt keine Arbeitskopie.")?;
+    let pfad = arbeitskopie_pfad(p, s).ok_or_else(|| keine_kopie(s))?;
     let sperre = kopie_sperre(&pfad);
     let _g = sperre.lock().unwrap_or_else(|e| e.into_inner());
     match ausrichten_gesperrt(p, s, &pfad, frist)? {
@@ -582,7 +663,7 @@ fn umbenennen(von: &Path, nach: &Path) -> Result<(), String> {
 pub fn bild_laden(pfad: &Path) -> Result<RgbaImage, String> {
     image::open(pfad)
         .map(|b| b.to_rgba8())
-        .map_err(|e| format!("Bild {}: {e}", pfad.display()))
+        .map_err(|e| trf!("Bild {}: {e}", "Image {}: {e}", pfad.display()))
 }
 
 /// Lädt ein Bild für die Foto-Ansicht: wie [`bild_laden`], aber ist eine Seite länger
@@ -627,7 +708,13 @@ fn seitenflaeche_gesperrt(p: &Projekt, pfad: &Path) -> Result<[f64; 4], String> 
     // Stand in ns (Fix-Runde 25n, M2: Drehen und Rückgängig in derselben Sekunde)
     let stand = fs::metadata(&pfad)
         .and_then(|m| m.modified())
-        .map_err(|e| format!("Arbeitskopie {}: {e}", pfad.display()))?
+        .map_err(|e| {
+            trf!(
+                "Arbeitskopie {}: {e}",
+                "Working copy {}: {e}",
+                pfad.display()
+            )
+        })?
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as u64);
     let schluessel = pfad
@@ -652,11 +739,15 @@ fn seitenflaeche_gesperrt(p: &Projekt, pfad: &Path) -> Result<[f64; 4], String> 
         return Ok(k);
     }
     let grau = image::open(&pfad)
-        .map_err(|e| format!("Bild {}: {e}", pfad.display()))?
+        .map_err(|e| trf!("Bild {}: {e}", "Image {}: {e}", pfad.display()))?
         .to_luma8();
     let k = crate::layout::seitenflaeche(&grau);
     if k.iter().any(|v| !v.is_finite()) {
-        return Err("Die Seitenfläche ließ sich nicht bestimmen".into());
+        return Err(tr!(
+            "Die Seitenfläche ließ sich nicht bestimmen",
+            "The page area could not be determined"
+        )
+        .into());
     }
     alle.insert(
         schluessel,
@@ -676,7 +767,9 @@ fn kasten_lesen(v: &Value) -> Option<[f64; 4]> {
 
 /// Schreibt JSON atomar: Zwischendatei im selben Ordner, auf die Platte gebracht, umbenannt.
 fn json_atomar(ziel: &Path, wert: &Value) -> Result<(), String> {
-    let ordner = ziel.parent().ok_or("Zielpfad ohne Ordner")?;
+    let ordner = ziel
+        .parent()
+        .ok_or(tr!("Zielpfad ohne Ordner", "Target path without folder"))?;
     fs::create_dir_all(ordner).map_err(|e| e.to_string())?;
     let zwischen = ordner.join(format!("~lesepult-{}.tmp", uuid::Uuid::new_v4().simple()));
     let ergebnis = (|| -> Result<(), String> {

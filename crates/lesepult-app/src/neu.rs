@@ -32,10 +32,15 @@ use crate::seiten::anzahl;
 use crate::task::blockierend_ergebnis;
 
 /// Meldung, wenn schon etwas läuft.
-pub const LAEUFT_SCHON: &str = "Es läuft schon eine Arbeit – bitte erst abwarten oder abbrechen.";
+pub const LAEUFT_SCHON: sprache::Wort = sprache::Wort::neu(
+    "Es läuft schon eine Arbeit – bitte erst abwarten oder abbrechen.",
+    "Something is already running – please wait for it or cancel it first.",
+);
 /// Meldung nach der Wahl eines Fotoordners ohne passendes Foto.
-pub const KEIN_FOTO_PASST: &str =
-    "In diesem Ordner liegt keins der Fotos dieses Projekts. Der bisherige Fotoordner bleibt.";
+pub const KEIN_FOTO_PASST: sprache::Wort = sprache::Wort::neu(
+    "In diesem Ordner liegt keins der Fotos dieses Projekts. Der bisherige Fotoordner bleibt.",
+    "None of this project’s photos are in this folder. The previous photo folder stays.",
+);
 /// Das Prüfen der Angaben (Ordner durchsehen) darf länger dauern als eine Datei.
 pub(crate) const PRUEF_FRIST: Duration = Duration::from_secs(60);
 /// So viele Seiten werden mit einem neuen Fotoordner verglichen.
@@ -237,7 +242,7 @@ impl App {
         danach: impl Fn(Result<T, String>) -> Message + Send + 'static,
     ) -> Task<Message> {
         if self.lauf.is_some() {
-            self.melden(LAEUFT_SCHON, false, None);
+            self.melden(LAEUFT_SCHON.t(), false, None);
             return Task::none();
         }
         self.lauf_nr += 1;
@@ -323,7 +328,7 @@ impl App {
         match n {
             N::Zeigen => {
                 if self.lauf.is_some() {
-                    self.melden(LAEUFT_SCHON, false, None);
+                    self.melden(LAEUFT_SCHON.t(), false, None);
                     return Task::none();
                 }
                 self.dialog_zeigen(Dialog::NeuesProjekt(Box::new(NeuDialog {
@@ -344,9 +349,14 @@ impl App {
             }
             N::FotosWaehlen => {
                 let start = self.neu_dialog().and_then(|d| d.fotos.clone());
-                return ordnerwahl("Ordner mit den Fotos wählen", start, |p| {
-                    Message::Neu(N::FotosGewaehlt(p))
-                });
+                return ordnerwahl(
+                    tr!(
+                        "Ordner mit den Fotos wählen",
+                        "Choose the folder with the photos"
+                    ),
+                    start,
+                    |p| Message::Neu(N::FotosGewaehlt(p)),
+                );
             }
             N::FotosGewaehlt(Some(p)) => {
                 if let Some(d) = self.neu_dialog() {
@@ -365,9 +375,14 @@ impl App {
                     .neu_dialog()
                     .and_then(|d| d.daten())
                     .and_then(|p| p.parent().map(Path::to_path_buf));
-                return ordnerwahl("Wo soll der Ordner der Abschriften liegen?", start, |p| {
-                    Message::Neu(N::AblageGewaehlt(p))
-                });
+                return ordnerwahl(
+                    tr!(
+                        "Wo soll der Ordner der Abschriften liegen?",
+                        "Where should the folder for the transcriptions go?"
+                    ),
+                    start,
+                    |p| Message::Neu(N::AblageGewaehlt(p)),
+                );
             }
             N::AblageGewaehlt(Some(p)) => {
                 if let Some(d) = self.neu_dialog() {
@@ -394,10 +409,17 @@ impl App {
                 self.lauf_fertig();
                 match ergebnis {
                     Ok(b) => {
-                        self.bericht_zeigen(bericht("Neue Fotos eingelesen", &b));
+                        self.bericht_zeigen(bericht(
+                            tr!("Neue Fotos eingelesen", "New photos imported"),
+                            &b,
+                        ));
                         return self.seiten_nachlesen(tab);
                     }
-                    Err(e) => self.melden(format!("Fotos nicht eingelesen: {e}"), true, None),
+                    Err(e) => self.melden(
+                        trf!("Fotos nicht eingelesen: {e}", "Photos not imported: {e}"),
+                        true,
+                        None,
+                    ),
                 }
             }
             N::SeitenGefunden(tab, Ok(dateien)) => {
@@ -407,16 +429,28 @@ impl App {
                 }
             }
             N::SeitenGefunden(_, Err(e)) => {
-                self.melden(format!("Neue Seiten nicht gefunden: {e}"), true, None);
+                self.melden(
+                    trf!(
+                        "Neue Seiten nicht gefunden: {e}",
+                        "New pages not found: {e}"
+                    ),
+                    true,
+                    None,
+                );
             }
             N::OrdnerWaehlen => {
                 let Some(t) = self.projekt() else {
                     return Task::none();
                 };
                 let (tab, start) = (t.id, t.projekt.fotos.clone());
-                return ordnerwahl("Ordner mit den Fotos dieses Projekts wählen", start, {
-                    move |p| Message::Neu(N::OrdnerGewaehlt(tab, p))
-                });
+                return ordnerwahl(
+                    tr!(
+                        "Ordner mit den Fotos dieses Projekts wählen",
+                        "Choose the folder with this project’s photos"
+                    ),
+                    start,
+                    move |p| Message::Neu(N::OrdnerGewaehlt(tab, p)),
+                );
             }
             N::OrdnerGewaehlt(_, None) => {}
             N::OrdnerGewaehlt(tab, Some(ordner)) => {
@@ -439,7 +473,13 @@ impl App {
                             }
                             fotoordner_finden(&p, &proben, &ordner)
                         })
-                        .map_err(|_| "Der Speicherort antwortet nicht.".to_string())
+                        .map_err(|_| {
+                            tr!(
+                                "Der Speicherort antwortet nicht.",
+                                "The storage location is not responding."
+                            )
+                            .to_string()
+                        })
                     }),
                     move |r| Message::Neu(N::OrdnerGeprueft(tab, nr, r)),
                 );
@@ -483,7 +523,13 @@ impl App {
             }
         };
         let (Some(fotos), Some(daten)) = (d.fotos.clone(), d.daten()) else {
-            d.fehler = Some("Bitte einen Fotoordner wählen.".into());
+            d.fehler = Some(
+                tr!(
+                    "Bitte einen Fotoordner wählen.",
+                    "Please choose a photo folder."
+                )
+                .into(),
+            );
             return Task::none();
         };
         d.fehler = None;
@@ -504,7 +550,13 @@ impl App {
                     };
                     anlegen::vorpruefen(&a, &bekannt).map(|l| Box::new((a, l)))
                 })
-                .map_err(|_| "Der Speicherort antwortet nicht.".to_string())?
+                .map_err(|_| {
+                    tr!(
+                        "Der Speicherort antwortet nicht.",
+                        "The storage location is not responding."
+                    )
+                    .to_string()
+                })?
             }),
             move |r| Message::Neu(NeuNachricht::Geprueft(nr, r)),
         )
@@ -531,11 +583,11 @@ impl App {
         let arbeit = self
             .arbeit_wurzel
             .join(a.daten.file_name().unwrap_or_default());
-        let titel = format!("„{}“ wird angelegt", a.name);
+        let titel = trf!("„{}“ wird angelegt", "Creating “{}”", a.name);
         let (daten, fotos) = (a.daten.clone(), a.fotos.clone());
         self.lauf_starten(
             titel,
-            "Fotos",
+            tr!("Fotos", "Photos"),
             move |abbrechen, stand| {
                 anlegen::anlegen(&a, &liste, &arbeit, frist, abbrechen, stand)
                     .map(|b| (kanonisch(&a.daten), b))
@@ -560,16 +612,23 @@ impl App {
         let b = match ergebnis {
             Ok(b) => b,
             Err(e) => {
-                self.melden(format!("Projekt nicht angelegt: {e}"), true, None);
+                self.melden(
+                    trf!("Projekt nicht angelegt: {e}", "Project not created: {e}"),
+                    true,
+                    None,
+                );
                 return Task::none();
             }
         };
         if b.angelegt + b.vorhanden == 0 {
-            self.bericht_zeigen(bericht("Es wurde kein Projekt angelegt", &b));
+            self.bericht_zeigen(bericht(
+                tr!("Es wurde kein Projekt angelegt", "No project was created"),
+                &b,
+            ));
             return Task::none();
         }
         self.einstellungen.fotoordner_merken(&daten, fotos.clone());
-        self.bericht_zeigen(bericht("Projekt angelegt", &b));
+        self.bericht_zeigen(bericht(tr!("Projekt angelegt", "Project created"), &b));
         let gespeichert = self.einstellungen_speichern();
         // Zweiter Lauf bei offenem Projekt: Der Tab bekommt Fotoordner und neue Seiten.
         let offen = self.tabs.iter_mut().find_map(|t| match t {
@@ -597,16 +656,26 @@ impl App {
             return self.neu_nachricht(NeuNachricht::OrdnerWaehlen);
         };
         self.lauf_starten(
-            "Neue Fotos werden eingelesen".into(),
-            "Fotos",
+            tr!("Neue Fotos werden eingelesen", "Importing new photos").into(),
+            tr!("Fotos", "Photos"),
             move |abbrechen, stand| {
                 let liste = mit_frist_ergebnis(frist.max(PRUEF_FRIST), move || {
                     if !fotos.is_dir() {
-                        return Err(format!("Fotoordner nicht gefunden: {}", fotos.display()));
+                        return Err(trf!(
+                            "Fotoordner nicht gefunden: {}",
+                            "Photo folder not found: {}",
+                            fotos.display()
+                        ));
                     }
                     anlegen::fotos_finden(&fotos)
                 })
-                .map_err(|_| "Der Speicherort antwortet nicht.".to_string())??;
+                .map_err(|_| {
+                    tr!(
+                        "Der Speicherort antwortet nicht.",
+                        "The storage location is not responding."
+                    )
+                    .to_string()
+                })??;
                 Ok(anlegen::einlesen(&p, &liste, frist, abbrechen, stand))
             },
             move |r| Message::Neu(NeuNachricht::Eingelesen(tab, r)),
@@ -625,7 +694,13 @@ impl App {
                 mit_frist_ergebnis(frist, move || {
                     ort::seitendateien(&p).map_err(|e| e.to_string())
                 })
-                .map_err(|_| "Der Speicherort antwortet nicht.".to_string())?
+                .map_err(|_| {
+                    tr!(
+                        "Der Speicherort antwortet nicht.",
+                        "The storage location is not responding."
+                    )
+                    .to_string()
+                })?
             }),
             move |r| Message::Neu(NeuNachricht::SeitenGefunden(tab, r)),
         )
@@ -640,17 +715,24 @@ impl App {
             Ok(Some(o)) => o,
             Ok(None) => {
                 self.melden(
-                    KEIN_FOTO_PASST,
+                    KEIN_FOTO_PASST.t(),
                     true,
                     Some((
-                        "Anderen wählen …",
+                        tr!("Anderen wählen …", "Choose another …"),
                         Message::Neu(NeuNachricht::OrdnerWaehlen),
                     )),
                 );
                 return Task::none();
             }
             Err(e) => {
-                self.melden(format!("Fotoordner nicht geprüft: {e}"), true, None);
+                self.melden(
+                    trf!(
+                        "Fotoordner nicht geprüft: {e}",
+                        "Photo folder not checked: {e}"
+                    ),
+                    true,
+                    None,
+                );
                 return Task::none();
             }
         };
@@ -667,15 +749,15 @@ impl App {
         self.einstellungen.fotoordner_merken(&daten, ordner.clone());
         self.melden(
             if gefunden < gesucht {
-                format!(
-                    "Fotoordner: {} – nur {gefunden} von {gesucht} geprüften Fotos gefunden. Ist es der richtige?",
+                trf!(
+                    "Fotoordner: {} – nur {gefunden} von {gesucht} geprüften Fotos gefunden. Ist es der richtige?", "Photo folder: {} – only {gefunden} of {gesucht} checked photos found. Is it the right one?",
                     ordner.display()
                 )
             } else {
-                format!("Fotoordner: {}", ordner.display())
+                trf!("Fotoordner: {}", "Photo folder: {}", ordner.display())
             },
             false,
-            Some(("Im Ordner zeigen", Message::ImOrdnerZeigen(ordner))),
+            Some((tr!("Im Ordner zeigen", "Show in folder"), Message::ImOrdnerZeigen(ordner))),
         );
         let mut tasks = vec![self.einstellungen_speichern(), self.karten_vorschauen(tab)];
         if let Some(rel) = gewaehlt {
@@ -694,48 +776,69 @@ fn bericht(titel: &str, b: &anlegen::Bericht) -> Bericht {
     if b.abgebrochen {
         saetze.push(
             if b.angelegt + b.vorhanden > 0 {
-                "Abgebrochen. Mit „Neue Fotos einlesen“ in der Seitenübersicht geht es weiter."
+                tr!(
+                    "Abgebrochen. Mit „Neue Fotos einlesen“ in der Seitenübersicht geht es weiter.",
+                    "Cancelled. Continue with “Import new photos” in the page overview."
+                )
             } else {
-                "Abgebrochen, bevor eine Seite fertig war."
+                tr!(
+                    "Abgebrochen, bevor eine Seite fertig war.",
+                    "Cancelled before a page was finished."
+                )
             }
             .into(),
         );
     }
     if b.angelegt > 0 {
-        saetze.push(format!(
+        saetze.push(trf!(
             "{} angelegt.",
-            anzahl(b.angelegt, "Seite", "Seiten")
+            "{} created.",
+            anzahl(b.angelegt, tr!("Seite", "page"), tr!("Seiten", "pages"))
         ));
     } else if b.fehler.is_empty() && !b.abgebrochen && b.vorhanden > 0 {
-        saetze.push("Keine neuen Fotos: Zu jedem Foto gibt es schon eine Seite.".into());
+        saetze.push(
+            tr!(
+                "Keine neuen Fotos: Zu jedem Foto gibt es schon eine Seite.",
+                "No new photos: every photo already has a page."
+            )
+            .into(),
+        );
     }
     if b.vorhanden > 0 && b.angelegt > 0 {
-        saetze.push(format!(
+        saetze.push(trf!(
             "{} gab es schon; sie sind unverändert.",
-            anzahl(b.vorhanden, "Seite", "Seiten")
+            "{} already existed and stayed unchanged.",
+            anzahl(b.vorhanden, tr!("Seite", "page"), tr!("Seiten", "pages"))
         ));
     }
     if !b.ohne_zeilen.is_empty() {
-        saetze.push(format!(
+        saetze.push(trf!(
             "In {} wurde keine Schrift gefunden ({}).",
-            anzahl(b.ohne_zeilen.len(), "Foto", "Fotos"),
+            "No writing was found in {} ({}).",
+            anzahl(
+                b.ohne_zeilen.len(),
+                tr!("Foto", "photo"),
+                tr!("Fotos", "photos")
+            ),
             einige(&b.ohne_zeilen, 3)
         ));
     }
     if !b.fremd.is_empty() {
-        saetze.push(format!(
+        saetze.push(trf!(
             "{} nicht lesbar (nur JPG und PNG gehen): {}.",
-            anzahl(b.fremd.len(), "Datei", "Dateien"),
+            "{} not readable (only JPG and PNG work): {}.",
+            anzahl(b.fremd.len(), tr!("Datei", "file"), tr!("Dateien", "files")),
             einige(&b.fremd, 3)
         ));
     }
     if !b.fehler.is_empty() {
-        saetze.push(format!(
+        saetze.push(trf!(
             "{} nicht geklappt:",
+            "{} failed:",
             if b.fehler.len() == 1 {
-                "1-mal hat es".into()
+                tr!("1-mal hat es", "1 photo").into()
             } else {
-                format!("{}-mal hat es", b.fehler.len())
+                trf!("{}-mal hat es", "{} photos", b.fehler.len())
             }
         ));
     }
@@ -777,7 +880,7 @@ pub(crate) fn ordner_zeile<'a>(
     };
     row![
         column![t(name), wo].spacing(4).width(Length::Fill),
-        knopf("Wählen …", wahl, false),
+        knopf(tr!("Wählen …", "Choose …"), wahl, false),
     ]
     .spacing(12)
     .align_y(Alignment::Center)
@@ -800,28 +903,28 @@ pub fn dialog(d: &NeuDialog) -> Element<'_, Message> {
     };
     let doppel = row![
         hinweis(
-            t("Doppelseiten"),
-            "Zeigt ein Foto zwei Buchseiten? „Erkennen“ entscheidet bei jedem Foto nach dem Schatten in der Mitte."
+            t(tr!("Doppelseiten", "Double pages")),
+            tr!("Zeigt ein Foto zwei Buchseiten? „Erkennen“ entscheidet bei jedem Foto nach dem Schatten in der Mitte.", "Does a photo show two pages of a book? “Detect” decides for each photo by the shadow in the middle.")
         ),
         space().width(Length::Fill),
-        wahl("Erkennen", Doppelseiten::Auto),
-        wahl("Ja", Doppelseiten::An),
-        wahl("Nein", Doppelseiten::Aus),
+        wahl(tr!("Erkennen", "Detect"), Doppelseiten::Auto),
+        wahl(tr!("Ja", "Yes"), Doppelseiten::An),
+        wahl(tr!("Nein", "No"), Doppelseiten::Aus),
     ]
     .spacing(6)
     .align_y(Alignment::Center);
     let mut inhalt = Column::new()
         .spacing(16)
         .push(ordner_zeile(
-            "Fotoordner",
+            tr!("Fotoordner", "Photo folder"),
             d.fotos.clone(),
-            "noch nicht gewählt",
+            tr!("noch nicht gewählt", "not chosen yet"),
             frei.then(|| n(NeuNachricht::FotosWaehlen)),
         ))
         .push(
             column![
-                t("Name"),
-                text_input("z. B. Tagebuch 1899", &d.name)
+                t(tr!("Name", "Name")),
+                text_input(tr!("z. B. Tagebuch 1899", "e.g. Diary 1899"), &d.name)
                     .on_input_maybe(
                         frei.then_some(|s| Message::Neu(NeuNachricht::Name(s)))
                     )
@@ -833,37 +936,47 @@ pub fn dialog(d: &NeuDialog) -> Element<'_, Message> {
             .spacing(4),
         )
         .push(ordner_zeile(
-            "Abschriften in",
+            tr!("Abschriften in", "Transcriptions in"),
             d.daten(),
-            "neben dem Fotoordner",
+            tr!("neben dem Fotoordner", "next to the photo folder"),
             (frei && d.fotos.is_some()).then(|| n(NeuNachricht::AblageWaehlen)),
         ))
         .push(doppel)
         .push(hinweis(
             checkbox(d.diktat)
-                .label("Diktat (sprechen statt tippen)")
+                .label(tr!("Diktat (sprechen statt tippen)", "Dictation (speak instead of typing, German)"))
                 .size(15)
                 .text_size(13)
                 .style(stil::kaestchen)
                 .on_toggle_maybe(frei.then_some(|b| Message::Neu(NeuNachricht::Diktat(b)))),
-            "Zeigt in „Abschreiben“ das Mikrofon",
+            tr!("Zeigt in „Abschreiben“ das Mikrofon", "Shows the microphone in “Transcribe”"),
         ))
         .push(klein(
-            "Je Foto entsteht eine Seite mit den erkannten Zeilen, noch ohne Text. Die Fotos bleiben unverändert.",
+            tr!("Je Foto entsteht eine Seite mit den erkannten Zeilen, noch ohne Text. Die Fotos bleiben unverändert.", "Every photo becomes a page with the detected lines, still without text. The photos stay unchanged."),
         ));
     if !frei {
-        inhalt = inhalt.push(t("Ordner wird durchgesehen …").style(stil::text2));
+        inhalt = inhalt.push(
+            t(tr!(
+                "Ordner wird durchgesehen …",
+                "Looking through the folder …"
+            ))
+            .style(stil::text2),
+        );
     }
     inhalt = inhalt.push(fehlertext(d.fehler.as_ref()));
     let bereit = frei && d.fotos.is_some() && !d.name.trim().is_empty();
     gestalt::dialog(
-        "Neues Projekt",
+        tr!("Neues Projekt", "New project"),
         None,
         inhalt.into(),
         vec![
-            knopf("Abbrechen", Some(Message::MenueSchliessen), false),
             knopf(
-                "Projekt anlegen",
+                tr!("Abbrechen", "Cancel"),
+                Some(Message::MenueSchliessen),
+                false,
+            ),
+            knopf(
+                tr!("Projekt anlegen", "Create project"),
                 bereit.then(|| n(NeuNachricht::Anlegen)),
                 true,
             ),
@@ -881,12 +994,12 @@ pub fn lauf_dialog(app: &App) -> Element<'_, Message> {
     let halt = l.abbrechen.load(Ordering::Relaxed);
     let (fertig, gesamt) = l.stand;
     let was = if halt {
-        "Wird abgebrochen … Antwortet der Speicherort nicht, kannst du diese Anzeige ausblenden."
+        tr!("Wird abgebrochen … Antwortet der Speicherort nicht, kannst du diese Anzeige ausblenden.", "Cancelling … If the storage location is not responding, you can hide this display.")
             .to_string()
     } else if gesamt == 0 {
-        "Wird vorbereitet …".into()
+        tr!("Wird vorbereitet …", "Preparing …").into()
     } else {
-        format!("{fertig} von {gesamt} {}", l.was)
+        trf!("{fertig} von {gesamt} {}", "{fertig} of {gesamt} {}", l.was)
     };
     gestalt::dialog(
         &l.titel,
@@ -901,13 +1014,13 @@ pub fn lauf_dialog(app: &App) -> Element<'_, Message> {
         .into(),
         vec![if halt {
             knopf(
-                "Ausblenden",
+                tr!("Ausblenden", "Hide"),
                 Some(Message::Neu(NeuNachricht::Ausblenden)),
                 false,
             )
         } else {
             knopf(
-                "Abbrechen",
+                tr!("Abbrechen", "Cancel"),
                 Some(Message::Neu(NeuNachricht::Abbrechen)),
                 false,
             )
@@ -940,11 +1053,11 @@ pub fn bericht_dialog(b: &Bericht) -> Element<'_, Message> {
     let mut knoepfe = Vec::new();
     if let Some(o) = &b.ordner {
         knoepfe.push(knopf(
-            "Im Ordner zeigen",
+            tr!("Im Ordner zeigen", "Show in folder"),
             Some(Message::ImOrdnerZeigen(o.clone())),
             false,
         ));
     }
-    knoepfe.push(knopf("Schließen", Some(zu.clone()), true));
+    knoepfe.push(knopf(tr!("Schließen", "Close"), Some(zu.clone()), true));
     gestalt::dialog(&b.titel, None, inhalt.into(), knoepfe, 520.0, zu)
 }

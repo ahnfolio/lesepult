@@ -8,13 +8,15 @@ use iced::{Alignment, Element, Length, Padding};
 use crate::aktualisierung::AktualisierungNachricht;
 use crate::app::{App, Dialog, Meldung, Menue, Message, Workspace};
 use crate::bildspeicher::Bildspeicher;
+use crate::eintragsarten::ArtenNachricht;
 use crate::felder_werkzeug::FeldNachricht;
 use crate::inspektor::InspektorNachricht;
 use crate::layout_vorschau::VorschauNachricht;
 use crate::projekt::ProjektTab;
 use crate::spiegelseite::SpiegelNachricht;
 use crate::{hilfe, konflikt, pruefen, seiten, speicherdienst};
-use gestalt::{hinweis, linie, pfad, stil, symbol, t};
+use gestalt::menue::eintrag;
+use gestalt::{linie, pfad, stil, symbol, t};
 
 /// Höhe der Titelzeile ([`crate::titel`]).
 pub(crate) const LEISTE_HOEHE: f32 = crate::titel::HOEHE;
@@ -57,7 +59,7 @@ pub fn einstellungen_kaputt(text: &str, ordner: Option<PathBuf>) -> Element<'_, 
         .push(t(text).width(Length::Fill));
     if let Some(o) = ordner {
         zeile = zeile.push(
-            button(t("Im Ordner zeigen"))
+            button(t(tr!("Im Ordner zeigen", "Show in folder")))
                 .padding([4, 12])
                 .style(stil::knopf)
                 .on_press(Message::ImOrdnerZeigen(o)),
@@ -84,98 +86,80 @@ pub fn workspace<'a>(
     }
 }
 
-/// Eintrag eines aufgeklappten Menüs: Symbol, Titel, Kürzel rechts (wie im Menü des
-/// Systems); die Erklärung nur als Tooltip.
-fn eintrag<'a>(
-    titel: &'static str,
-    erklaerung: Option<&'a str>,
-    kuerzel: &'static str,
-    nachricht: Option<Message>,
-    symbol_pfad: Option<&'static str>,
-    aktiv: bool,
-) -> Element<'a, Message> {
-    let mut zeile = Row::new().spacing(10).align_y(Alignment::Center);
-    if let Some(p) = symbol_pfad {
-        let farbe = if nachricht.is_some() {
-            stil::BLAU
-        } else {
-            stil::RAND
-        };
-        zeile = zeile.push(symbol(p, 18.0, farbe));
-    }
-    zeile = zeile.push(t(titel).width(Length::Fill)).push(
-        text(kuerzel)
-            .size(11)
-            .font(stil::MONO)
-            .style(stil::gedaempft),
-    );
-    let knopf = button(zeile)
-        .padding([8, 12])
-        .width(Length::Fill)
-        .style(if aktiv {
-            stil::flach_aktiv
-        } else {
-            stil::flach
-        })
-        .on_press_maybe(nachricht);
-    match erklaerung {
-        Some(e) => hinweis(knopf, e),
-        None => knopf.into(),
-    }
-}
-
 /// Bearbeiten › „Zeile“ (Task 25a): Überschrift und die Befehle für die gewählte Zeile.
 fn zeile_menue<'a>(offen: bool) -> Element<'a, Message> {
     let befehle: [(&'static str, &'static str, &'static str, Message); 7] = [
         (
-            "Zeile darüber",
-            "Neue leere Zeile über der gewählten",
+            tr!("Zeile darüber", "Line above"),
+            tr!(
+                "Neue leere Zeile über der gewählten",
+                "New empty line above the selected one"
+            ),
             "",
             Message::ZeileDarueber,
         ),
         (
-            "Zeile darunter",
-            "Neue leere Zeile unter der gewählten",
+            tr!("Zeile darunter", "Line below"),
+            tr!(
+                "Neue leere Zeile unter der gewählten",
+                "New empty line below the selected one"
+            ),
             "",
             Message::ZeileDarunter,
         ),
         (
-            "Zeile teilen",
-            "Am ersten Tabulator; im Feld an der Schreibmarke, im Foto mit Cmd/Strg+Klick in den Kasten (Taste l)",
-            hilfe::taste(hilfe::ZEILE_TEILEN),
+            tr!("Zeile teilen", "Split line"),
+            tr!(
+                "Am ersten Tabulator; im Feld an der Schreibmarke, im Foto mit Cmd/Strg+Klick in den Kasten (Taste l)",
+                "At the first tab; in the field at the cursor, in the photo with Cmd/Ctrl+click into the box (key l)"
+            ),
+            hilfe::taste(hilfe::ZEILE_TEILEN.t()),
             Message::ZeileTeilen,
         ),
         (
-            "Mit nächster zusammenführen",
-            "Die nächste Zeile mit Tabulator anhängen",
+            tr!("Mit nächster zusammenführen", "Merge with next"),
+            tr!(
+                "Die nächste Zeile mit Tabulator anhängen",
+                "Append the next line with a tab"
+            ),
             "",
             Message::ZeilenZusammenfuehren,
         ),
         (
-            "Nach oben",
-            "In der Lesereihenfolge nach oben, die Lage bleibt",
-            hilfe::taste_nr(hilfe::ZEILE_VERSCHIEBEN, 0),
+            tr!("Nach oben", "Move up"),
+            tr!(
+                "In der Lesereihenfolge nach oben, die Lage bleibt",
+                "Up in the reading order, the position stays"
+            ),
+            hilfe::taste_nr(hilfe::ZEILE_VERSCHIEBEN.t(), 0),
             Message::ZeileNachOben,
         ),
         (
-            "Nach unten",
-            "In der Lesereihenfolge nach unten, die Lage bleibt",
-            hilfe::taste_nr(hilfe::ZEILE_VERSCHIEBEN, 1),
+            tr!("Nach unten", "Move down"),
+            tr!(
+                "In der Lesereihenfolge nach unten, die Lage bleibt",
+                "Down in the reading order, the position stays"
+            ),
+            hilfe::taste_nr(hilfe::ZEILE_VERSCHIEBEN.t(), 1),
             Message::ZeileNachUnten,
         ),
         (
-            "Zeile löschen",
-            "Eine Zeile mit Text erst nach Rückfrage",
-            hilfe::taste_nr(hilfe::ZEILE_LOESCHEN, 0),
+            tr!("Zeile löschen", "Delete line"),
+            tr!(
+                "Eine Zeile mit Text erst nach Rückfrage",
+                "A line with text only after asking"
+            ),
+            hilfe::taste_nr(hilfe::ZEILE_LOESCHEN.t(), 0),
             Message::ZeileLoeschen,
         ),
     ];
     befehle
         .into_iter()
         .fold(
-            Column::new()
-                .spacing(2)
-                .push(container(text("Zeile").size(11).style(stil::gedaempft)).padding([2, 12])),
+            Column::new().spacing(2).push(
+                container(text(tr!("Zeile", "Line")).size(11).style(stil::gedaempft))
+                    .padding([2, 12]),
+            ),
             |spalte, (titel, tipp, taste, m)| {
                 spalte.push(eintrag(
                     titel,
@@ -196,9 +180,9 @@ fn felder_eintrag(projekt: Option<&ProjektTab>) -> Element<'_, Message> {
     let offen = projekt.is_some_and(|p| p.offen.is_some() && p.workspace.mit_seite());
     let grund = projekt.and_then(crate::felder_werkzeug::sperrgrund);
     eintrag(
-        crate::layout_vorschau::ERKENNEN_TEXT,
+        crate::layout_vorschau::ERKENNEN_TEXT.t(),
         Some(grund.unwrap_or(
-            "Blöcke und Zeilen im Foto erkennen – erst eine Vorschau, übernommen wird nur auf Wunsch",
+            tr!("Blöcke und Zeilen im Foto erkennen – erst eine Vorschau, übernommen wird nur auf Wunsch", "Detect blocks and lines in the photo – a preview first, applied only if you want"),
         )),
         "",
         (offen && grund.is_none()).then_some(Message::Vorschau(VorschauNachricht::Erkennen)),
@@ -259,17 +243,17 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                 LEISTE_HOEHE,
                 column![
                     eintrag(
-                        "Rückgängig",
+                        tr!("Rückgängig", "Undo"),
                         zurueck,
-                        hilfe::taste(hilfe::RUECKGAENGIG),
+                        hilfe::taste(hilfe::RUECKGAENGIG.t()),
                         zurueck.map(|_| Message::Rueckgaengig),
                         None,
                         false
                     ),
                     eintrag(
-                        "Wiederholen",
+                        tr!("Wiederholen", "Redo"),
                         vor,
-                        hilfe::taste_nr(hilfe::WIEDERHOLEN, 0),
+                        hilfe::taste_nr(hilfe::WIEDERHOLEN.t(), 0),
                         vor.map(|_| Message::Wiederholen),
                         None,
                         false
@@ -278,11 +262,21 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                     zeile_menue(offen),
                     linie(),
                     felder_eintrag(projekt),
+                    eintrag(
+                        crate::eintragsarten::MENUE_TEXT.t(),
+                        Some(tr!("Welche Angaben zu Personen, Häusern und anderem du festhältst", "Which details about people, houses and more you record")),
+                        "",
+                        projekt
+                            .is_some_and(crate::eintragsarten::moeglich)
+                            .then_some(Message::Eintragsarten(ArtenNachricht::Oeffnen)),
+                        None,
+                        false,
+                    ),
                     linie(),
                     eintrag(
-                        "Suchen",
-                        Some("In allen Seiten des Projekts"),
-                        hilfe::taste_nr(hilfe::SUCHEN, 1),
+                        tr!("Suchen", "Search"),
+                        Some(tr!("In allen Seiten des Projekts", "In all pages of the project")),
+                        hilfe::taste_nr(hilfe::SUCHEN.t(), 1),
                         offen.then_some(Message::SucheFokus),
                         Some(pfad::LUPE),
                         false
@@ -298,24 +292,24 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
             ws_eintraege(false)
                 .push(linie())
                 .push(eintrag(
-                    "Markierungen",
-                    Some("Marken der unsicheren Stellen im Foto"),
+                    tr!("Markierungen", "Markers"),
+                    Some(tr!("Marken der unsicheren Stellen im Foto", "Marks of the unclear passages in the photo")),
                     "",
                     offen.then_some(Message::MarkenUmschalten),
                     None,
                     false,
                 ))
                 .push(eintrag(
-                    "Gekoppelt",
-                    Some("Foto und Abschrift folgen einander"),
+                    tr!("Gekoppelt", "Linked"),
+                    Some(tr!("Foto und Abschrift folgen einander", "Photo and transcription follow each other")),
                     "",
                     offen.then_some(Message::KopplungUmschalten),
                     None,
                     false,
                 ))
                 .push(eintrag(
-                    "Einpassen",
-                    Some("Foto in der Breite einpassen"),
+                    tr!("Einpassen", "Fit"),
+                    Some(tr!("Foto in der Breite einpassen", "Fit the width of the photo")),
                     "",
                     offen.then_some(Message::FotoEinpassen),
                     Some(pfad::GANZ),
@@ -323,49 +317,49 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                 ))
                 .push(linie())
                 .push(eintrag(
-                    "Spiegelseite / Liste",
-                    Some("Abschrift an ihrer Stelle oder als Liste"),
+                    tr!("Spiegelseite / Liste", "Facing page / list"),
+                    Some(tr!("Abschrift an ihrer Stelle oder als Liste", "Transcription in its place or as a list")),
                     "",
                     offen.then_some(Message::Spiegel(SpiegelNachricht::Umschalten)),
                     None,
                     false,
                 ))
                 .push(eintrag(
-                    "Foto durchscheinen",
-                    Some("Foto blass hinter der Spiegelseite"),
+                    tr!("Foto durchscheinen", "Show photo through text"),
+                    Some(tr!("Foto blass hinter der Spiegelseite", "Photo faintly behind the facing page")),
                     "",
                     offen.then_some(Message::Spiegel(SpiegelNachricht::Durchscheinen)),
                     None,
                     false,
                 ))
                 .push(eintrag(
-                    "Unterlage ausblenden",
-                    Some("Tisch, Tuch und Nachbarseiten im Foto blass überdecken"),
+                    tr!("Unterlage ausblenden", "Hide background"),
+                    Some(tr!("Tisch, Tuch und Nachbarseiten im Foto blass überdecken", "Cover table, cloth and neighbouring pages in the photo")),
                     "",
                     offen.then_some(Message::UnterlageUmschalten),
                     None,
                     false,
                 ))
                 .push(eintrag(
-                    "Felder und Zeilen im Foto",
-                    Some("Bleiben zu sehen, auch ohne Werkzeug"),
-                    hilfe::taste(hilfe::FELDER),
+                    tr!("Felder und Zeilen im Foto", "Regions and lines in the photo"),
+                    Some(tr!("Bleiben zu sehen, auch ohne Werkzeug", "Stay visible, even without a tool")),
+                    hilfe::taste(hilfe::FELDER.t()),
                     offen.then_some(Message::Feld(FeldNachricht::ZeigenUmschalten)),
                     None,
                     false,
                 ))
                 .push(linie())
                 .push(eintrag(
-                    "Inspektor in „Abschreiben“",
-                    Some(crate::inspektor::WERKZEUG_TIPP),
+                    tr!("Inspektor in „Abschreiben“", "Inspector in “Transcribe”"),
+                    Some(crate::inspektor::WERKZEUG_TIPP.t()),
                     "",
                     offen.then_some(Message::Inspektor(InspektorNachricht::Umschalten)),
                     None,
                     false,
                 ))
                 .push(eintrag(
-                    "Nachschlagen",
-                    Some("Reiter „Nachschlagen“: Einträge zum Wort an der Schreibmarke"),
+                    tr!("Nachschlagen", "Reference"),
+                    Some(tr!("Alle Einträge des Nachschlagewerks rechts neben dem Text", "All reference entries to the right of the text")),
                     "",
                     offen.then_some(Message::NachschlagenZeigen),
                     None,
@@ -378,7 +372,7 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
             LEISTE_HOEHE,
             column![
                 eintrag(
-                    "Tastenkürzel",
+                    tr!("Tastenkürzel", "Keyboard shortcuts"),
                     None,
                     "",
                     Some(Message::TastenkuerzelZeigen),
@@ -386,18 +380,24 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                     false
                 ),
                 eintrag(
-                    "Nach neuer Fassung suchen",
-                    Some("Auch ohne Klick sieht Lesepult einmal am Tag nach (abschaltbar unter Einstellungen › Allgemein)"),
+                    tr!("Nach neuer Fassung suchen", "Check for new version"),
+                    Some(tr!("Auch ohne Klick sieht Lesepult einmal am Tag nach (abschaltbar unter Einstellungen › Allgemein)", "Lesepult also checks once a day by itself (can be turned off under Settings › General)")),
                     "",
                     Some(Message::Aktualisierung(AktualisierungNachricht::Suchen)),
                     None,
                     false
                 ),
                 eintrag(
-                    "Über Lesepult",
-                    Some(concat!(
-                        "Abschriften am Foto prüfen, Version ",
-                        env!("CARGO_PKG_VERSION")
+                    tr!("Über Lesepult", "About Lesepult"),
+                    Some(tr!(
+                        concat!(
+                            "Abschriften am Foto prüfen, Version ",
+                            env!("CARGO_PKG_VERSION")
+                        ),
+                        concat!(
+                            "Check transcriptions against the photo, version ",
+                            env!("CARGO_PKG_VERSION")
+                        )
                     )),
                     "",
                     None,
@@ -446,6 +446,7 @@ pub fn dialog<'a>(app: &'a App, d: &'a Dialog) -> Element<'a, Message> {
         Dialog::FeldLoeschen { .. } => crate::felder_werkzeug::loesch_dialog(),
         Dialog::Ersetzen { frage, .. } => crate::suche::rueckfrage(frage),
         Dialog::Export(e) => crate::export::dialog(app, e),
+        Dialog::Eintragsarten(f) => crate::eintragsarten::dialog(f),
         Dialog::NeuesProjekt(d) => crate::neu::dialog(d),
         Dialog::Lauf => crate::neu::lauf_dialog(app),
         Dialog::Bericht(b) => crate::neu::bericht_dialog(b),

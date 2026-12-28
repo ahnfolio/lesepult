@@ -203,6 +203,7 @@ fn durchscheinen_standard_bei_leerer_seite() {
 #[test]
 fn ohne_lage_markiert() {
     let s = seite(&json!({
+        "bild": "a.jpg",
         "felder": [{"id": "f-1", "kasten": [0.1, 0.1, 0.9, 0.5]}],
         "zeilen": [
             {"n": 1, "y": 0.15, "x0": 0.12, "x1": 0.6, "text": "mit Lage", "feld": "f-1"},
@@ -221,8 +222,8 @@ fn ohne_lage_markiert() {
         .count();
     assert_eq!(bernstein, 1, "nur die Zeile ohne Lage ist unterlegt");
     let y = b.zeilen[1].satz.y;
-    assert_eq!(tooltip_bei(&b, &a, pt(&a, 0.3, y)), Some(OHNE_LAGE));
-    assert_eq!(OHNE_LAGE, "ohne Lage im Foto");
+    assert_eq!(tooltip_bei(&b, &a, pt(&a, 0.3, y)), Some(OHNE_LAGE.t()));
+    assert_eq!(OHNE_LAGE.t(), "ohne Lage im Foto");
     assert_eq!(tooltip_bei(&b, &a, pt(&a, 0.3, 0.15)), None);
 }
 
@@ -700,7 +701,7 @@ fn stauchung_in_grenzen() {
 fn leere_seite_erklaerung_nur_tooltip() {
     let (_d, _a, mut app, _, _) = app_mit_dickert();
     oeffnen(&mut app, SAM_9001);
-    offen_mut(&mut app).seite = seite(&json!({"zeilen": []}));
+    offen_mut(&mut app).seite = seite(&json!({"bild": "a.jpg", "zeilen": []}));
     let tab = app.projekt().unwrap();
     let mut ui = iced_test::simulator::Simulator::with_size(
         iced::Settings::default(),

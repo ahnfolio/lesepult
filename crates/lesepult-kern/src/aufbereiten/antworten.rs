@@ -10,6 +10,7 @@
 use super::regelwerk::Regelwerk;
 use super::vorschlaege::{self, Abgelehnt, SeitenVorschlaege};
 use crate::datei::{FristFehler, Lesefehler, lesen, mit_frist_ergebnis};
+use crate::eintragsarten::Arten;
 use crate::format::{formatieren, stand};
 use crate::ort::{Projekt, ist_konflikt_mit, ist_seite, rechnername};
 use crate::speichern::{SpeicherFehler, atomar_schreiben, ziel_pruefen};
@@ -19,6 +20,7 @@ use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Angabe, zu der es eine gemeinte Form gibt.
@@ -35,6 +37,22 @@ pub enum GemeintFeld {
     Aufnahme,
     /// Wohnt die Person im genannten Haus? „ja“ oder „nein“; geschrieben steht die Rolle.
     Wohnt,
+    /// Bezeichnung eines Gebäudes; `person` nennt dann die Angabe ([`super::KEINE_PERSON`]).
+    Gebaeude,
+}
+
+/// Gilt, was zu `dort` gesagt wurde, auch `hier`? Bei Gebäuden zählt nur ihr Name: Davor kann
+/// eins dazugekommen sein.
+pub(super) fn gleiche_stelle(
+    feld: GemeintFeld,
+    dort: Option<&(usize, String)>,
+    hier: Option<(usize, &str)>,
+) -> bool {
+    let dort = dort.map(|(n, r)| (*n, r.as_str()));
+    match feld {
+        GemeintFeld::Gebaeude => dort.map(|p| p.1) == hier.map(|p| p.1),
+        _ => dort == hier,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +105,8 @@ pub struct Ablage {
     /// Seite → Vorschläge der KI.
     pub vorschlaege: BTreeMap<String, SeitenVorschlaege>,
     pub regeln: Regelwerk,
+    /// Eintragsarten des Projekts: Was Rollen und Felder bedeuten.
+    pub arten: Arc<Arten>,
     /// `None`, solange es die Datei nicht gibt oder sie nicht lesbar ist.
     pub regeln_stand: Option<String>,
     /// Nicht gelesene Dateien; die Oberfläche muss sie anzeigen.
@@ -165,6 +185,7 @@ pub fn laden(p: &Projekt, vorgabe: Regelwerk, frist: Duration) -> Result<Ablage,
         staende: BTreeMap::new(),
         vorschlaege: BTreeMap::new(),
         regeln: vorgabe,
+        arten: p.arten.clone(),
         regeln_stand: None,
         fehler: Vec::new(),
     };
@@ -211,11 +232,17 @@ fn seiten_laden<T: DeserializeOwned>(
         let pfad = ordner.join(rel);
         let (vor, n) = rel.split_at(rel.rfind('/').map_or(0, |i| i + 1));
         if ist_konflikt_mit(n, rechnername(), |o| namen.contains(&format!("{vor}{o}"))) {
-            fehler.push(Lesefehler::Io(pfad, "Konfliktkopie, bitte prüfen".into()));
+            fehler.push(Lesefehler::Io(
+                pfad,
+                tr!("Konfliktkopie, bitte prüfen", "Conflict copy, please check").into(),
+            ));
             continue;
         }
         if !ist_seite(p, rel) {
-            fehler.push(Lesefehler::Io(pfad, "gehört zu keiner Seite".into()));
+            fehler.push(Lesefehler::Io(
+                pfad,
+                tr!("gehört zu keiner Seite", "belongs to no page").into(),
+            ));
             continue;
         }
         match lesen_als(&pfad, frist) {
@@ -226,8 +253,9 @@ fn seiten_laden<T: DeserializeOwned>(
                 if rest > 0 {
                     fehler.push(Lesefehler::Io(
                         ordner.clone(),
-                        format!(
-                            "{rest} weitere Dateien nicht gelesen, der Speicherort antwortet nicht"
+                        trf!(
+                            "{rest} weitere Dateien nicht gelesen, der Speicherort antwortet nicht",
+                            "{rest} more files not read, the storage location does not respond"
                         ),
                     ));
                 }

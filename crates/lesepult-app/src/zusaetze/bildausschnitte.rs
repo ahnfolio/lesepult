@@ -59,32 +59,52 @@ pub const KURZSCHRIFT: &str = "kurzschrift";
 pub const MIN_GROESSE: f64 = 0.004;
 
 /// Tooltip am Symbol eines geschätzten Rahmens.
-pub const GESCHAETZT: &str = "Rahmen geschätzt";
+pub const GESCHAETZT: sprache::Wort = sprache::Wort::neu("Rahmen geschätzt", "Frame estimated");
 /// Tooltip am Symbol eines geprüften Rahmens.
-pub const GEPRUEFT: &str = "Rahmen geprüft";
+pub const GEPRUEFT: sprache::Wort = sprache::Wort::neu("Rahmen geprüft", "Frame checked");
 /// Tooltip von „passt“.
-pub const PASST_TIPP: &str = "Der Rahmen umfasst genau das Wortbild";
+pub const PASST_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Der Rahmen umfasst genau das Wortbild",
+    "The frame encloses exactly the word image",
+);
 /// Tooltip von „Anpassen“.
-pub const ANPASSEN_TIPP: &str =
-    "Acht Anfasser im Foto: Ecken und Kanten ziehen ändert die Größe, die Innenfläche verschiebt";
+pub const ANPASSEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Acht Anfasser im Foto: Ecken und Kanten ziehen ändert die Größe, die Innenfläche verschiebt",
+    "Eight handles in the photo: drag corners and edges to resize, drag the inside to move",
+);
 /// Tooltip von „Anpassen“ bei freier Form (der Knopf ist dann aus).
-pub const ANPASSEN_FREI: &str =
-    "Freie Form: keine Anfasser – mit „Neu zeichnen“ die Form neu nachfahren";
+pub const ANPASSEN_FREI: sprache::Wort = sprache::Wort::neu(
+    "Freie Form: keine Anfasser – mit „Neu zeichnen“ die Form neu nachfahren",
+    "Free shape: no handles – use “Redraw” to trace the shape again",
+);
 /// Tooltip von „Neu zeichnen“.
-pub const NEU_ZEICHNEN_TIPP: &str = "Verwirft nur die Form; danach im Foto mit ⇧+Ziehen ein Rechteck oder mit ⇧ gedrückt den Umriss nachfahren. Text und Lesung bleiben";
+pub const NEU_ZEICHNEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Verwirft nur die Form; danach im Foto mit ⇧+Ziehen ein Rechteck oder mit ⇧ gedrückt den Umriss nachfahren. Text und Lesung bleiben",
+    "Discards only the shape; then draw a rectangle in the photo with ⇧+drag or trace the outline while holding ⇧. Text and reading stay",
+);
 /// Tooltip von „Entfernen“.
-pub const ENTFERNEN_TIPP: &str = "Löscht den ganzen Ausschnitt (der Text bleibt)";
+pub const ENTFERNEN_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Löscht den ganzen Ausschnitt (der Text bleibt)",
+    "Deletes the whole detail (the text stays)",
+);
 /// Tooltip, während auf die neue Form gewartet wird.
-pub const WARTET_TIPP: &str =
-    "Im Foto mit ⇧+Ziehen ein Rechteck ziehen oder mit ⇧ gedrückt den Umriss nachfahren";
+pub const WARTET_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Im Foto mit ⇧+Ziehen ein Rechteck ziehen oder mit ⇧ gedrückt den Umriss nachfahren",
+    "Draw a rectangle in the photo with ⇧+drag or trace the outline while holding ⇧",
+);
 /// Tooltip von „∿ ist Kurzschrift“.
-pub const IST_KURZ_TIPP: &str =
-    "Die ganze Stelle ist Kurzschrift: sie wird zum Platzhalter ∿ (liest nur ein Mensch)";
+pub const IST_KURZ_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Die ganze Stelle ist Kurzschrift: sie wird zum Platzhalter ∿ (liest nur ein Mensch)",
+    "The whole passage is shorthand: it becomes the placeholder ∿ (only a person reads it)",
+);
 /// Tooltip der Platzhalterzahl in der Seitenübersicht.
-pub const ZAHL_TIPP: &str = "Kurzschrift noch ungelesen (Platzhalter ∿) – liest nur ein Mensch";
+pub const ZAHL_TIPP: sprache::Wort = sprache::Wort::neu(
+    "Kurzschrift noch ungelesen (Platzhalter ∿) – liest nur ein Mensch",
+    "Shorthand not read yet (placeholder ∿) – only a person reads it",
+);
 
 /// Alle Tooltips (für Tests: nie dauerhaft sichtbar).
-pub const TIPPS: &[&str] = &[
+pub const TIPPS: &[sprache::Wort] = &[
     GESCHAETZT,
     GEPRUEFT,
     PASST_TIPP,
@@ -182,7 +202,7 @@ impl Art {
     pub fn kurzschrift() -> Art {
         Art {
             id: KURZSCHRIFT.into(),
-            name: "Kurzschrift-Wortbild".into(),
+            name: tr!("Kurzschrift-Wortbild", "Shorthand word image").into(),
             platzhalter: Some(PLATZHALTER.into()),
             ki_liest_nie: true,
         }
@@ -196,7 +216,7 @@ impl Art {
     /// (ohne Namen die id mit großem Anfangsbuchstaben: „siegel“ → „Siegel“).
     pub fn reiter_name(&self) -> String {
         if self.ist_kurzschrift() {
-            return "Kurzschrift".into();
+            return tr!("Kurzschrift", "Shorthand").into();
         }
         if !self.name.is_empty() {
             return self.name.clone();
@@ -531,7 +551,7 @@ impl Bildausschnitte {
     pub fn reiter_titel(&self) -> String {
         match self.arten.as_slice() {
             [a] => a.reiter_name(),
-            _ => "Ausschnitte".into(),
+            _ => tr!("Ausschnitte", "Details").into(),
         }
     }
 
@@ -650,9 +670,9 @@ fn seitenverhaeltnis(o: &OffeneSeite) -> f64 {
 impl Bildausschnitte {
     fn ausschnitt_text(&self, a: &Ausschnitt) -> String {
         if self.arten.get(a.art).is_some_and(Art::ist_kurzschrift) {
-            format!("Wortbild {}", a.marke)
+            trf!("Wortbild {}", "Word image {}", a.marke)
         } else {
-            format!("Ausschnitt {}", a.marke)
+            trf!("Ausschnitt {}", "Detail {}", a.marke)
         }
     }
 
@@ -661,7 +681,7 @@ impl Bildausschnitte {
             return;
         }
         let ort = a.ort;
-        aendern(k, "Rahmen geprüft", |s| match ort {
+        aendern(k, tr!("Rahmen geprüft", "Frame checked"), |s| match ort {
             Ort::Wortbild(nr) => unsicher::rahmen_bestaetigen(s, zi, nr),
             Ort::Ausschnitt(i) => ausschnitt_mut(s, zi, i).is_some_and(|e| {
                 e.insert("quelle".into(), Value::String("pruefer".into()));
@@ -683,12 +703,16 @@ impl Bildausschnitte {
         if probe == vorher {
             return Task::none();
         }
-        if !k.seite_aendern_als(&format!("Lesung K{}", nr + 1), |s| *s = probe) {
+        if !k.seite_aendern_als(&trf!("Lesung K{}", "Reading K{}", nr + 1), |s| *s = probe) {
             return Task::none();
         }
         self.lesung.remove(&i);
         let lesung = getippt.trim().replace(['⟨', '⟩'], "");
-        melden(format!("K{} als „{lesung}“ gelesen", nr + 1))
+        melden(trf!(
+            "K{} als „{lesung}“ gelesen",
+            "K{} read as “{lesung}”",
+            nr + 1
+        ))
     }
 
     fn form_empfangen(
@@ -706,22 +730,26 @@ impl Bildausschnitte {
                     return Task::none();
                 };
                 let ort = a.ort;
-                if !aendern(k, "Rahmen neu zeichnen", |s| {
+                if !aendern(k, tr!("Rahmen neu zeichnen", "Redraw frame"), |s| {
                     form_setzen(s, zi, ort, kasten, umriss)
                 }) {
                     return Task::none();
                 }
                 if frei {
-                    melden(format!("Umriss für {} gespeichert", a.marke))
+                    melden(trf!(
+                        "Umriss für {} gespeichert",
+                        "Outline for {} saved",
+                        a.marke
+                    ))
                 } else {
-                    melden(format!("{} eingerahmt", self.ausschnitt_text(a)))
+                    melden(trf!("{} eingerahmt", "{} framed", self.ausschnitt_text(a)))
                 }
             }
             Some(Ziel::Neu(art)) => {
                 let Some(id) = self.arten.get(art).map(|a| a.id.clone()) else {
                     return Task::none();
                 };
-                aendern(k, "Ausschnitt anlegen", |s| {
+                aendern(k, tr!("Ausschnitt anlegen", "Create detail"), |s| {
                     let Some(z) = s.zeile_mut(zi) else {
                         return false;
                     };
@@ -769,7 +797,9 @@ impl Bildausschnitte {
         if let Err(e) = unsicher::ist_kurzschrift(&mut probe, zi, ki) {
             return melden(e);
         }
-        k.seite_aendern_als("∿ ist Kurzschrift", |s| *s = probe);
+        k.seite_aendern_als(tr!("∿ ist Kurzschrift", "∿ is shorthand"), |s| {
+            *s = probe
+        });
         Task::none()
     }
 }
@@ -831,7 +861,7 @@ impl Zusatz for Bildausschnitte {
     }
 
     fn name(&self) -> &'static str {
-        "Bildausschnitte"
+        tr!("Bildausschnitte", "Image details")
     }
 
     /// Seite „Bildausschnitte“ im Einstellungen-Fenster: die Arten dieses Projekts (nur
@@ -847,7 +877,10 @@ impl Zusatz for Bildausschnitte {
                         .size(12)
                         .font(stil::MONO)
                         .style(stil::gedaempft),
-                    "Kennung der Art in den Seiten",
+                    tr!(
+                        "Kennung der Art in den Seiten",
+                        "Identifier of the kind in the pages"
+                    ),
                 ));
             if art.name != art.reiter_name() && !art.name.is_empty() {
                 zeile = zeile.push(text(art.name.as_str()).size(13));
@@ -855,13 +888,21 @@ impl Zusatz for Bildausschnitte {
             if let Some(p) = &art.platzhalter {
                 zeile = zeile.push(hinweis(
                     text(p.as_str()).size(13).font(stil::MONO),
-                    "Platzhalter in der Abschrift, bis jemand die Stelle liest",
+                    tr!(
+                        "Platzhalter in der Abschrift, bis jemand die Stelle liest",
+                        "Placeholder in the transcription until someone reads the passage"
+                    ),
                 ));
             }
             if art.ki_liest_nie {
                 zeile = zeile.push(hinweis(
-                    text("KI liest nie").size(12).style(stil::gedaempft),
-                    "Ausschnitte dieser Art liest nur ein Mensch",
+                    text(tr!("KI liest nie", "AI never reads"))
+                        .size(12)
+                        .style(stil::gedaempft),
+                    tr!(
+                        "Ausschnitte dieser Art liest nur ein Mensch",
+                        "Details of this kind are read only by a person"
+                    ),
                 ));
             }
             c.push(
@@ -878,9 +919,9 @@ impl Zusatz for Bildausschnitte {
                     Row::new()
                         .spacing(8)
                         .align_y(Alignment::Center)
-                        .push(text("Arten").size(15).font(stil::SANS_HALBFETT))
+                        .push(text(tr!("Arten", "Kinds")).size(15).font(stil::SANS_HALBFETT))
                         .push(info(
-                            "Arten von Bildausschnitten in diesem Projekt (projekt.json „zusatz“ › „bildausschnitte“ › „arten“). Nur Anzeige, solange die Python-App projekt.json liest.",
+                            tr!("Arten von Bildausschnitten in diesem Projekt (projekt.json „zusatz“ › „bildausschnitte“ › „arten“). Nur Anzeige, solange die Python-App projekt.json liest.", "Kinds of image details in this project (projekt.json “zusatz” › “bildausschnitte” › “arten”). Display only, as long as the Python app reads projekt.json."),
                         )),
                 )
                 .push(liste)
@@ -922,7 +963,7 @@ impl Zusatz for Bildausschnitte {
         vec![SeitenZahl {
             zeichen: "∿",
             zahl: zahl as u32,
-            hinweis: ZAHL_TIPP,
+            hinweis: ZAHL_TIPP.t(),
         }]
     }
 
@@ -958,9 +999,12 @@ impl Zusatz for Bildausschnitte {
         let mut c = Column::new().spacing(8).width(Length::Fill);
         if liste.is_empty() {
             c = c.push(
-                text("Keine Ausschnitte in dieser Zeile")
-                    .size(13)
-                    .style(stil::text2),
+                text(tr!(
+                    "Keine Ausschnitte in dieser Zeile",
+                    "No details in this line"
+                ))
+                .size(13)
+                .style(stil::text2),
             );
         }
         for (i, a) in liste.into_iter().enumerate() {
@@ -973,7 +1017,7 @@ impl Zusatz for Bildausschnitte {
             }
             let wartet = gilt && self.ziel == Some(Ziel::Neu(j));
             let titel = if wartet {
-                "jetzt ⇧ im Foto …".to_owned()
+                tr!("jetzt ⇧ im Foto …", "now ⇧ in the photo …").to_owned()
             } else {
                 format!("+ {}", art.reiter_name())
             };
@@ -986,11 +1030,16 @@ impl Zusatz for Bildausschnitte {
                         stil::knopf
                     })
                     .on_press(nachricht(Nachricht::Neu(art.id.clone()))),
-                WARTET_TIPP,
+                WARTET_TIPP.t(),
             ));
         }
         Some(InspektorTab {
             titel: self.reiter_titel(),
+            symbol: if self.kurzschrift() {
+                symbole::WELLE
+            } else {
+                symbole::UMRAHMT
+            },
             inhalt: c.into(),
         })
     }
@@ -1011,11 +1060,11 @@ impl Zusatz for Bildausschnitte {
             return None;
         }
         Some(hinweis(
-            button(text("∿ ist Kurzschrift").size(12))
+            button(text(tr!("∿ ist Kurzschrift", "∿ is shorthand")).size(12))
                 .padding([3, 8])
                 .style(stil::knopf)
                 .on_press(nachricht(Nachricht::IstKurzschrift)),
-            IST_KURZ_TIPP,
+            IST_KURZ_TIPP.t(),
         ))
     }
 
@@ -1032,17 +1081,23 @@ impl Zusatz for Bildausschnitte {
             Formatknopf {
                 art: FormatArt::Kurzschrift,
                 symbol: symbole::WELLE,
-                wort: "Kurzschrift",
-                muster: "∿ Kurzschrift",
-                hinweis: "Markiertes ist Kurzschrift (noch nicht gelesen) – wird zum Platzhalter ∿; liegt es in einer unsicheren Stelle, wird diese geteilt",
+                wort: tr!("Kurzschrift", "Shorthand"),
+                muster: tr!("∿ Kurzschrift", "∿ Shorthand"),
+                hinweis: tr!(
+                    "Markiertes ist Kurzschrift (noch nicht gelesen) – wird zum Platzhalter ∿; liegt es in einer unsicheren Stelle, wird diese geteilt",
+                    "The selection is shorthand (not read yet) – becomes the placeholder ∿; if it lies in an unclear passage, that passage is split"
+                ),
                 in_minileiste: true,
             },
             Formatknopf {
                 art: FormatArt::AusKurzschrift,
                 symbol: symbole::WELLE_GELESEN,
-                wort: "aus Kurzschrift",
-                muster: "aus Kurzschrift",
-                hinweis: "Aus Kurzschrift gelesen (die Lesung eines Menschen steht da)",
+                wort: tr!("aus Kurzschrift", "from shorthand"),
+                muster: tr!("aus Kurzschrift", "from shorthand"),
+                hinweis: tr!(
+                    "Aus Kurzschrift gelesen (die Lesung eines Menschen steht da)",
+                    "Read from shorthand (a person’s reading is given)"
+                ),
                 in_minileiste: false,
             },
         ]
@@ -1110,9 +1165,9 @@ impl Zusatz for Bildausschnitte {
     /// ⇧+Ziehen kann ein Wortbild einrahmen („einrahmen“ / „Neu zeichnen“ im Reiter).
     fn foto_rahmen_ziel(&self) -> Option<&'static str> {
         Some(if self.kurzschrift() {
-            "ein Wortbild"
+            tr!("ein Wortbild", "a word image")
         } else {
-            "einen Ausschnitt"
+            tr!("einen Ausschnitt", "a detail")
         })
     }
 
@@ -1142,7 +1197,7 @@ impl Zusatz for Bildausschnitte {
         ) && k.seite().is_some_and(|o| o.foto_ungeprueft.is_some())
         {
             self.zug = None;
-            return melden(crate::felder_werkzeug::FOTO_UNGEPRUEFT);
+            return melden(crate::felder_werkzeug::FOTO_UNGEPRUEFT.t());
         }
         let liste = k.seite().map(|o| self.liste(o, zi)).unwrap_or_default();
         match n {
@@ -1193,7 +1248,7 @@ impl Zusatz for Bildausschnitte {
                     && a.rechteck().is_some_and(|alt| alt != z.jetzt)
                 {
                     let ort = a.ort;
-                    aendern(k, "Rahmen anpassen", |s| {
+                    aendern(k, tr!("Rahmen anpassen", "Adjust frame"), |s| {
                         form_setzen(s, zi, ort, z.jetzt, None)
                     });
                 }
@@ -1204,7 +1259,7 @@ impl Zusatz for Bildausschnitte {
                 };
                 if a.kasten.is_some() {
                     let ort = a.ort;
-                    aendern(k, "Form verwerfen", |s| match ort {
+                    aendern(k, tr!("Form verwerfen", "Discard shape"), |s| match ort {
                         Ort::Wortbild(nr) => unsicher::wortbild_form_verwerfen(s, zi, nr),
                         Ort::Ausschnitt(j) => ausschnitt_mut(s, zi, j).is_some_and(|e| {
                             let kasten = e.shift_remove("kasten").is_some();
@@ -1221,25 +1276,30 @@ impl Zusatz for Bildausschnitte {
                     return Task::none();
                 };
                 let ort = a.ort;
-                aendern(k, "Ausschnitt entfernen", |s| match ort {
-                    Ort::Wortbild(nr) => unsicher::wortbild_entfernen(s, zi, nr),
-                    Ort::Ausschnitt(j) => {
-                        let Some(z) = s.zeile_mut(zi) else {
-                            return false;
-                        };
-                        let Some(l) = z.get_mut("ausschnitte").and_then(Value::as_array_mut) else {
-                            return false;
-                        };
-                        if j >= l.len() {
-                            return false;
+                aendern(
+                    k,
+                    tr!("Ausschnitt entfernen", "Remove detail"),
+                    |s| match ort {
+                        Ort::Wortbild(nr) => unsicher::wortbild_entfernen(s, zi, nr),
+                        Ort::Ausschnitt(j) => {
+                            let Some(z) = s.zeile_mut(zi) else {
+                                return false;
+                            };
+                            let Some(l) = z.get_mut("ausschnitte").and_then(Value::as_array_mut)
+                            else {
+                                return false;
+                            };
+                            if j >= l.len() {
+                                return false;
+                            }
+                            l.remove(j);
+                            if l.is_empty() {
+                                z.shift_remove("ausschnitte");
+                            }
+                            true
                         }
-                        l.remove(j);
-                        if l.is_empty() {
-                            z.shift_remove("ausschnitte");
-                        }
-                        true
-                    }
-                });
+                    },
+                );
                 // Die Zählung der Ausschnitte kann sich verschoben haben.
                 self.ziel = None;
                 self.anpassen = None;
@@ -1292,10 +1352,14 @@ impl Bildausschnitte {
             .push(text(a.marke.clone()).size(13).font(stil::SANS_HALBFETT));
         kopf = kopf.push(match (&o.bild, a.kasten) {
             (Some((h, w, hh)), Some(k)) => bild_ausschnitt(h, *w, *hh, k),
-            _ => text(if a.rahmen { "ohne Form" } else { "kein Rahmen" })
-                .size(12)
-                .style(stil::gedaempft)
-                .into(),
+            _ => text(if a.rahmen {
+                tr!("ohne Form", "no shape")
+            } else {
+                tr!("kein Rahmen", "no frame")
+            })
+            .size(12)
+            .style(stil::gedaempft)
+            .into(),
         });
         if kurz {
             // Ungelesenes (auch jede Stelle der Maschine) nur als ∿, nie eine Lesung.
@@ -1313,9 +1377,9 @@ impl Bildausschnitte {
         kopf = kopf.push(space::horizontal());
         if a.kasten.is_some() {
             let (pfad, tipp) = if a.quelle == "auto" {
-                (SYMBOL_GESCHAETZT, GESCHAETZT)
+                (SYMBOL_GESCHAETZT, GESCHAETZT.t())
             } else {
-                (SYMBOL_GEPRUEFT, GEPRUEFT)
+                (SYMBOL_GEPRUEFT, GEPRUEFT.t())
             };
             kopf = kopf.push(hinweis(symbol(pfad, 16.0, stil::BLAU), tipp));
         }
@@ -1335,14 +1399,18 @@ impl Bildausschnitte {
             if foto_da {
                 tipp
             } else {
-                crate::felder_werkzeug::FOTO_UNGEPRUEFT
+                crate::felder_werkzeug::FOTO_UNGEPRUEFT.t()
             }
         };
         let mut knoepfe = Row::new().spacing(6).align_y(Alignment::Center);
         if a.kasten.is_some() && a.quelle == "auto" && !a.eigen {
             knoepfe = knoepfe.push(hinweis(
-                knopf("passt", foto_da.then_some(Nachricht::Passt(i)), false),
-                gesperrt(PASST_TIPP),
+                knopf(
+                    tr!("passt", "fits"),
+                    foto_da.then_some(Nachricht::Passt(i)),
+                    false,
+                ),
+                gesperrt(PASST_TIPP.t()),
             ));
         }
         if a.kasten.is_some() {
@@ -1350,20 +1418,24 @@ impl Bildausschnitte {
             let an = gilt && self.anpassen == Some(i);
             knoepfe = knoepfe.push(hinweis(
                 knopf(
-                    "Anpassen",
+                    tr!("Anpassen", "Adjust"),
                     (!frei && foto_da).then_some(Nachricht::Anpassen(i)),
                     an,
                 ),
-                gesperrt(if frei { ANPASSEN_FREI } else { ANPASSEN_TIPP }),
+                gesperrt(if frei {
+                    ANPASSEN_FREI.t()
+                } else {
+                    ANPASSEN_TIPP.t()
+                }),
             ));
         }
         let wartet = gilt && self.ziel == Some(Ziel::Form(i));
         let neu_titel = if wartet {
-            "jetzt ⇧ im Foto …"
+            tr!("jetzt ⇧ im Foto …", "now ⇧ in the photo …")
         } else if a.kasten.is_some() {
-            "Neu zeichnen"
+            tr!("Neu zeichnen", "Redraw")
         } else {
-            "einrahmen"
+            tr!("einrahmen", "frame")
         };
         knoepfe = knoepfe.push(hinweis(
             knopf(
@@ -1372,15 +1444,19 @@ impl Bildausschnitte {
                 wartet,
             ),
             gesperrt(if wartet {
-                WARTET_TIPP
+                WARTET_TIPP.t()
             } else {
-                NEU_ZEICHNEN_TIPP
+                NEU_ZEICHNEN_TIPP.t()
             }),
         ));
         if a.rahmen {
             knoepfe = knoepfe.push(hinweis(
-                knopf("Entfernen", Some(Nachricht::Entfernen(i)), false),
-                ENTFERNEN_TIPP,
+                knopf(
+                    tr!("Entfernen", "Remove"),
+                    Some(Nachricht::Entfernen(i)),
+                    false,
+                ),
+                ENTFERNEN_TIPP.t(),
             ));
         }
 
@@ -1392,9 +1468,9 @@ impl Bildausschnitte {
                 ""
             };
             let platz = if a.ungelesen {
-                "Lesung ↵"
+                tr!("Lesung ↵", "Reading ↵")
             } else {
-                "andere Lesung ↵"
+                tr!("andere Lesung ↵", "other reading ↵")
             };
             let feld = text_input(platz, wert)
                 .size(13)
@@ -1405,7 +1481,10 @@ impl Bildausschnitte {
             let mut zeile = Row::new().spacing(6).align_y(Alignment::Center).push(feld);
             // Vermutung der Abschrift nur als Tooltip und nur von einem Menschen (R84).
             if let Some(v) = a.vermutung {
-                zeile = zeile.push(info(format!("Vermutung der Abschrift: {v}")));
+                zeile = zeile.push(info(trf!(
+                    "Vermutung der Abschrift: {v}",
+                    "Guess of the transcription: {v}"
+                )));
             }
             c = c.push(zeile);
         }

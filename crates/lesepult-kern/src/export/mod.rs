@@ -40,7 +40,7 @@ mod odt;
 mod text;
 
 pub use docx::Docx;
-pub use odt::{FotoFuerExport, OdtFelder, OdtJe};
+pub use odt::{FotoFuerExport, NAME as ODT_NAME, OdtFelder, OdtJe};
 pub use text::Text;
 
 use crate::auszeichnung::{Format, Teil, zerlegen};
@@ -195,8 +195,8 @@ fn kopf_von(k: &SeiteKurz) -> (Option<String>, Option<String>) {
     let ueberschrift = Some(k.kopf.trim().to_owned()).filter(|t| !t.is_empty());
     let bild = bildname(&k.bild);
     let foto = match (k.gruppe.is_empty(), bild.is_empty()) {
-        (false, false) => Some(format!("Band {} · {bild}", k.gruppe)),
-        (false, true) => Some(format!("Band {}", k.gruppe)),
+        (false, false) => Some(trf!("Band {} · {bild}", "Volume {} · {bild}", k.gruppe)),
+        (false, true) => Some(trf!("Band {}", "Volume {}", k.gruppe)),
         (true, false) => Some(bild.to_owned()),
         (true, true) => None,
     };
@@ -214,7 +214,10 @@ fn auswaehlen<'a>(
     } else {
         for rel in &o.umfang {
             let s = seiten.iter().find(|(r, _)| r == rel).ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidInput, format!("Seite fehlt: {rel}"))
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    trf!("Seite fehlt: {rel}", "Page missing: {rel}"),
+                )
             })?;
             gewaehlt.push((rel.as_str(), s.1));
         }
@@ -339,17 +342,26 @@ fn zeile_bauen(
                     }
                     AuszeichnungAls::Apparat => match f {
                         Format::Gestrichen => {
-                            notizen.push(format!("gestrichen: {inhalt}"));
+                            notizen.push(trf!("gestrichen: {inhalt}", "struck out: {inhalt}"));
                             inhalt.clear();
                         }
                         Format::Darueber => {
-                            notizen.push(format!("über der Zeile eingefügt: {inhalt}"));
+                            notizen.push(trf!(
+                                "über der Zeile eingefügt: {inhalt}",
+                                "inserted above the line: {inhalt}"
+                            ));
                         }
                         Format::Darunter => {
-                            notizen.push(format!("unter der Zeile eingefügt: {inhalt}"));
+                            notizen.push(trf!(
+                                "unter der Zeile eingefügt: {inhalt}",
+                                "inserted below the line: {inhalt}"
+                            ));
                         }
                         Format::Ueberschrieben { vorher } => {
-                            notizen.push(format!("überschrieben, vorher: {vorher}"));
+                            notizen.push(trf!(
+                                "überschrieben, vorher: {vorher}",
+                                "overwritten, before: {vorher}"
+                            ));
                         }
                         _ => {}
                     },
@@ -375,7 +387,11 @@ fn zeile_bauen(
                 if o.unsicher == UnsicherAls::KlammerUndLesarten
                     && let Some(l) = lesarten.get(*k).filter(|l| !l.is_empty())
                 {
-                    fussnote(fussnoten, format!("Lesarten: {}", l.join(" | ")), &mut aus);
+                    fussnote(
+                        fussnoten,
+                        trf!("Lesarten: {}", "Readings: {}", l.join(" | ")),
+                        &mut aus,
+                    );
                 }
             }
         }

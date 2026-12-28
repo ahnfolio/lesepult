@@ -55,13 +55,13 @@ impl std::fmt::Display for ZeilenFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ZeilenFehler::AndereHaelfte => f.write_str(
-                "Die Zeilen stehen auf verschiedenen Buchseiten – nicht zusammengeführt.",
+                tr!("Die Zeilen stehen auf verschiedenen Buchseiten – nicht zusammengeführt.", "The lines are on different pages of the book – not merged."),
             ),
-            ZeilenFehler::Fehlt => f.write_str("Es gibt keine nächste Zeile zum Zusammenführen."),
-            ZeilenFehler::Unvereinbar(k) => write!(
-                f,
-                "Beide Zeilen haben „{k}“ mit verschiedenem Wert – nicht zusammengeführt, sonst ginge einer verloren."
-            ),
+            ZeilenFehler::Fehlt => f.write_str(tr!("Es gibt keine nächste Zeile zum Zusammenführen.", "There is no next line to merge with.")),
+            ZeilenFehler::Unvereinbar(k) => f.write_str(&trf!(
+                "Beide Zeilen haben „{k}“ mit verschiedenem Wert – nicht zusammengeführt, sonst ginge einer verloren.",
+                "Both lines have “{k}” with different values – not merged, otherwise one would be lost."
+            )),
         }
     }
 }
@@ -403,12 +403,14 @@ pub fn zeile_einfuegen(s: &mut Seite, nach: Option<usize>, lage_neu: Option<Lage
         .map(str::to_owned);
     let mut z = Map::new();
     z.insert("n".into(), Value::Null);
-    z.insert("y".into(), zahlen(klemmen(lage_neu.y)));
-    if let Some(x0) = lage_neu.x0 {
-        z.insert("x0".into(), zahlen(klemmen(x0)));
-    }
-    if let Some(x1) = lage_neu.x1 {
-        z.insert("x1".into(), zahlen(klemmen(x1)));
+    if !crate::felder::nur_text(s) {
+        z.insert("y".into(), zahlen(klemmen(lage_neu.y)));
+        if let Some(x0) = lage_neu.x0 {
+            z.insert("x0".into(), zahlen(klemmen(x0)));
+        }
+        if let Some(x1) = lage_neu.x1 {
+            z.insert("x1".into(), zahlen(klemmen(x1)));
+        }
     }
     if let Some(t) = teil {
         z.insert("seite_teil".into(), Value::String(t));
