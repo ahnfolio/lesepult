@@ -259,7 +259,7 @@ fn keine_fremdlesung_bei_kurzschrift() {
     let (_d, _a, mut app) = mit_seite(s);
     senden(
         &mut app,
-        Message::Inspektor(N::Reiter(InspektorReiter::Notiz)),
+        Message::Inspektor(N::Reiter(InspektorReiter::Zeile)),
     );
     senden(&mut app, Message::ZeileWaehlen(Some(0)));
     assert!(gemeinsam::ui(&app).find("Anna Musterfrau Bauer").is_err());

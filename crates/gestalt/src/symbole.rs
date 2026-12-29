@@ -46,6 +46,8 @@ pub const LOESCHEN: &str = r#"<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>"#;
 pub const DREHEN: &str = r#"<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>"#;
 
 pub const SPIEGELSEITE: &str = r#"<rect x="3" y="4" width="8" height="16" rx="1"/><rect x="13" y="4" width="8" height="16" rx="1"/><path d="M15 8h4M15 11h4M15 14h3"/>"#;
+/// Merkzettel mit umgeknickter Ecke.
+pub const ZETTEL: &str = r#"<path d="M4 4h16v10l-6 6H4z"/><path d="M20 14h-6v6M8 9h8"/>"#;
 pub const LISTE: &str = r#"<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>"#;
 pub const DURCHSCHEINEN: &str = r#"<rect x="3" y="5" width="12" height="14" rx="1"/><rect x="9" y="3" width="12" height="14" rx="1" stroke-dasharray="2 2"/>"#;
 pub const FELDER: &str = r#"<rect x="3" y="4" width="18" height="5" rx="1"/><rect x="3" y="11" width="8" height="9" rx="1"/><rect x="13" y="11" width="8" height="9" rx="1"/>"#;

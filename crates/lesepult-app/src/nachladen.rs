@@ -14,6 +14,7 @@ use iced::Task;
 use lesepult_kern::aufbereiten::antworten::antwortdateien;
 use lesepult_kern::datei::mit_frist_ergebnis;
 use lesepult_kern::eintragsarten::Arten;
+use lesepult_kern::merkzettel;
 use lesepult_kern::ort::{self, Projekt};
 use lesepult_kern::seite::Seite;
 
@@ -200,6 +201,8 @@ pub struct Abgleich {
     seiten: Vec<(String, Seite, String)>,
     /// Antworten, Regeln oder Vorschläge sind anders; das sind ihre Dateien.
     antworten: Option<Vec<PathBuf>>,
+    /// Merkzettel sind anders.
+    zettel: bool,
     /// Die Eintragsarten sind anders.
     arten: Option<Arten>,
 }
@@ -209,15 +212,17 @@ fn marke(pfad: &Path) -> Option<Marke> {
     Some((m.modified().ok()?, m.len()))
 }
 
-/// Alle Seiten- und Antwortdateien mit ihren Marken.
-type Blick = (Vec<(String, PathBuf)>, Vec<PathBuf>, Marken);
+/// Alle Seiten-, Antwort- und Zetteldateien mit ihren Marken.
+type Blick = (Vec<(String, PathBuf)>, Vec<PathBuf>, Vec<PathBuf>, Marken);
 
 fn ansehen(p: &Projekt) -> Option<Blick> {
     let dateien = ort::seitendateien(p).ok()?;
     let antworten = antwortdateien(p).ok()?;
-    let pfade = dateien.iter().map(|(_, p)| p).chain(&antworten);
+    let zettel = merkzettel::dateien(&p.daten).ok()?;
+    let pfade = dateien.iter().map(|(_, p)| p);
+    let pfade = pfade.chain(&antworten).chain(&zettel);
     let marken = pfade.filter_map(|p| Some((p.clone(), marke(p)?))).collect();
-    Some((dateien, antworten, marken))
+    Some((dateien, antworten, zettel, marken))
 }
 
 impl App {
@@ -263,7 +268,7 @@ impl App {
                     let arten = (arten.fehler.is_none() && arten != *p.arten).then_some(arten);
                     ansehen(&p).map(|b| (b, arten))
                 });
-                let ((dateien, antworten, mut marken), arten) = blick.ok().flatten()?;
+                let ((dateien, antworten, zettel, mut marken), arten) = blick.ok().flatten()?;
                 // Der Ordner ist gerade nicht da (Netzlaufwerk): nichts daraus schließen.
                 if dateien.is_empty() && !bekannt.is_empty() {
                     return None;
@@ -272,6 +277,7 @@ impl App {
                     Some(m) => alt.geaendert(pfad, m),
                     None => alt.marken.as_ref().is_some_and(|m| m.contains_key(pfad)),
                 };
+                let zettel = zettel.iter().any(anders);
                 let antworten = antworten.iter().any(anders).then_some(antworten);
                 let mut faellig: Vec<_> = dateien
                     .iter()
@@ -306,6 +312,7 @@ impl App {
                     marken,
                     seiten,
                     antworten,
+                    zettel,
                     arten,
                 }))
             }),
@@ -333,6 +340,7 @@ impl App {
             mut marken,
             mut seiten,
             antworten,
+            zettel,
             arten,
         } = *neu;
         let name = t.notablage_name();
@@ -372,6 +380,9 @@ impl App {
         let mut tasks = vec![t.lesen_starten()];
         if anders {
             tasks.push(self.karten_vorschauen(tab));
+        }
+        if zettel && let Some(t) = self.tab_mit_id(tab) {
+            tasks.push(crate::merkzettel::laden(t));
         }
         if let Some(a) = arten {
             tasks.push(self.arten_setzen(tab, a));

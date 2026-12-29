@@ -296,10 +296,19 @@ fn aus_abbild(dmg: &Path, neu: &Path, ablage: &Path) -> Result<PathBuf, String> 
 
 fn befehl(c: &mut Command) -> Result<String, String> {
     let name = c.get_program().to_string_lossy().into_owned();
-    let aus = c
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("{name}: {e}"))?;
+    c.stdin(Stdio::null());
+    // „Text file busy“: Ein im selben Augenblick gestarteter Befehl hält die eben geschriebene
+    // Datei noch einen Moment offen (Linux). Nach kurzem Warten geht es.
+    let mut versuche = 0;
+    let aus = loop {
+        match c.output() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && versuche < 20 => {
+                versuche += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            r => break r.map_err(|e| format!("{name}: {e}"))?,
+        }
+    };
     if aus.status.success() {
         return Ok(String::from_utf8_lossy(&aus.stdout).into_owned());
     }
@@ -568,6 +577,22 @@ mod tests {
         drop(zweite);
         assert!(Sperre::nehmen(d.path()).unwrap().is_some());
         drop(geerbt);
+    }
+
+    /// Eine noch zum Schreiben offene Programmdatei startet, sobald sie frei ist.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn befehl_wartet_auf_die_datei() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("programm");
+        std::fs::copy("/bin/true", &p).unwrap();
+        let offen = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+        let faden = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drop(offen);
+        });
+        befehl(&mut Command::new(&p)).unwrap();
+        faden.join().unwrap();
     }
 
     /// Von der geladenen Datei bis zum Neustart, mit einem Skript als neuer Fassung.

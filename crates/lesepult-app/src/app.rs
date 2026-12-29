@@ -225,6 +225,8 @@ pub enum Dialog {
     DiktatRest,
     /// „Eintragsarten“ (siehe [`crate::eintragsarten`]).
     Eintragsarten(Box<crate::eintragsarten::Artenfenster>),
+    /// „Alle Merkzettel“ (siehe [`crate::merkzettel`]).
+    Merkzettel,
     /// „Neues Projekt“ (siehe [`crate::neu`]).
     NeuesProjekt(Box<crate::neu::NeuDialog>),
     /// Fortschritt der Arbeit in [`App::lauf`].
@@ -280,6 +282,7 @@ pub enum Message {
     Aufbereiten(AufbereitenNachricht),
     /// Fenster „Eintragsarten“.
     Eintragsarten(crate::eintragsarten::ArtenNachricht),
+    Merkzettel(crate::merkzettel::MerkNachricht),
     /// Seitenleiste „Seiten“.
     Leiste(crate::seitenleiste::LeisteNachricht),
     TabWaehlen(usize),
@@ -1234,6 +1237,7 @@ impl App {
         self.inspektor_abgleichen();
         // Task 32: Ebenen der Schreiber der offenen Seite, Beiträge der Zusätze.
         let nachschlagen = self.nachschlagen_abgleichen();
+        let merkzettel = self.merkzettel_abgleichen();
         let folgen = if folgt && stand.is_some() && stand != self.abschreiben_stand() {
             self.ansicht_geaendert(Quelle::Auswahl)
         } else {
@@ -1260,6 +1264,7 @@ impl App {
             nach,
             fund,
             nachschlagen,
+            merkzettel,
             fund_weiter,
             schliessen,
             aufbereiten,
@@ -1405,6 +1410,7 @@ impl App {
             Message::Weitergabe(n) => n.hintergrund(),
             Message::Aufbereiten(n) => n.hintergrund(),
             Message::Eintragsarten(n) => n.hintergrund(),
+            Message::Merkzettel(n) => n.hintergrund(),
             _ => false,
         };
         if !hintergrund && !matches!(m, Message::MenueUmschalten(_)) {
@@ -1526,6 +1532,7 @@ impl App {
             Message::Diktat(n) => return self.diktat_nachricht(n),
             Message::Aktualisierung(n) => return self.aktualisierung_nachricht(n),
             Message::Eintragsarten(n) => return self.arten_nachricht(n),
+            Message::Merkzettel(n) => return self.merkzettel_nachricht(n),
             Message::Neu(n) => return self.neu_nachricht(n),
             Message::OhneFoto(n) => return self.ohne_foto_nachricht(n),
             Message::Weitergabe(n) => return self.weitergabe_nachricht(n),
@@ -2778,7 +2785,8 @@ impl App {
             Ok((mut seite, stand)) => {
                 // R27: ids gleich nach dem Laden (im Speicher), damit `zeile_nach_id`
                 // verlässlich ist; geschrieben werden sie nur mit dem Speichern.
-                ids::ids_vergeben(&mut seite, &mut ids::neue_id);
+                let mut erzeuger = ids::feste_ids(&rel, &seite);
+                ids::ids_vergeben(&mut seite, &mut erzeuger);
                 let mut neu = OffeneSeite::neu(rel.clone(), seite, Some(stand));
                 neu.marken = marken_standard;
                 neu.schrift = schrift;
@@ -3385,7 +3393,9 @@ impl App {
                             self.heim.clone(),
                         )
                     };
-                    lesen = Task::batch([lesen, tab.zusaetze_starten(), nachschlagen]);
+                    // Wer ohne Hintergrund lädt (Tests), sieht die Zettel beim ersten Nachsehen.
+                    let merkzettel = crate::merkzettel::laden(&tab);
+                    lesen = Task::batch([lesen, tab.zusaetze_starten(), nachschlagen, merkzettel]);
                     self.tabs.push(Tab::Projekt(Box::new(tab)));
                     self.aktiv = self.tabs.len() - 1;
                 }

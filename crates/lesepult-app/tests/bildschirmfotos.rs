@@ -1414,3 +1414,67 @@ fn ohne_foto_anlegen() {
     foto(&mut app, "59-projekt-ohne-fotos");
     assert!(app.meldung.is_none(), "{:?}", app.meldung);
 }
+
+/// Merkzettel in „Prüfen“ und die Übersicht.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn merkzettel() {
+    use lesepult_app::inspektor::InspektorReiter;
+    use lesepult_app::merkzettel::MerkNachricht as N;
+    use lesepult_kern::merkzettel::{KI, Ort, Zettel, speichern};
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let rel = "V/SAM_9002.json";
+    let datei = daten.join(rel);
+    let mut s: Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
+    s["zeilen"][0]["unsicher"] = json!([]);
+    std::fs::write(&datei, s.to_string()).unwrap();
+    let s = lesepult_kern::seite::Seite::aus_bytes(s.to_string().as_bytes()).unwrap();
+    let text = s.zeile(0).unwrap()["text"].as_str().unwrap().to_owned();
+    let zettel = |text: &str, ort: Ort, von: &str| Zettel::neu(text, ort, von, "2026-12-29");
+    let mut haus = zettel("Dieselbe Familie auch auf Seite 9001?", Ort::seite(rel), "");
+    haus.ki_schreibt(
+        "Dieselbe Familie auch auf Seite 9001? Ja, dort in Zeile 2, mit anderem Haus.",
+    )
+    .unwrap();
+    let wort = text
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|w| w.len() > 3)
+        .unwrap();
+    let ort = Ort {
+        wort: Some(wort.into()),
+        ..Ort::zeile(rel, &s, 0)
+    };
+    for z in [
+        zettel(
+            "Das Ende ist verwischt, könnte auch „Anders“ heißen.",
+            ort,
+            "",
+        ),
+        haus,
+        zettel(
+            "Der Schreiber lässt am Zeilenende oft die Punkte weg.",
+            Ort::default(),
+            "",
+        ),
+        zettel(
+            "Ab Zeile 3 ist die Tinte blasser, vielleicht ein Nachtrag.",
+            Ort::zeile(rel, &s, 2),
+            KI,
+        ),
+    ] {
+        speichern(&daten, &z, None, "2026-12-29T00:00:00Z").unwrap();
+    }
+    let (_a, mut app) = leere_app();
+    app.projekt_laden_sofort(&daten, &arbeit);
+    let t = lesepult_app::merkzettel::laden(app.projekt().unwrap());
+    gemeinsam::ausfuehren(&mut app, t);
+    senden(&mut app, Message::SeiteOeffnen(rel.into()));
+    senden(&mut app, Message::MeldungSchliessen);
+    let o = app.projekt_mut().unwrap().offen.as_mut().unwrap();
+    o.auswahl = Some(0);
+    o.inspektor = InspektorReiter::Merkzettel;
+    foto_bei(&mut app, "49-merkzettel", (1626.0, 1068.0));
+    senden(&mut app, Message::Merkzettel(N::Alle(true)));
+    foto_bei(&mut app, "50-alle-merkzettel", (1626.0, 1068.0));
+}

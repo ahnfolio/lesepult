@@ -272,6 +272,16 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                         None,
                         false,
                     ),
+                    eintrag(
+                        crate::merkzettel::MENUE_TEXT.t(),
+                        Some(tr!("Was dir beim Abschreiben aufgefallen ist", "What you noticed while transcribing")),
+                        "",
+                        projekt.map(|_| {
+                            Message::Merkzettel(crate::merkzettel::MerkNachricht::Alle(true))
+                        }),
+                        None,
+                        false,
+                    ),
                     linie(),
                     eintrag(
                         tr!("Suchen", "Search"),
@@ -446,6 +456,9 @@ pub fn dialog<'a>(app: &'a App, d: &'a Dialog) -> Element<'a, Message> {
         Dialog::FeldLoeschen { .. } => crate::felder_werkzeug::loesch_dialog(),
         Dialog::Ersetzen { frage, .. } => crate::suche::rueckfrage(frage),
         Dialog::Export(e) => crate::export::dialog(app, e),
+        Dialog::Merkzettel => app
+            .projekt()
+            .map_or_else(|| space().into(), crate::merkzettel::dialog),
         Dialog::Eintragsarten(f) => crate::eintragsarten::dialog(f),
         Dialog::NeuesProjekt(d) => crate::neu::dialog(d),
         Dialog::SeiteOhneFoto(d) => crate::ohne_foto::dialog(d),

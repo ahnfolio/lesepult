@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::{TREFFER_HOECHSTENS, aufbereiten, eintraege, seiten};
+use super::{TREFFER_HOECHSTENS, aufbereiten, eintraege, merkzettel, seiten};
 
 /// Die ganze Auszeichnung (`FORMAT.md`), soweit eine KI sie schreiben darf.
 const TEXT_HILFE: &str = "Eine Zeile, buchstabengetreu. Tabulator zwischen Spalten. \
@@ -31,7 +31,12 @@ pub fn liste() -> Value {
         .contains(&name);
         let schreibt = ersetzt
             || name.ends_with("_vorschlagen")
-            || ["seite_anlegen", "nachschlagewerk_schreiben"].contains(&name);
+            || [
+                "seite_anlegen",
+                "merkzettel_schreiben",
+                "nachschlagewerk_schreiben",
+            ]
+            .contains(&name);
         json!({
             "name": name,
             "title": titel,
@@ -58,7 +63,7 @@ pub fn liste() -> Value {
         w(
             "seite_lesen",
             "Seite lesen",
-            "Gibt die Abschrift einer Seite: je Zeile Nummer, Lage im Foto (Bruchteile: y von oben, x von links), Text und Notiz; dazu Seitentyp, Drehung, Spaltenanfänge, Felder, Fragen und die Fassung, die jedes Schreiben braucht.",
+            "Gibt die Abschrift einer Seite: je Zeile Nummer, Lage im Foto (Bruchteile: y von oben, x von links), Text; dazu Seitentyp, Drehung, Spaltenanfänge, Felder, offene Merkzettel und die Fassung, die jedes Schreiben braucht.",
             json!({"projekt": projekt, "seite": seite}),
             json!(["projekt", "seite"])
         ),
@@ -105,7 +110,6 @@ pub fn liste() -> Value {
                             "x0": {"type": "number", "minimum": 0, "maximum": 1, "description": "Nur auf einer Seite ohne Zeilen: linker Rand der Schrift"},
                             "x1": {"type": "number", "minimum": 0, "maximum": 1, "description": "Nur auf einer Seite ohne Zeilen: rechter Rand der Schrift"},
                             "feld": {"type": "integer", "minimum": 1, "description": "Nur auf einer Seite ohne Zeilen: Nummer des Feldes; die Zeilen stehen Feld für Feld nacheinander"},
-                            "notiz": {"type": "string", "description": "Bemerkung zur Zeile, nicht Teil der Abschrift"},
                             "unsicher": {
                                 "type": "array",
                                 "description": "Zu jeder Stelle [?…] der Zeile eine Angabe, in der Reihenfolge im Text",
@@ -231,7 +235,6 @@ pub fn liste() -> Value {
                 "spalten": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "description": "Spaltenanfänge als Bruchteile der Breite; der n-te Tabulator einer Zeile springt an den n-ten Anfang"},
                 "drehung": {"type": "integer", "enum": [0, 90, 180, 270], "description": "Drehung des Originalfotos im Uhrzeigersinn, damit die Schrift aufrecht steht; alle Lagen drehen mit"},
                 "zuschnitt": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 4, "maxItems": 4, "description": "[links, oben, rechts, unten] der eigentlichen Seite im Foto; nur darin wird erkannt"},
-                "frage": {"type": "string", "description": "Eine Frage zu dieser Seite an den Menschen; kommt zu den vorhandenen dazu"},
                 "ueberschreiben": wunsch,
                 "fassung": fassung,
             }),
@@ -308,6 +311,31 @@ pub fn liste() -> Value {
                 "fassung": {"type": "string", "description": "Fassung aus der Vorschau"},
             }),
             json!(["projekt", "alt", "neu"])
+        ),
+        w(
+            "merkzettel_lesen",
+            "Merkzettel lesen",
+            "Nennt die offenen Merkzettel: was dem Menschen oder der KI beim Abschreiben aufgefallen ist. Mit „seite“ nur die dieser Seite und die für das ganze Projekt. Vor der Arbeit lesen und beachten.",
+            json!({
+                "projekt": projekt,
+                "seite": seite,
+                "erledigte": {"type": "boolean", "description": "Auch erledigte nennen"},
+            }),
+            json!(["projekt"])
+        ),
+        w(
+            "merkzettel_schreiben",
+            "Merkzettel schreiben",
+            "Hält eine Beobachtung oder eine Frage an den Menschen fest, oder ergänzt mit „zettel“ einen vorhandenen. Die Abschrift ändert sich nie, auch geprüfte Seiten dürfen Zettel haben. Hat ein Mensch den Zettel geschrieben, muss sein Text unverändert im neuen stehen; er entscheidet, ob die Ergänzung bleibt. Abhaken und löschen kann nur ein Mensch.",
+            json!({
+                "projekt": projekt,
+                "text": {"type": "string", "maxLength": merkzettel::TEXT_HOECHSTENS, "description": "Kurz und verständlich, mit Seite und Zeile als Beleg. Beim Ergänzen der ganze neue Text"},
+                "zettel": {"type": "string", "description": "Kennung aus merkzettel_lesen, um diesen zu ergänzen; dann ohne „seite“, „zeile“ und „wort“"},
+                "seite": {"type": "string", "description": "Seite, zu der er gehört; ohne sie gilt er für das ganze Projekt"},
+                "zeile": {"type": "integer", "description": "Nummer der Zeile, wenn er nur dazu gehört"},
+                "wort": {"type": "string", "description": "Wort in dieser Zeile, genau so geschrieben, wenn er nur dazu gehört"},
+            }),
+            json!(["projekt", "text"])
         ),
         w(
             "nachschlagewerk_suchen",

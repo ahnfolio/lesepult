@@ -757,9 +757,9 @@ fn eigene_unsicherheit_bleibt() {
 #[test]
 fn klick_auf_unsichere_stelle_zeigt_sie_in_der_spalte() {
     let (_d, _a, mut app) = mit_seite(mit_unsicheren());
-    offen_mut(&mut app).inspektor = InspektorReiter::Notiz;
+    offen_mut(&mut app).inspektor = InspektorReiter::Zeile;
     klick(&mut app, 0, 2, false);
-    assert_eq!(offen(&app).inspektor, InspektorReiter::Notiz);
+    assert_eq!(offen(&app).inspektor, InspektorReiter::Zeile);
     spiegel(
         &mut app,
         SpiegelNachricht::Klick {

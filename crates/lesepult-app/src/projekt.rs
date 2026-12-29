@@ -153,6 +153,7 @@ pub struct ProjektTab {
     pub eintrag_nach_oeffnen: Option<(String, crate::nachschlagen::EintragTreffer)>,
     /// Task 32: Nachschlagewerk (Ebenen, Karte, Schreiber).
     pub nachschlagen: crate::nachschlagen::Nachschlagen,
+    pub merkzettel: crate::merkzettel::Merkzettel,
     /// Die Erkennung „Felder und Zeilen aus dem Foto“ (austauschbar für Tests).
     pub erkenner: Erkenner,
     /// Seiten als Karten mit Vorschaubild statt als Kacheln.
@@ -255,6 +256,7 @@ impl ProjektTab {
             stelle_nach_oeffnen: None,
             suche: crate::suche::Suche::default(),
             nachschlagen: Default::default(),
+            merkzettel: Default::default(),
             zeile_nach_oeffnen: None,
             eintrag_nach_oeffnen: None,
             erkenner: standard_erkenner(),

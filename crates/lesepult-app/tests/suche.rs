@@ -482,7 +482,7 @@ fn ersetzen_in_zeilen_aus_notiz() {
     senden(&mut app, Message::Inspektor(N::StelleWaehlen(0)));
     senden(
         &mut app,
-        Message::Inspektor(N::Reiter(InspektorReiter::Notiz)),
+        Message::Inspektor(N::Reiter(InspektorReiter::Zeile)),
     );
     // Der Knopf ist an.
     let nachrichten = {

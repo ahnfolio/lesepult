@@ -16,6 +16,7 @@ mod aufbereiten;
 mod eintraege;
 mod ersetzen;
 mod felder;
+mod merkzettel;
 mod nachschlagen;
 mod nachschlagewerk;
 mod schreiben;
@@ -58,6 +59,9 @@ Aufbereiten: aufbereiten_fragen nennt, was in den Einträgen offen ist; mit aufb
 aber nur mit einem Grund aus den Abschriften, sonst die Frage offen lassen. Entscheiden wird ein Mensch. \
 Namen: erst ohne Hilfe lesen und Unsicheres als [?Wort] eintragen. Danach nennt namen_nachschlagen, wer in dem Haus bekannt ist; \
 einen passenden Namen nur mit name_vorschlagen melden, nie selbst in Zeilen oder Einträge schreiben. \
+Merkzettel: was beim Abschreiben auffällt (Schreibgewohnheiten, Widersprüche, schlechte Fotos), nie Teil der Abschrift. \
+Vor der Arbeit merkzettel_lesen und beachten; seite_lesen nennt die offenen der Seite. Eigene Beobachtungen und Fragen an den Menschen \
+mit merkzettel_schreiben festhalten, vorhandene Zettel damit ergänzen. \
 Aussagen über den Text immer mit Projekt, Seite und Zeile belegen.";
 
 /// Höchstens so viele Treffer nennt eine Suche.
@@ -141,6 +145,8 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
                 "felder_schreiben" => felder::schreiben(q, a),
                 "zeilen_ordnen" => felder::zeilen_ordnen(q, a),
                 "ersetzen" => ersetzen::ersetzen(q, a),
+                "merkzettel_lesen" => merkzettel::lesen(q, a),
+                "merkzettel_schreiben" => merkzettel::schreiben(q, a),
                 "nachschlagewerk_suchen" => nachschlagewerk::suchen(q, a),
                 "nachschlagewerk_schreiben" => nachschlagewerk::schreiben(q, a),
                 _ => return fehler(id, -32602, "Unbekanntes Werkzeug"),
@@ -351,7 +357,8 @@ fn seiten_auflisten(q: &Quellen, a: &Value) -> Inhalt {
 }
 
 fn seite_zeigen(q: &Quellen, a: &Value) -> Inhalt {
-    let (s, stand) = oeffnen(q, a)?.seite(a)?;
+    let o = oeffnen(q, a)?;
+    let (s, stand) = o.seite(a)?;
     let k = seite_kurz("", &s);
     let mut aus = format!(
         "Foto {}, Stand {}, Fassung {stand}\n",
@@ -386,21 +393,11 @@ fn seite_zeigen(q: &Quellen, a: &Value) -> Inhalt {
             &text
         };
         aus += &format!(": {text}\n");
-        if let Some(n) = z.get("notiz").and_then(Value::as_str)
-            && !n.is_empty()
-        {
-            // Eine Notiz neben Kurzschrift könnte deren Lesung verraten.
-            let n = if schreiben::hat_kurzschrift(z) {
-                "vorhanden, bei Kurzschrift nicht gezeigt"
-            } else {
-                n
-            };
-            aus += &format!("   Notiz: {n}\n");
-        }
     }
     if s.zeilen_anzahl() == 0 {
         aus += "Die Seite hat noch keine Zeilen.\n";
     }
+    aus += &merkzettel::zur_seite(&o, angabe(a, "seite")?, &s);
     Ok(als_text(aus))
 }
 
@@ -493,6 +490,9 @@ fn bruchteil(v: &Value, name: &str) -> Result<Option<f64>, String> {
             .ok_or_else(|| format!("„{name}“ liegt zwischen 0 und 1.")),
     }
 }
+
+/// Früher gab es dafür eigene Angaben.
+const ZETTEL_STATT: &str = "Bemerkungen und Fragen gehören auf einen Merkzettel: merkzettel_schreiben. Nichts geschrieben.";
 
 const GEAENDERT: &str =
     "Die Seite wurde inzwischen geändert. Bitte mit seite_lesen neu lesen; nichts geschrieben.";

@@ -21,7 +21,7 @@ use crate::weitergabe::WeitergabeNachricht;
 /// Kennungen aller eigenen Einträge (Standardeinträge wie „Dienste“ kommen von macOS).
 /// „Beenden“ ist ein eigener Eintrag, damit es wie das Schließen des Fensters erst
 /// speichert und auf das Ergebnis wartet (R38, R41).
-pub const IDS: [&str; 34] = [
+pub const IDS: [&str; 35] = [
     "beenden",
     "einstellungen",
     "oeffnen",
@@ -35,6 +35,7 @@ pub const IDS: [&str; 34] = [
     "wiederholen",
     "suchen",
     "eintragsarten",
+    "merkzettel",
     "ansicht-seiten",
     "ansicht-abschreiben",
     "ansicht-pruefen",
@@ -96,6 +97,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "wiederholen" => Message::Wiederholen,
         "suchen" => Message::SucheFokus,
         "eintragsarten" => Message::Eintragsarten(crate::eintragsarten::ArtenNachricht::Oeffnen),
+        "merkzettel" => Message::Merkzettel(crate::merkzettel::MerkNachricht::Alle(true)),
         "ansicht-seiten" => Message::WorkspaceWaehlen(Workspace::Seiten),
         "ansicht-abschreiben" => Message::WorkspaceWaehlen(Workspace::Abschreiben),
         "ansicht-pruefen" => Message::WorkspaceWaehlen(Workspace::Pruefen),
@@ -359,6 +361,7 @@ mod macos {
             None,
         );
         let arten = eintrag("eintragsarten", crate::eintragsarten::MENUE_TEXT.t(), None);
+        let merkzettel = eintrag("merkzettel", crate::merkzettel::MENUE_TEXT.t(), None);
         let bearbeiten = Submenu::with_items(
             tr!("Bearbeiten", "Edit"),
             true,
@@ -369,6 +372,7 @@ mod macos {
                 &zeile,
                 &felder,
                 &arten,
+                &merkzettel,
                 &trenner(),
                 &suchen,
             ],

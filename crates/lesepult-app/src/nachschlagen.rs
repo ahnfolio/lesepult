@@ -1331,7 +1331,7 @@ fn schreiber_task(tab: u64, daten: PathBuf, frist: Duration) -> Task<Message> {
 }
 
 /// Frist abgelaufen oder abgestürzt als Speicherfehler.
-fn frist_fehler(f: FristFehler, frist: Duration) -> SpeicherFehler {
+pub(crate) fn frist_fehler(f: FristFehler, frist: Duration) -> SpeicherFehler {
     match f {
         FristFehler::Abgelaufen => SpeicherFehler::Io(trf!(
             "Der Speicherort antwortet nicht (nach {} s) – vielleicht ist trotzdem gespeichert; bitte neu laden.",

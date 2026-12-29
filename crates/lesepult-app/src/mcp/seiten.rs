@@ -146,10 +146,6 @@ pub fn angaben(s: &Seite) -> String {
             aus += &format!("Feld {n}: [{}]\n", zahlen(f.kasten));
         }
     }
-    let fragen = d.get("fragen").and_then(Value::as_array);
-    for f in fragen.into_iter().flatten().filter_map(Value::as_str) {
-        aus += &format!("Frage an den Menschen: {f}\n");
-    }
     aus
 }
 
@@ -167,11 +163,13 @@ struct Einrichtung {
     spalten: Option<Vec<f64>>,
     drehung: Option<u16>,
     zuschnitt: Option<[f64; 4]>,
-    frage: Option<String>,
 }
 
 fn einrichtung(a: &Value) -> Result<Einrichtung, String> {
     let da = |k: &str| a.get(k).filter(|v| !v.is_null());
+    if da("frage").is_some() {
+        return Err(super::ZETTEL_STATT.into());
+    }
     let mut texte = Vec::new();
     for (name, schluessel, hoechstens) in
         [("kopf", "seite_kopf", 300), ("seitentyp", "seitentyp", 60)]
@@ -207,16 +205,8 @@ fn einrichtung(a: &Value) -> Result<Einrichtung, String> {
         zuschnitt: da("zuschnitt")
             .map(|v| kasten(v, "zuschnitt"))
             .transpose()?,
-        frage: da("frage")
-            .map(|v| satz(v, "frage", 500).map(str::to_owned))
-            .transpose()?,
     };
-    if e.texte.is_empty()
-        && e.spalten.is_none()
-        && e.drehung.is_none()
-        && e.zuschnitt.is_none()
-        && e.frage.is_none()
-    {
+    if e.texte.is_empty() && e.spalten.is_none() && e.drehung.is_none() && e.zuschnitt.is_none() {
         return Err("Es steht nichts zum Eintragen da.".into());
     }
     Ok(e)
@@ -277,19 +267,6 @@ fn einrichten_auf(
                 zuschnitt_setzen(s, Some(z));
                 gesetzt.push("zuschnitt");
             }
-        }
-    }
-    if let Some(f) = &e.frage {
-        let l = s.doc_mut().entry("fragen").or_insert_with(|| json!([]));
-        if l.is_null() {
-            *l = json!([]);
-        }
-        let l = l
-            .as_array_mut()
-            .ok_or("Die Fragen der Seite sind keine Liste. Nichts geschrieben.")?;
-        if !l.iter().any(|x| x.as_str() == Some(f)) {
-            l.push(json!(f));
-            gesetzt.push("frage");
         }
     }
     let mut aus = if gesetzt.is_empty() {

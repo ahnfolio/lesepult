@@ -112,6 +112,8 @@ pub struct Spiegelseite<'a> {
     /// Ansicht (gekoppelt die des Fotos).
     pub sicht: FotoAnsicht,
     pub durchscheinen: bool,
+    /// Wo Merkzettel hängen ([`crate::merkzettel::marken`]).
+    pub zettel: Vec<(usize, Option<std::ops::Range<usize>>)>,
     /// Skalierungsfaktor des Fensters (Mausrad in Pixeln).
     pub skalierung: f32,
 }
@@ -739,6 +741,12 @@ impl Widget<Message, Theme, Renderer> for Spiegelseite<'_> {
                 bau,
                 &a,
                 &zeichnen::markenliste(bau, &a, auswahl, schwebend),
+            );
+            zeichnen::malen(
+                &mut f,
+                bau,
+                &a,
+                &zeichnen::zettelliste(bau, &a, &self.zettel),
             );
             if let Some((von, bis)) = z.feld_zug {
                 zeichnen::malen(

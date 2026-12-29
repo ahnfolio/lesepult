@@ -4,6 +4,8 @@
 //! Nur Anzeige: Die Ansicht liest nie von der Platte (Vorschaubilder kommen aus dem
 //! `Bildspeicher`) und setzt nie einen Stand. Kleine Erklärungen stehen nur im Tooltip.
 
+use std::collections::BTreeSet;
+
 use iced::widget::{
     Column, Row, button, column, container, image, mouse_area, progress_bar, responsive, row,
     scrollable, space, stack, text, text_input,
@@ -52,7 +54,7 @@ impl SeitenFilter {
     }
 
     /// Passt die Seite zum Filter? Nicht lesbare Seiten zeigt nur „Alle“.
-    pub fn passt(self, k: &SeiteKurz, s: Option<&Seite>) -> bool {
+    pub fn passt(self, k: &SeiteKurz, ki: &BTreeSet<&str>) -> bool {
         if k.fehler.is_some() {
             return self == SeitenFilter::Alle;
         }
@@ -61,17 +63,15 @@ impl SeitenFilter {
             SeitenFilter::Offen => k.stand == SeitenStand::Offen,
             SeitenFilter::Bearbeitung => k.stand == SeitenStand::Bearbeitung,
             SeitenFilter::Geprueft => k.stand == SeitenStand::Geprueft,
-            SeitenFilter::MitHinweis => hat_hinweis(k, s),
+            SeitenFilter::MitHinweis => hat_hinweis(k, ki),
         }
     }
 }
 
-/// Hinweis (Punkt an der Kachel): unsichere Stellen oder `fragen` auf der Seite.
-pub fn hat_hinweis(k: &SeiteKurz, s: Option<&Seite>) -> bool {
-    k.unsicher > 0
-        || s.and_then(|s| s.doc().get("fragen"))
-            .and_then(|f| f.as_array())
-            .is_some_and(|f| !f.is_empty())
+/// Hinweis (Punkt an der Kachel): unsichere Stellen oder ein offener Merkzettel der KI (`ki`,
+/// [`crate::merkzettel::Merkzettel::seiten_mit_ki`]).
+pub fn hat_hinweis(k: &SeiteKurz, ki: &BTreeSet<&str>) -> bool {
+    k.unsicher > 0 || ki.contains(k.pfad.as_str())
 }
 
 /// Passt die Seite zur Suche? Jedes Wort muss in Überschrift, Bild, Fotonummer, Pfad
@@ -90,9 +90,10 @@ pub fn passt_suche(k: &SeiteKurz, suche: &str) -> bool {
 
 /// Die Seiten, die Filter und Suche zeigen, in der Reihenfolge der Seitendateien.
 pub fn sichtbare(tab: &ProjektTab) -> Vec<&SeiteKurz> {
+    let ki = tab.merkzettel.seiten_mit_ki();
     tab.seiten
         .iter()
-        .filter(|k| tab.filter.passt(k, tab.bestand.get(&k.pfad)))
+        .filter(|k| tab.filter.passt(k, &ki))
         .filter(|k| passt_suche(k, &tab.seiten_suche))
         .collect()
 }
@@ -327,12 +328,13 @@ fn ansicht_in<'a>(
                 ..Padding::ZERO
             }));
         }
+        let ki = tab.merkzettel.seiten_mit_ki();
         let elemente = seiten.into_iter().map(|k| {
             let gewaehlt = tab.gewaehlt.as_deref() == Some(k.pfad.as_str());
             if tab.karten {
                 karte(tab, bilder, k, gewaehlt)
             } else {
-                kachel(k, gewaehlt, hat_hinweis(k, tab.bestand.get(&k.pfad)))
+                kachel(k, gewaehlt, hat_hinweis(k, &ki))
             }
         });
         links = links.push(
@@ -394,12 +396,9 @@ fn kopf(tab: &ProjektTab, schmal: bool) -> Element<'_, Message> {
     .spacing(6)
     .width(Length::Fill);
     let mut chips = Row::new().spacing(8).align_y(Alignment::Center);
+    let ki = tab.merkzettel.seiten_mit_ki();
     for f in SeitenFilter::ALLE {
-        let zahl = tab
-            .seiten
-            .iter()
-            .filter(|k| f.passt(k, tab.bestand.get(&k.pfad)))
-            .count();
+        let zahl = tab.seiten.iter().filter(|k| f.passt(k, &ki)).count();
         chips = chips.push(
             button(
                 row![

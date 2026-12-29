@@ -186,10 +186,9 @@ fn vom_foto_zur_abschrift() {
     assert_eq!(p.datei(rel), vorher);
 
     // Drehen: Die Lagen drehen mit, und das Foto kommt gedreht.
-    let a =
-        json!({"kopf": "Taufen", "spalten": [0.4, 0.6], "drehung": 90, "frage": "Welches Jahr?"});
+    let a = json!({"kopf": "Taufen", "spalten": [0.4, 0.6], "drehung": 90});
     let t = p.gut("seite_einrichten", p.mit(rel, a));
-    assert!(t.contains("Gesetzt: drehung, kopf, spalten, frage"), "{t}");
+    assert!(t.contains("Gesetzt: drehung, kopf, spalten"), "{t}");
     let r = p.roh("foto_ansehen", json!({"seite": rel}));
     assert_eq!(
         fassung(r["content"][1]["text"].as_str().unwrap()),
@@ -201,15 +200,12 @@ fn vom_foto_zur_abschrift() {
     let s = p.datei(rel);
     assert_eq!(s["felder"].as_array().unwrap().len(), felder);
     assert_eq!(s["zeilen"].as_array().unwrap().len(), zeilen);
-    assert_eq!(
-        (&s["seite_kopf"], &s["fragen"]),
-        (&json!("Taufen"), &json!(["Welches Jahr?"]))
-    );
+    assert_eq!(s["seite_kopf"], "Taufen");
     let t = p.gut("seite_lesen", json!({"seite": rel}));
     assert!(t.contains("\nFeld 2:\n"), "{t}");
 
     let zeilen = json!([
-        {"n": 1, "text": "Joh. [?Muster]\t⟨?⟩", "notiz": "Fleck am Rand",
+        {"n": 1, "text": "Joh. [?Muster]\t⟨?⟩",
          "unsicher": [{"lesarten": ["Muster", "Mustor"], "grund": "e oder o"}]},
         {"n": 2, "text": "\" Maria"},
         {"n": 3, "text": "Anna Beispiel\t}"},
@@ -225,7 +221,6 @@ fn vom_foto_zur_abschrift() {
     assert_eq!(u.as_array().unwrap().len(), 1);
     assert_eq!(u[0]["lesarten"], json!(["Muster", "Mustor"]));
     assert_eq!(u[0]["grund"], "e oder o");
-    assert_eq!(s["zeilen"][0]["notiz"], "Fleck am Rand");
     assert_eq!(s["status"], "bearbeitung");
     let e = json!([{"art": "Taufe", "zeilen": [3], "personen": [{"rolle": "Mutter", "vorname": "Anna", "name": "Beispiel"}]}]);
     p.gut("eintraege_schreiben", p.mit(rel, json!({"eintraege": e})));
@@ -515,17 +510,90 @@ fn leere_seite_von_hand() {
         ),
         (json!([{"n": 1, "text": "[□a□]"}]), "[□…]"),
         (json!([{"n": 1, "text": "a } b"}]), "Auszeichnung"),
-        (json!([{"n": 1, "notiz": "⟨Kind⟩"}]), "Kurzschrift"),
+        (json!([{"n": 1, "notiz": "Fleck"}]), "merkzettel_schreiben"),
     ] {
         let a = json!({"zeilen": zeilen, "ueberschreiben": true});
         p.nicht("zeilen_schreiben", p.mit(S, a), grund);
     }
-    // Nur eine Notiz; eine vorhandene bleibt.
-    let n = |t: &str| json!({"zeilen": [{"n": 1, "notiz": t}]});
-    p.gut("zeilen_schreiben", p.mit(S, n("eins")));
-    let t = p.gut("zeilen_schreiben", p.mit(S, n("zwei")));
-    assert!(t.contains("schon da: 1"), "{t}");
-    assert_eq!(p.datei(S)["zeilen"][0]["notiz"], "eins");
+}
+
+#[test]
+fn merkzettel_lesen_schreiben_ergaenzen() {
+    let p = projekt("frei");
+    p.seite(
+        S,
+        &json!({"geprueft": true, "fragen": ["Welches Jahr?"], "zeilen": [
+            {"n": 1, "id": "z-1", "text": "Den 4. Jänner, Haus 114", "notiz": "Haus 114 auch auf Seite 9?"},
+            {"n": 2, "id": "z-2", "text": "⟨?⟩ Muster", "notiz": "heißt Kind"},
+        ]}),
+    );
+    let abschrift = p.datei(S);
+    let t = p.gut("seite_lesen", json!({"seite": S}));
+    assert!(
+        t.contains("(KI): Welches Jahr?") && t.contains("Haus 114 auch"),
+        "{t}"
+    );
+    assert!(
+        !t.contains("heißt Kind") && t.contains("Zeile 2: vorhanden, hier nicht"),
+        "{t}"
+    );
+    let id = |t: &str, wo: &str| {
+        let z = t.lines().find(|z| z.contains(wo)).unwrap();
+        z[1..z.find(']').unwrap()].to_owned()
+    };
+
+    // Neue: Projekt, Wort; geprüfte Seiten bleiben, wie sie sind.
+    p.gut(
+        "merkzettel_schreiben",
+        json!({"text": "Schreibt immer „Jänner“"}),
+    );
+    let wort = json!({"text": "Lesart von 1850", "seite": S, "zeile": 1, "wort": "Jänner"});
+    let neu = p.gut("merkzettel_schreiben", wort.clone());
+    assert!(neu.contains("Zeile 1, „Jänner“ (KI): Lesart"), "{neu}");
+    p.nicht("merkzettel_schreiben", wort, "gibt es schon");
+    for (a, grund) in [
+        (json!({"text": " "}), "„text“ fehlt"),
+        (json!({"text": "⟨Kind⟩"}), "Kurzschrift"),
+        (json!({"text": "a", "seite": S, "zeile": 2}), "Kurzschrift"),
+        (
+            json!({"text": "a", "seite": S, "zeile": 9}),
+            "gibt es nicht",
+        ),
+        (
+            json!({"text": "a", "seite": S, "zeile": 1, "wort": "Jän"}),
+            "steht nicht in",
+        ),
+        (json!({"text": "a", "zeile": 1}), "brauchen „seite“"),
+        (json!({"text": "a", "zettel": "m-x"}), "Kein Merkzettel"),
+        (
+            json!({"text": "a", "zettel": id(&t, "Zeile 2")}),
+            "zeigt Lesepult der KI nicht",
+        ),
+        (
+            json!({"text": "a", "zettel": id(&t, "Haus 114 auch")}),
+            "Text muss unverändert",
+        ),
+    ] {
+        p.nicht("merkzettel_schreiben", a, grund);
+    }
+
+    // Den Zettel eines Menschen ergänzen: sein Text bleibt daneben stehen.
+    let haus = id(&t, "Haus 114 auch");
+    let a = json!({"zettel": haus, "text": "Haus 114 auch auf Seite 9? Ja, dort Zeile 3."});
+    let t = p.gut("merkzettel_schreiben", a.clone());
+    assert!(t.contains("Mensch, von der KI ergänzt"), "{t}");
+    assert_eq!(p.gut("merkzettel_schreiben", a), "Nichts geändert.\n");
+    let datei = p.daten().join(format!("_merkzettel/eintraege/{haus}.json"));
+    let z: Value = serde_json::from_slice(&std::fs::read(datei).unwrap()).unwrap();
+    assert_eq!(z["vorher"], "Haus 114 auch auf Seite 9?");
+    assert_eq!(p.datei(S), abschrift);
+
+    let t = p.gut("merkzettel_lesen", json!({}));
+    assert!(
+        t.starts_with('[') && t.lines().next().unwrap().contains("Ganzes Projekt"),
+        "{t}"
+    );
+    assert_eq!(t.lines().count(), 5, "{t}");
 }
 
 #[test]

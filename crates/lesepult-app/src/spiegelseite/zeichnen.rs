@@ -10,6 +10,8 @@
 //!
 //! Alles steht in Feldpunkten; gedrehte Zeilen geben gedrehte Vierecke.
 
+use std::ops::Range;
+
 use iced::advanced::graphics::text::cosmic_text;
 use iced::advanced::text::Paragraph as _;
 use iced::alignment::Vertical;
@@ -244,6 +246,60 @@ pub fn grundliste_von(bau: &Bau, a: &Abbildung, welche: Zeilen) -> Vec<Strich> {
     aus
 }
 
+/// Abstand der Modellstelle `pos` vom Anfang des Teils (Bezugspunkte).
+fn x_von(tb: &TeilBau, pos: usize) -> f32 {
+    let g = tb.zeichen.iter().filter(|z| z.bis <= pos).count();
+    if g == 0 {
+        0.0
+    } else {
+        tb.absatz.grapheme_position(0, g).map_or(tb.breite, |p| p.x)
+    }
+}
+
+/// Wo ein Merkzettel hängt: ein Punkt hinter der Zeile, das Wort gepunktet unterstrichen.
+pub fn zettelliste(
+    bau: &Bau,
+    a: &Abbildung,
+    zettel: &[(usize, Option<Range<usize>>)],
+) -> Vec<Strich> {
+    let mut aus = Vec::new();
+    for (nr, (i, wort)) in zettel.iter().enumerate() {
+        let Some(zb) = bau.zeilen.iter().find(|z| z.satz.zeile == *i) else {
+            continue;
+        };
+        let zl = zeilen_lage(zb, a);
+        if !zettel[..nr].iter().any(|(j, _)| j == i) {
+            let (u, r) = (zl.u_von(zb.satz.x1) + 9.0, 4.0);
+            aus.push(Strich::Flaeche {
+                ecken: [
+                    zl.feld(u - r, 0.0),
+                    zl.feld(u, -r),
+                    zl.feld(u + r, 0.0),
+                    zl.feld(u, r),
+                ],
+                farbe: stil::BLAU,
+            });
+        }
+        let Some(w) = wort else { continue };
+        for tb in &zb.teile {
+            let (p0, p1) = (w.start.max(tb.teil.von), w.end.min(tb.teil.bis));
+            if p0 >= p1 {
+                continue;
+            }
+            let tl = teil_lage(&zl, tb);
+            let y = tb.grundlinie + BEZUG * 0.2;
+            aus.push(Strich::Linie {
+                von: tl.nach_feld(Point::new(x_von(tb, p0), y)),
+                bis: tl.nach_feld(Point::new(x_von(tb, p1), y)),
+                farbe: stil::BLAU,
+                breite: 1.5,
+                gepunktet: true,
+            });
+        }
+    }
+    aus
+}
+
 /// Markierung (über die Teile der markierten Zeilen) und die überfahrene Zeile.
 pub fn auswahlliste(
     bau: &Bau,
@@ -286,15 +342,7 @@ pub fn auswahlliste(
             if p0 >= p1 {
                 continue;
             }
-            let x = |pos: usize| {
-                let g = tb.zeichen.iter().filter(|z| z.bis <= pos).count();
-                if g == 0 {
-                    0.0
-                } else {
-                    tb.absatz.grapheme_position(0, g).map_or(tb.breite, |p| p.x)
-                }
-            };
-            let (x0, x1) = (x(p0), x(p1));
+            let (x0, x1) = (x_von(tb, p0), x_von(tb, p1));
             if x1 <= x0 {
                 continue;
             }

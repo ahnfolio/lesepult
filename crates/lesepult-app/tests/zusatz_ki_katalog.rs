@@ -180,7 +180,7 @@ fn fremdlesung_im_notiz_reiter() {
     senden(&mut app, Message::ZeileWaehlen(Some(2)));
     senden(
         &mut app,
-        Message::Inspektor(N::Reiter(InspektorReiter::Notiz)),
+        Message::Inspektor(N::Reiter(InspektorReiter::Zeile)),
     );
     {
         // R93: Zeile 3 hat Kurzschrift (`⟨Kind⟩`): die Fremdlesung bleibt verborgen.
@@ -416,7 +416,7 @@ fn ohne_zusatz_keine_abschnitte() {
     }
     senden(
         &mut app,
-        Message::Inspektor(N::Reiter(InspektorReiter::Notiz)),
+        Message::Inspektor(N::Reiter(InspektorReiter::Zeile)),
     );
     assert!(ui(&app).find("Modell").is_err());
     // Nachrichten an ausgeschaltete Zusätze ändern nichts; die Felder bleiben erhalten.

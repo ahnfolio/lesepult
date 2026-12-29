@@ -280,7 +280,7 @@ impl Zusatz for KiLesung {
     ) -> Option<Element<'a, Message>> {
         match reiter {
             InspektorReiter::Unsicher => self.unsicher(k),
-            InspektorReiter::Notiz => self.fremdlesungen(k),
+            InspektorReiter::Zeile => self.fremdlesungen(k),
             _ => None,
         }
     }

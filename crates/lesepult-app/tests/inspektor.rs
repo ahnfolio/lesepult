@@ -1,4 +1,4 @@
-//! Task 27: Inspektor (Kern) mit den Reitern „Unsicher“, „Notiz“, „Seite“ und dem Zeichen
+//! Task 27: Inspektor (Kern) mit den Reitern „Unsicher“, „Merkzettel“, „Zeile“, „Seite“ und dem Zeichen
 //! „n zu prüfen“. Alle Seiten sind erfunden (Dickert-Kopie und freie Projekte unter
 //! `tempfile`).
 
@@ -11,9 +11,9 @@ use gemeinsam::{app_mit_dickert, leere_app, senden, ui};
 use iced::Task;
 use lesepult_app::app::{App, Message, Workspace};
 use lesepult_app::inspektor::{self, InspektorNachricht as N, InspektorReiter};
-use lesepult_app::inspektor_notiz;
 use lesepult_app::inspektor_seite::{self, SeitenFeld};
 use lesepult_app::inspektor_unsicher;
+use lesepult_app::inspektor_zeile;
 use lesepult_app::pruefen::OffeneSeite;
 use lesepult_app::zusaetze::kontext::KontextMut;
 use lesepult_app::zusaetze::{Zusatz, ZusatzNachricht};
@@ -254,10 +254,10 @@ fn reiter_der_zusaetze() {
     oeffnen(&mut app, SAM_9001);
     // Ohne gewählte Zeile: „Seite“.
     senden(&mut app, Message::ZeileWaehlen(None));
-    assert_eq!(titel(&app), ["Seite"]);
+    assert_eq!(titel(&app), ["Seite", "Merkzettel"]);
     senden(&mut app, Message::ZeileWaehlen(Some(2)));
     let t = titel(&app);
-    assert_eq!(&t[..2], ["Unsicher", "Notiz"]);
+    assert_eq!(&t[..2], ["Unsicher", "Merkzettel"]);
     assert!(t.contains(&"Einträge".to_string()), "{t:?}");
     assert!(t.contains(&"Kurzschrift".to_string()), "{t:?}");
     {
@@ -279,17 +279,17 @@ fn reiter_der_zusaetze() {
     // Ohne Foto dazu „Seite“ (Quelle, „Foto ergänzen …“).
     let (_d3, mut ohne) = frei(&json!({"zeilen": [{"n": 1, "text": "Anna"}]}));
     senden(&mut ohne, Message::ZeileWaehlen(Some(0)));
-    assert_eq!(titel(&ohne), ["Unsicher", "Notiz", "Seite"]);
+    assert_eq!(titel(&ohne), ["Unsicher", "Merkzettel", "Zeile", "Seite"]);
     let (_d2, mut frei) = frei(
         &json!({"bild": "a.jpg", "zeilen": [{"n": 1, "y": 0.1, "text": "Anna [?Muster]",
         "unsicher": [{"stelle": "[?Muster]", "x": 0.3, "lesarten": ["Muster"], "zeichen": null, "grund": ""}]}]}),
     );
     senden(&mut frei, Message::ZeileWaehlen(Some(0)));
-    assert_eq!(titel(&frei), ["Unsicher", "Notiz"]);
+    assert_eq!(titel(&frei), ["Unsicher", "Merkzettel", "Zeile"]);
     let mut u = ui(&frei);
     assert_eq!(zahl(&frei), 1);
     assert!(u.find("Unsicher").is_ok());
-    assert!(u.find("Notiz").is_ok());
+    assert!(u.find("Merkzettel").is_ok());
     assert!(u.find("Einträge").is_err());
     assert!(u.find("Kurzschrift").is_err());
 }
@@ -298,9 +298,12 @@ fn reiter_der_zusaetze() {
 fn inspektor_in_abschreiben_ueber_werkzeug() {
     let (_d, mut app) = frei(&json!({"zeilen": [{"n": 1, "y": 0.1, "text": "Anna Muster"}]}));
     senden(&mut app, Message::ZeileWaehlen(Some(0)));
-    assert!(ui(&app).find("Notiz").is_ok(), "in Prüfen immer da");
+    assert!(ui(&app).find("Merkzettel").is_ok(), "in Prüfen immer da");
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Abschreiben));
-    assert!(ui(&app).find("Notiz").is_err(), "in Abschreiben zuerst aus");
+    assert!(
+        ui(&app).find("Merkzettel").is_err(),
+        "in Abschreiben zuerst aus"
+    );
     {
         // Task 25o: das Häkchen „Inspektor“ in der Auswahl „Ansicht“ der Fußleiste
         app.menue = Some(lesepult_app::app::Menue::AnsichtFuss);
@@ -315,12 +318,12 @@ fn inspektor_in_abschreiben_ueber_werkzeug() {
     }
     app.menue = None;
     insp(&mut app, N::Umschalten);
-    assert!(ui(&app).find("Notiz").is_ok());
+    assert!(ui(&app).find("Merkzettel").is_ok());
     insp(&mut app, N::Umschalten);
-    assert!(ui(&app).find("Notiz").is_err());
+    assert!(ui(&app).find("Merkzettel").is_err());
 }
 
-// ---------- Notiz ----------
+// ---------- Zeile ----------
 
 /// Zählt die Aufrufe von `nach_neunummerierung`.
 #[derive(Debug)]
@@ -351,10 +354,10 @@ fn zeile_darunter_nummeriert_neu() {
         .zusaetze
         .push(Box::new(Zaehler(aufrufe.clone())));
     senden(&mut app, Message::ZeileWaehlen(Some(0)));
-    insp(&mut app, N::Reiter(InspektorReiter::Notiz));
+    insp(&mut app, N::Reiter(InspektorReiter::Zeile));
     {
         let mut u = ui(&app);
-        u.click("Zeile darunter").expect("Knopf im Reiter Notiz");
+        u.click("Zeile darunter").expect("Knopf im Reiter Zeile");
         let n: Vec<Message> = u.into_messages().collect();
         assert!(
             n.iter().any(|m| matches!(m, Message::ZeileDarunter)),
@@ -387,17 +390,13 @@ fn zeile_darunter_nummeriert_neu() {
 }
 
 #[test]
-fn notiz_und_lage() {
+fn lage_der_zeile() {
     let (_d, _a, mut app, _, _) = app_mit_dickert();
     oeffnen(&mut app, SAM_9001);
     senden(&mut app, Message::ZeileWaehlen(Some(4)));
-    insp(&mut app, N::Reiter(InspektorReiter::Notiz));
+    insp(&mut app, N::Reiter(InspektorReiter::Merkzettel));
     assert!(ui(&app).find("Zeile darunter beschnitten").is_ok());
-    insp(&mut app, N::NotizGeaendert("Rand fehlt".into()));
-    assert_eq!(zeile(&app, 4)["notiz"], json!("Rand fehlt"));
-    // Leer: wie die Web-App `null`.
-    insp(&mut app, N::NotizGeaendert(String::new()));
-    assert_eq!(zeile(&app, 4)["notiz"], Value::Null);
+    insp(&mut app, N::Reiter(InspektorReiter::Zeile));
     // Lage: Zeilenmitte und Anfang einer Stelle.
     senden(&mut app, Message::ZeileWaehlen(Some(2)));
     insp(&mut app, N::ZeileY("0.27".into()));
@@ -414,7 +413,7 @@ fn notiz_und_lage() {
 fn quelltext_auswahl_unsicher() {
     let (_d, mut app) = frei(&json!({"zeilen": [{"n": 1, "y": 0.1, "text": "Anna Muster"}]}));
     senden(&mut app, Message::ZeileWaehlen(Some(0)));
-    insp(&mut app, N::Reiter(InspektorReiter::Notiz));
+    insp(&mut app, N::Reiter(InspektorReiter::Zeile));
     insp(&mut app, N::QuelltextUmschalten);
     assert!(app.projekt().unwrap().quelltext_offen, "je Projekt gemerkt");
     // „Muster“ im Quelltext markieren, dann „Auswahl unsicher“.
@@ -462,7 +461,7 @@ fn stopps_aus_text() {
     let (_d, _a, mut app, _, _) = app_mit_dickert();
     oeffnen(&mut app, SAM_9001);
     senden(&mut app, Message::ZeileWaehlen(None));
-    assert_eq!(titel(&app), ["Seite"]);
+    assert_eq!(titel(&app), ["Seite", "Merkzettel"]);
     insp(&mut app, N::StoppsGeaendert("0.63, 0.40".into()));
     assert_eq!(offen(&app).seite.doc()["tabstopps"], json!([0.4, 0.63]));
     insp(&mut app, N::StoppsGeaendert(String::new()));
@@ -478,8 +477,9 @@ fn stopps_aus_text() {
     let d = offen(&app).seite.doc();
     assert_eq!(d["seite_kopf"], json!("Taufen Februar"));
     assert_eq!(d["seitentyp"], json!("B"));
-    let mut u = ui(&app);
-    assert!(u.find("1. Ist die Hausnummer 7 oder 1?").is_ok(), "Fragen");
+    // Fragen der KI sind Merkzettel.
+    insp(&mut app, N::Reiter(InspektorReiter::Merkzettel));
+    assert!(ui(&app).find("Ist die Hausnummer 7 oder 1?").is_ok());
 }
 
 // ---------- Erklärungen ----------
@@ -506,13 +506,13 @@ fn erklaerungen_nur_tooltip() {
             assert!(u.find(tipp.t()).is_err(), "nur Tooltip: {tipp}");
         }
     }
-    insp(&mut app, N::Reiter(InspektorReiter::Notiz));
+    insp(&mut app, N::Reiter(InspektorReiter::Zeile));
     insp(&mut app, N::LageUmschalten);
     {
         let mut u = ui(&app);
         assert!(u.find("Zeile löschen").is_ok());
         assert!(u.find("Ersetzen in Zeilen …").is_ok());
-        for tipp in inspektor_notiz::TIPPS {
+        for tipp in inspektor_zeile::TIPPS {
             assert!(u.find(tipp.t()).is_err(), "nur Tooltip: {tipp}");
         }
     }
@@ -578,9 +578,9 @@ impl Zusatz for Woerter {
     }
 }
 
-/// Quelltext der gewählten Zeile öffnen (Reiter Notiz).
+/// Quelltext der gewählten Zeile öffnen (Reiter Zeile).
 fn quelltext_auf(app: &mut App) {
-    insp(app, N::Reiter(InspektorReiter::Notiz));
+    insp(app, N::Reiter(InspektorReiter::Zeile));
     insp(app, N::QuelltextUmschalten);
     assert!(app.projekt().unwrap().quelltext_offen);
 }
