@@ -142,26 +142,28 @@ fn menue_am_namen() {
 fn herausziehen() {
     let (_d, _a, mut app) = app();
     let haupt = window::Id::unique();
+    // Das Hauptfenster ragt links hinaus, damit der Platz daneben auch auf einem kleinen
+    // Bildschirm liegt: Windows und macOS holen ein Fenster ohne Bildschirm gleich zurück.
     senden(
         &mut app,
-        Message::Fenster(haupt, FensterArt::Ort(Point::new(100.0, 50.0))),
+        Message::Fenster(haupt, FensterArt::Ort(Point::new(-1200.0, 50.0))),
     );
     let von = griff(&app, "Foto");
     ziehen(&mut app, von, Point::new(1700.0, 300.0));
     let lage = stand(&app).fenster[&Foto];
     assert!(lage.breite > 300.0 && lage.hoehe > 500.0, "{lage:?}");
-    assert_eq!(lage.ort, Some((1760.0, 336.0)));
+    assert_eq!(lage.ort, Some((460.0, 336.0)));
     let von = griff(&app, "Reiter");
-    ziehen(&mut app, von, Point::new(-300.0, 300.0));
+    ziehen(&mut app, von, Point::new(1700.0, 300.0));
     let von = griff(&app, "Text");
-    ziehen(&mut app, von, Point::new(-300.0, 300.0));
+    ziehen(&mut app, von, Point::new(1700.0, 300.0));
     assert_eq!(stand(&app).spalten, [vec![Text]]);
     assert_eq!(app.meldung.as_ref().unwrap().text, EINER_BLEIBT.t());
 
     // Aus dem eigenen Fenster zurück über das Hauptfenster gezogen: Der Platz leuchtet auf und
     // der Bereich landet dort.
     let id = app.fenster_id(Foto).unwrap();
-    let ort = FensterArt::Ort(Point::new(1600.0, 100.0));
+    let ort = FensterArt::Ort(Point::new(300.0, 100.0));
     senden(&mut app, Message::Fenster(id, ort));
     let punkt = Point::new(-1200.0, 300.0);
     let bereich = Foto;
