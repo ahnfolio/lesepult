@@ -668,3 +668,72 @@ fn nachschlagewerk() {
     let t = p.gut("nachschlagewerk_suchen", json!({"wort": "Haken"}));
     assert!(t.contains("steht nicht") && !t.contains("Kind"), "{t}");
 }
+
+/// Eine Quelle, die nur online steht: Seite ohne Foto, Quelle, Text ohne Lage.
+#[test]
+fn seite_ohne_foto() {
+    let p = projekt("frei");
+    p.seite("S01.json", &json!({"zeilen": []}));
+    let a = |mehr: Value| {
+        let mut a = json!({"projekt": P, "name": "Blatt 9r"});
+        a.as_object_mut()
+            .unwrap()
+            .extend(mehr.as_object().unwrap().clone());
+        a
+    };
+    let neu = "seite_ohne_foto_anlegen";
+    p.nicht(neu, a(json!({"link": "datei:x"})), "http");
+    p.nicht(neu, a(json!({"name": "a/b"})), "Name");
+    let quelle = json!({"buch": "Bürgerbuch", "archiv": "Archiv Musterdorf", "link": "https://example.org/9r"});
+    let t = p.gut(neu, a(quelle));
+    let rel = "Bürgerbuch/Blatt 9r.json";
+    assert!(t.contains(rel) && t.contains("Fassung"), "{t}");
+    let t = p.gut(neu, a(json!({"buch": "Bürgerbuch"})));
+    assert!(t.starts_with("Schon vorhanden"), "{t}");
+
+    let zeilen = json!({"zeilen": [{"n": 1, "text": "Anna Muster"}, {"n": 2, "text": "Haus 4"}]});
+    p.gut("zeilen_schreiben", p.mit(rel, zeilen));
+    // Die Quelle lässt sich ergänzen; Ausgefülltes bleibt.
+    let mehr = json!({"signatur": "B 12", "archiv": "Anderswo"});
+    let t = p.gut("seite_einrichten", p.mit(rel, mehr));
+    assert!(
+        t.contains("Gesetzt: signatur") && t.contains("Schon ausgefüllt: archiv"),
+        "{t}"
+    );
+    let t = p.gut("seite_lesen", json!({"projekt": P, "seite": rel}));
+    for da in [
+        "Archiv: Archiv Musterdorf",
+        "Signatur: B 12",
+        "Link: https://example.org/9r",
+        "Anna Muster",
+    ] {
+        assert!(t.contains(da), "{da}: {t}");
+    }
+    assert!(t.contains("Ohne Foto"), "{t}");
+    for w in ["foto_ansehen", "felder_erkennen"] {
+        p.nicht(w, json!({"seite": rel}), "hat kein Foto");
+    }
+
+    // Wo zu jeder Seite ein Foto gehört, geht es nicht.
+    let p = projekt("dickert");
+    p.seite("VI/SAM_9001.json", &json!({"zeilen": []}));
+    p.nicht(neu, a(json!({})), "gehört zu jeder Seite ein Foto");
+}
+
+/// Die Namen der Werkzeuge sieht der Mensch im KI-Programm.
+#[test]
+fn namen_auf_englisch() {
+    let p = projekt("frei");
+    let datei = p.q.einstellungen.clone().unwrap();
+    let mut e: Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
+    for (wahl, titel) in [
+        ("englisch", "List projects"),
+        ("deutsch", "Projekte auflisten"),
+    ] {
+        e["sprache"] = json!(wahl);
+        std::fs::write(&datei, e.to_string()).unwrap();
+        let m = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).to_string();
+        let a = antwort(&p.q, m.as_bytes()).unwrap();
+        assert_eq!(a["result"]["tools"][0]["title"], titel);
+    }
+}

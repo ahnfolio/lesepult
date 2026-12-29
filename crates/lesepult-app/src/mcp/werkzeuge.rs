@@ -12,13 +12,19 @@ _Wort_ unterstrichen, __Wort__ doppelt unterstrichen, [-Wort-] durchgestrichen, 
 [^Wort^] über der Zeile eingefügt, [vWortv] darunter eingefügt, (○Wort) eingekreist, [□Wort] umrahmt, \
 {rot:Wort} rote Tinte, {blei:Wort} Bleistift. Eine gezeichnete Sammelklammer steht als } allein in ihrer Spalte.";
 
-pub fn liste() -> Value {
+/// Die Namen der Werkzeuge zeigt das KI-Programm dem Menschen, daher auch auf Englisch.
+pub fn liste(englisch: bool) -> Value {
     let projekt =
         json!({"type": "string", "description": "Name des Projekts aus projekte_auflisten"});
     let seite = json!({"type": "string", "description": "Seite, wie seiten_auflisten sie nennt, z. B. „Heft/S01.json“"});
     let fassung = json!({"type": "string", "description": "Fassung aus seite_lesen oder aus der letzten Antwort beim Schreiben"});
     let wunsch = json!({"type": "boolean", "description": "Vorhandenes ersetzen; nur auf ausdrücklichen Wunsch des Menschen"});
-    let w = |name: &str, titel: &str, text: &str, felder: Value, noetig: Value| {
+    let archiv =
+        json!({"type": "string", "description": "Archiv oder Bibliothek, wo die Quelle liegt"});
+    let signatur =
+        json!({"type": "string", "description": "Signatur, Band oder Seitenangabe der Quelle"});
+    let link = json!({"type": "string", "description": "Webadresse der Quelle, mit http:// oder https://"});
+    let w = |name: &str, titel: (&str, &str), text: &str, felder: Value, noetig: Value| {
         let ersetzt = [
             "zeilen_schreiben",
             "eintraege_schreiben",
@@ -32,14 +38,16 @@ pub fn liste() -> Value {
         let schreibt = ersetzt
             || name.ends_with("_vorschlagen")
             || [
+                "beispiel_oeffnen",
                 "seite_anlegen",
+                "seite_ohne_foto_anlegen",
                 "merkzettel_schreiben",
                 "nachschlagewerk_schreiben",
             ]
             .contains(&name);
         json!({
             "name": name,
-            "title": titel,
+            "title": if englisch { titel.1 } else { titel.0 },
             "description": text,
             "inputSchema": {"type": "object", "properties": felder, "required": noetig, "additionalProperties": false},
             "annotations": {"readOnlyHint": !schreibt, "destructiveHint": ersetzt, "openWorldHint": false},
@@ -48,28 +56,35 @@ pub fn liste() -> Value {
     json!([
         w(
             "projekte_auflisten",
-            "Projekte auflisten",
+            ("Projekte auflisten", "List projects"),
             "Nennt die Projekte, die Lesepult auf diesem Rechner kennt.",
             json!({}),
             json!([])
         ),
         w(
+            "beispiel_oeffnen",
+            ("Beispiel öffnen", "Open example"),
+            "Legt ein erfundenes Projekt (das Dorf Haselbronn) zum Ausprobieren an und nennt seinen Namen. Gibt es die Kopie schon, bleibt sie, wie sie ist.",
+            json!({}),
+            json!([])
+        ),
+        w(
             "seiten_auflisten",
-            "Seiten auflisten",
+            ("Seiten auflisten", "List pages"),
             "Nennt alle Seiten eines Projekts mit Kopf, Stand (offen, bearbeitung, geprueft), Zeilenzahl und Zahl der unsicheren Stellen.",
             json!({"projekt": projekt}),
             json!(["projekt"])
         ),
         w(
             "seite_lesen",
-            "Seite lesen",
+            ("Seite lesen", "Read a page"),
             "Gibt die Abschrift einer Seite: je Zeile Nummer, Lage im Foto (Bruchteile: y von oben, x von links), Text; dazu Seitentyp, Drehung, Spaltenanfänge, Felder, offene Merkzettel und die Fassung, die jedes Schreiben braucht.",
             json!({"projekt": projekt, "seite": seite}),
             json!(["projekt", "seite"])
         ),
         w(
             "suchen",
-            "Suchen",
+            ("Suchen", "Search"),
             "Sucht einen Text in allen Abschriften eines Projekts, ohne Groß- und Kleinschreibung und ohne Auszeichnung. Alte Schreibweisen einzeln probieren.",
             json!({
                 "projekt": projekt,
@@ -80,7 +95,7 @@ pub fn liste() -> Value {
         ),
         w(
             "foto_ansehen",
-            "Foto ansehen",
+            ("Foto ansehen", "View the photo"),
             "Zeigt das Foto einer Seite oder einen vergrößerten Ausschnitt und nennt die Fassung der Seite.",
             json!({
                 "projekt": projekt,
@@ -94,7 +109,7 @@ pub fn liste() -> Value {
         ),
         w(
             "zeilen_schreiben",
-            "Zeilen eintragen",
+            ("Zeilen eintragen", "Enter lines"),
             "Trägt entzifferten Text in leere Zeilen einer Seite ein. Zeilen mit Text bleiben, außer der Mensch verlangt im Gespräch ausdrücklich, sie zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben. Hat die Seite noch keine Zeilen, werden sie angelegt.",
             json!({
                 "projekt": projekt,
@@ -128,14 +143,14 @@ pub fn liste() -> Value {
         ),
         w(
             "eintraege_lesen",
-            "Einträge lesen",
+            ("Einträge lesen", "Read entries"),
             "Nennt die Einträge einer Seite (Taufen, Todesfälle, Trauungen …) mit Zeilen, Datum, Hausnummer und Personen; dazu die Fassung für eintraege_schreiben und, wenn das Projekt eigene Arten hat, deren Rollen, Felder und Listen. von_ki nennt, was noch kein Mensch bestätigt hat. ⟨?⟩ ist ungelesene Kurzschrift.",
             json!({"projekt": projekt, "seite": seite}),
             json!(["projekt", "seite"])
         ),
         w(
             "eintraege_schreiben",
-            "Einträge eintragen",
+            ("Einträge eintragen", "Enter entries"),
             "Legt Einträge an oder ergänzt leere Felder vorhandener. Ausgefülltes bleibt, außer der Mensch verlangt im Gespräch ausdrücklich, es zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben.",
             json!({
                 "projekt": projekt,
@@ -151,14 +166,14 @@ pub fn liste() -> Value {
         ),
         w(
             "namen_nachschlagen",
-            "Namen nachschlagen",
+            ("Namen nachschlagen", "Look up names"),
             "Nennt zu einem unsicher gelesenen und schon gespeicherten Familiennamen, wer in diesem Haus bekannt ist. Geht nur, wenn ein Mensch es für das Projekt eingeschaltet hat.",
             json!({"projekt": projekt, "seite": seite, "zeile": {"type": "integer", "description": "Nummer der Zeile"}}),
             json!(["projekt", "seite", "zeile"])
         ),
         w(
             "name_vorschlagen",
-            "Namen vorschlagen",
+            ("Namen vorschlagen", "Suggest a name"),
             "Schlägt an einer unsicheren Stelle einen Namen aus namen_nachschlagen vor. Die Stelle bleibt unsicher, bis ein Mensch in „Prüfen“ entscheidet.",
             json!({
                 "projekt": projekt,
@@ -175,7 +190,7 @@ pub fn liste() -> Value {
         ),
         w(
             "aufbereiten_fragen",
-            "Offene Fragen zu Einträgen",
+            ("Offene Fragen zu Einträgen", "Open questions about entries"),
             "Nennt offene Fragen im Bereich „Aufbereiten“: abgekürzte Vornamen, fehlende Häuser und Daten. Je Frage die Stelle, was geschrieben steht und was nach den Regeln möglich ist.",
             json!({
                 "projekt": projekt,
@@ -187,7 +202,7 @@ pub fn liste() -> Value {
         ),
         w(
             "aufbereiten_vorschlagen",
-            "Antwort vorschlagen",
+            ("Antwort vorschlagen", "Suggest an answer"),
             "Schlägt zu offenen Fragen eine Antwort vor. Entschieden wird in der App: Dort steht „KI schlägt vor“ mit ja und nein. Ein neuer Vorschlag ersetzt den alten zur selben Stelle. Ist eine Angabe falsch, wird nichts geschrieben.",
             json!({
                 "projekt": projekt,
@@ -208,14 +223,14 @@ pub fn liste() -> Value {
         ),
         w(
             "fotos_ohne_seite",
-            "Fotos ohne Seite",
+            ("Fotos ohne Seite", "Photos without a page"),
             "Nennt die Fotos im Fotoordner, zu denen es noch keine Seite gibt.",
             json!({"projekt": projekt}),
             json!(["projekt"])
         ),
         w(
             "seite_anlegen",
-            "Seite anlegen",
+            ("Seite anlegen", "Create a page"),
             "Legt zu Fotos je eine neue Seite an, mit erkannten Feldern und leeren Zeilen. Vorhandene Seiten bleiben unverändert. Danach das Foto ansehen: Liegt es schief oder auf dem Kopf, erst seite_einrichten.",
             json!({
                 "projekt": projekt,
@@ -224,14 +239,27 @@ pub fn liste() -> Value {
             json!(["projekt", "fotos"])
         ),
         w(
+            "seite_ohne_foto_anlegen",
+            ("Seite ohne Foto anlegen", "Create a page without a photo"),
+            "Legt eine leere Seite ohne Foto an, etwa für eine Quelle, die nur online steht, und hält fest, woher sie stammt. Eine vorhandene Seite bleibt unverändert. Den Link ruft Lesepult nie selbst ab.",
+            json!({
+                "projekt": projekt,
+                "name": {"type": "string", "description": "Name der Seite, etwa „Seite 12“ oder „Blatt 9r“"},
+                "buch": {"type": "string", "description": "Buch oder Ordner im Projekt, in das die Seite gehört; ohne Angabe keines"},
+                "archiv": archiv, "signatur": signatur, "link": link,
+            }),
+            json!(["projekt", "name"])
+        ),
+        w(
             "seite_einrichten",
-            "Seite einrichten",
+            ("Seite einrichten", "Set up a page"),
             "Setzt Angaben der Seite. Nur was genannt ist, ändert sich; Ausgefülltes bleibt, außer der Mensch verlangt im Gespräch ausdrücklich, es zu ersetzen.",
             json!({
                 "projekt": projekt,
                 "seite": seite,
                 "kopf": {"type": "string", "description": "Überschrift der Seite"},
                 "seitentyp": {"type": "string", "description": "Kurze Bezeichnung für den Aufbau der Seite, wie auf den anderen Seiten des Projekts"},
+                "archiv": archiv, "signatur": signatur, "link": link,
                 "spalten": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "description": "Spaltenanfänge als Bruchteile der Breite; der n-te Tabulator einer Zeile springt an den n-ten Anfang"},
                 "drehung": {"type": "integer", "enum": [0, 90, 180, 270], "description": "Drehung des Originalfotos im Uhrzeigersinn, damit die Schrift aufrecht steht; alle Lagen drehen mit"},
                 "zuschnitt": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 4, "maxItems": 4, "description": "[links, oben, rechts, unten] der eigentlichen Seite im Foto; nur darin wird erkannt"},
@@ -242,7 +270,7 @@ pub fn liste() -> Value {
         ),
         w(
             "felder_erkennen",
-            "Felder und Zeilen erkennen",
+            ("Felder und Zeilen erkennen", "Detect fields and lines"),
             "Erkennt Felder (Blöcke, Spalten, Zellen) und Schriftzeilen im Foto. Ohne „uebernehmen“ nur eine Vorschau: das Foto mit eingezeichneten Feldern und Zeilen. Mit „uebernehmen“ gelten sie; vorhandener Text bleibt dabei immer erhalten.",
             json!({
                 "projekt": projekt,
@@ -255,7 +283,7 @@ pub fn liste() -> Value {
         ),
         w(
             "felder_schreiben",
-            "Felder festlegen",
+            ("Felder festlegen", "Set the fields"),
             "Legt die Felder einer Seite und ihre Lesereihenfolge fest. Die Liste nennt alle Felder, die bleiben oder neu sind; die Zeilen folgen ihrem Feld.",
             json!({
                 "projekt": projekt,
@@ -276,7 +304,7 @@ pub fn liste() -> Value {
         ),
         w(
             "zeilen_ordnen",
-            "Zeilen ordnen",
+            ("Zeilen ordnen", "Arrange lines"),
             "Fügt leere Zeilen ein, teilt, verbindet, verschiebt oder löscht Zeilen und setzt ihre Lage. Die Schritte gelten der Reihe nach, und jeder zählt mit den Nummern nach dem vorigen Schritt. Alles an Zeilen mit Text geht nur, wenn der Mensch es ausdrücklich verlangt.",
             json!({
                 "projekt": projekt,
@@ -300,7 +328,7 @@ pub fn liste() -> Value {
         ),
         w(
             "ersetzen",
-            "Suchen und ersetzen",
+            ("Suchen und ersetzen", "Find and replace"),
             "Ersetzt ganze Wörter in den Abschriften. Erst ohne „fassung“ aufrufen: Dann kommt nur eine Vorschau mit allen Fundstellen und ihrer Fassung. Ersetzt wird erst mit dieser Fassung und „ueberschreiben“. Geprüfte Seiten und Zeilen mit Kurzschrift bleiben.",
             json!({
                 "projekt": projekt,
@@ -314,7 +342,7 @@ pub fn liste() -> Value {
         ),
         w(
             "merkzettel_lesen",
-            "Merkzettel lesen",
+            ("Merkzettel lesen", "Read notes"),
             "Nennt die offenen Merkzettel: was dem Menschen oder der KI beim Abschreiben aufgefallen ist. Mit „seite“ nur die dieser Seite und die für das ganze Projekt. Vor der Arbeit lesen und beachten.",
             json!({
                 "projekt": projekt,
@@ -325,7 +353,7 @@ pub fn liste() -> Value {
         ),
         w(
             "merkzettel_schreiben",
-            "Merkzettel schreiben",
+            ("Merkzettel schreiben", "Write notes"),
             "Hält eine Beobachtung oder eine Frage an den Menschen fest, oder ergänzt mit „zettel“ einen vorhandenen. Die Abschrift ändert sich nie, auch geprüfte Seiten dürfen Zettel haben. Hat ein Mensch den Zettel geschrieben, muss sein Text unverändert im neuen stehen; er entscheidet, ob die Ergänzung bleibt. Abhaken und löschen kann nur ein Mensch.",
             json!({
                 "projekt": projekt,
@@ -339,14 +367,14 @@ pub fn liste() -> Value {
         ),
         w(
             "nachschlagewerk_suchen",
-            "Im Nachschlagewerk suchen",
+            ("Im Nachschlagewerk suchen", "Search the reference work"),
             "Sucht Ausdrücke und Abkürzungen im Nachschlagewerk des Projekts und seiner Schreiber.",
             json!({"projekt": projekt, "wort": {"type": "string", "description": "Gesuchtes Wort; auch ein Teil davon"}}),
             json!(["projekt", "wort"])
         ),
         w(
             "nachschlagewerk_schreiben",
-            "Ins Nachschlagewerk eintragen",
+            ("Ins Nachschlagewerk eintragen", "Add to the reference work"),
             "Legt einen neuen Eintrag an, mit einer Fundstelle als Beleg. Vorhandene Einträge ändert nur ein Mensch.",
             json!({
                 "projekt": projekt,

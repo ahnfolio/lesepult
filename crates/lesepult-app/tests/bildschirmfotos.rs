@@ -1479,7 +1479,7 @@ fn merkzettel() {
 #[test]
 #[ignore = "Werkzeug: schreibt Bildschirmfotos"]
 fn anordnen() {
-    use lesepult_app::anordnung::AnordnungNachricht as N;
+    use lesepult_app::anordnung::{AnordnungNachricht as N, FensterArt};
     use lesepult_kern::anordnung::{Bereich, Seite};
     let d = tempfile::tempdir().unwrap();
     let (daten, arbeit) = musterdorf(d.path());
@@ -1521,9 +1521,85 @@ fn anordnen() {
         antialiasing: true,
         ..Default::default()
     };
+    // Das eigene Fenster wird über das Hauptfenster gezogen: Der Platz leuchtet blau.
+    let haupt = iced::window::Id::unique();
+    let ort = |x, y| FensterArt::Ort(iced::Point::new(x, y));
+    let id = app.fenster_id(Bereich::Foto).unwrap();
+    senden(&mut app, Message::Fenster(id, ort(1700.0, 0.0)));
+    senden(&mut app, Message::Fenster(haupt, ort(0.0, 0.0)));
+    let punkt = iced::Point::new(-1500.0, 350.0);
+    let zug = N::ZugAussen {
+        bereich: Bereich::Foto,
+        punkt,
+    };
+    a(&mut app, zug);
+    foto_bei(&mut app, "85-anordnung-ziehen", groesse);
     let inhalt = app.fenster_ansicht(Bereich::Foto, 1.0);
     let mut ui = Simulator::with_size(settings, (900.0, 800.0), inhalt);
     let _ = ui.snapshot(&Theme::Light);
     let bild = ui.snapshot(&Theme::Light).unwrap();
     let _ = bild.matches_image(ordner().join("84-eigenes-fenster"));
+}
+
+/// „Beispiel öffnen“: Startseite und das Beispiel in allen Bereichen. Zwei Teile, damit sie
+/// nebeneinander laufen.
+fn beispiel_app() -> (tempfile::TempDir, App) {
+    let (d, mut app) = leere_app();
+    app.heim = Some(d.path().to_path_buf());
+    app.arbeit_wurzel = d.path().join("arbeit");
+    (d, app)
+}
+
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn beispiel_start_und_aufbereiten() {
+    let (_d, mut app) = beispiel_app();
+    let groesse = (1626.0, 1068.0);
+    foto_bei(&mut app, "90-beispiel-start", groesse);
+    senden(&mut app, Message::BeispielOeffnen);
+    foto_bei(&mut app, "91-beispiel-offen", groesse);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+    foto_bei(&mut app, "98-beispiel-abkuerzungen", groesse);
+}
+
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn beispiel_seiten() {
+    use lesepult_app::inspektor::{InspektorNachricht, InspektorReiter as T};
+
+    let (_d, mut app) = beispiel_app();
+    senden(&mut app, Message::BeispielOeffnen);
+    let groesse = (1626.0, 1068.0);
+    for (name, bereich, seite, zeile, reiter) in [
+        (
+            "92-beispiel-abschreiben",
+            Workspace::Abschreiben,
+            "Sterbebuch/Seite 1",
+            3,
+            T::Merkzettel,
+        ),
+        (
+            "93-beispiel-pruefen",
+            Workspace::Pruefen,
+            "Taufbuch/Seite 2",
+            7,
+            T::Merkzettel,
+        ),
+        (
+            "94-beispiel-haeuser",
+            Workspace::Pruefen,
+            "Häuserverzeichnis/Seite 1",
+            3,
+            T::Zusatz(lesepult_kern::zusatz::ZusatzId::Eintraege),
+        ),
+    ] {
+        senden(&mut app, Message::WorkspaceWaehlen(bereich));
+        senden(&mut app, Message::SeiteOeffnen(format!("{seite}.json")));
+        senden(&mut app, Message::ZeileWaehlen(Some(zeile)));
+        senden(
+            &mut app,
+            Message::Inspektor(InspektorNachricht::Reiter(reiter)),
+        );
+        foto_bei(&mut app, name, groesse);
+    }
 }

@@ -9,8 +9,8 @@ use iced::advanced::text::Renderer as _;
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget, overlay, text};
 use iced::{
-    Border, Color, Element, Event, Length, Pixels, Point, Rectangle, Renderer, Shadow, Size, Theme,
-    Vector, keyboard, mouse, window,
+    Border, Color, Element, Event, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector,
+    keyboard, mouse, window,
 };
 use lesepult_kern::anordnung::{Anordnung, Bereich};
 
@@ -643,12 +643,11 @@ fn schild(r: &mut Renderer, name: &str, p: Point, bounds: Rectangle) {
     };
     let quad = renderer::Quad {
         bounds: wo,
-        border: Border::default().rounded(8.0),
-        shadow: Shadow {
-            color: Color::BLACK.scale_alpha(0.3),
-            offset: Vector::new(0.0, 4.0),
-            blur_radius: 12.0,
-        },
+        // Kein Schatten: Ohne Grafikkarte bliebe er beim Ziehen als Spur stehen.
+        border: Border::default()
+            .rounded(8.0)
+            .color(stil::FLAECHE)
+            .width(1.0),
         ..renderer::Quad::default()
     };
     r.fill_quad(quad, stil::BLAU);

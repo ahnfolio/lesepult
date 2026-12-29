@@ -279,6 +279,9 @@ pub enum Message {
     OhneFoto(crate::ohne_foto::OhneFotoNachricht),
     /// Projekt als eine Datei (siehe [`crate::weitergabe`]).
     Weitergabe(crate::weitergabe::WeitergabeNachricht),
+    /// „Beispiel öffnen“ und die Kopie dazu (siehe `beispiel`).
+    BeispielOeffnen,
+    BeispielBereit(Result<crate::beispiel::Kopie, String>),
     /// Bereich „Aufbereiten“.
     Aufbereiten(AufbereitenNachricht),
     /// Fenster „Eintragsarten“.
@@ -1408,6 +1411,7 @@ impl App {
             Message::OhneFoto(n) => n.hintergrund(),
             Message::Aktualisierung(n) => n.hintergrund(),
             Message::Weitergabe(n) => n.hintergrund(),
+            Message::BeispielBereit(_) => true,
             Message::Aufbereiten(n) => n.hintergrund(),
             Message::Eintragsarten(n) => n.hintergrund(),
             Message::Merkzettel(n) => n.hintergrund(),
@@ -1538,6 +1542,8 @@ impl App {
             Message::Neu(n) => return self.neu_nachricht(n),
             Message::OhneFoto(n) => return self.ohne_foto_nachricht(n),
             Message::Weitergabe(n) => return self.weitergabe_nachricht(n),
+            Message::BeispielOeffnen => return self.beispiel_oeffnen(),
+            Message::BeispielBereit(k) => return self.beispiel_bereit(k),
             Message::Aufbereiten(n) => return self.aufbereiten_nachricht(n),
             Message::Leiste(n) => return self.leiste_nachricht(n),
             Message::PlattePruefen => return self.platte_pruefen(),
@@ -3058,14 +3064,7 @@ impl App {
             return Task::none();
         };
         let (projekt, frist) = (t.projekt.clone(), t.frist);
-        self.melden(
-            tr!(
-                "Arbeitskopie fehlt – sie wird aus dem Originalfoto angelegt …",
-                "Working copy missing – creating it from the original photo …"
-            ),
-            false,
-            None,
-        );
+        self.melden(ARBEITSKOPIE_FEHLT.t(), false, None);
         Task::run(
             mit_nachzuegler(frist, move || {
                 bilder::arbeitskopie_ergaenzen(&projekt, &seite).map(|_| ())
@@ -3097,14 +3096,10 @@ impl App {
         };
         match ergebnis {
             Ok(()) => {
-                self.melden(
-                    tr!(
-                        "Arbeitskopie aus dem Originalfoto angelegt",
-                        "Working copy created from the original photo"
-                    ),
-                    false,
-                    None,
-                );
+                // Das Foto ist da: nichts mehr zu melden.
+                if (self.meldung.as_ref()).is_some_and(|m| m.text == ARBEITSKOPIE_FEHLT.t()) {
+                    self.meldung = None;
+                }
                 self.bild_anfordern(tab, rel, true)
             }
             Err(e) => {
@@ -4004,6 +3999,11 @@ fn kaputt_text(fehler: &str) -> String {
 pub(crate) fn kanonisch(p: &Path) -> PathBuf {
     dunce::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
+
+const ARBEITSKOPIE_FEHLT: sprache::Wort = sprache::Wort::neu(
+    "Arbeitskopie fehlt – sie wird aus dem Originalfoto angelegt …",
+    "Working copy missing – creating it from the original photo …",
+);
 
 /// Im Kartenmodus werden vor dem ersten Scrollen die Vorschauen der ersten so vielen
 /// sichtbaren Karten geladen; danach die im gescrollten Ausschnitt.

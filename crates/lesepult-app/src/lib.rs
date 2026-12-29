@@ -28,6 +28,7 @@ pub mod anordnung;
 pub mod app;
 pub mod aufbereiten;
 pub mod band;
+pub mod beispiel;
 pub mod bildspeicher;
 pub mod diktat;
 pub mod editor;

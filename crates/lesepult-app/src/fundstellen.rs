@@ -773,6 +773,10 @@ where
 {
     let nummern: Vec<K> = reihen.iter().map(|(i, _)| i.clone()).collect();
     let ergebnis = mit_frist_ergebnis(frist, move || -> Result<_, String> {
+        // Noch nie geöffnete Seiten eines eingelesenen Projekts haben keine Arbeitskopie.
+        if bilder::arbeitskopie_pfad(&projekt, &seite).is_some() {
+            bilder::arbeitskopie_ergaenzen(&projekt, &seite)?;
+        }
         let bild = bilder::arbeitskopie_zeigen(&projekt, &seite, frist / 2, |pfad, _| {
             bilder::bild_laden_hoechstens(pfad, ARBEITSKOPIE_SEITE)
         })?;

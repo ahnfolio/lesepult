@@ -21,7 +21,7 @@ use crate::weitergabe::WeitergabeNachricht;
 /// Kennungen aller eigenen Einträge (Standardeinträge wie „Dienste“ kommen von macOS).
 /// „Beenden“ ist ein eigener Eintrag, damit es wie das Schließen des Fensters erst
 /// speichert und auf das Ergebnis wartet (R38, R41).
-pub const IDS: [&str; 36] = [
+pub const IDS: [&str; 37] = [
     "beenden",
     "einstellungen",
     "oeffnen",
@@ -29,6 +29,7 @@ pub const IDS: [&str; 36] = [
     "exportieren",
     "neues-projekt",
     "paket-einlesen",
+    "beispiel",
     "weitergeben",
     "tab-schliessen",
     "rueckgaengig",
@@ -92,6 +93,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "exportieren" => Message::ExportZeigen,
         "neues-projekt" => Message::Neu(NeuNachricht::Zeigen),
         "paket-einlesen" => Message::Weitergabe(WeitergabeNachricht::DateiWaehlen),
+        "beispiel" => Message::BeispielOeffnen,
         "weitergeben" => Message::Weitergabe(WeitergabeNachricht::Zeigen),
         "tab-schliessen" => Message::AktivenTabSchliessen,
         "rueckgaengig" => Message::Rueckgaengig,
@@ -305,6 +307,7 @@ mod macos {
                     tr!("Projektdatei einlesen …", "Import project file …"),
                     None,
                 ),
+                &eintrag("beispiel", tr!("Beispiel öffnen", "Open example"), None),
                 &trenner(),
                 &eintrag("datei-ansicht", tr!("Datei-Ansicht", "File view"), None),
                 &exportieren,
