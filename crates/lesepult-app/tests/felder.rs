@@ -149,6 +149,9 @@ fn seite_ohne_lage() -> Value {
     json!({"bild": "DSC09999.JPG", "foto": "DSC09999.jpg", "arbeitskopie": "_bilder/DSC09999.jpg", "zeilen": zeilen})
 }
 
+/// Die Felderkennung rechnet ohne Optimierung auf langsamen Rechnern länger als die üblichen 20 s.
+const LANGE: Duration = Duration::from_secs(120);
+
 /// App mit der Seite ohne Lage und dem gezeichneten Foto als Arbeitskopie.
 fn app_mit_foto() -> (tempfile::TempDir, App) {
     let (dir, mut app) = leere_app();
@@ -165,6 +168,7 @@ fn app_mit_foto() -> (tempfile::TempDir, App) {
     foto_zeichnen(&bilder.join("DSC09999.jpg"));
     senden(&mut app, Message::SeiteOeffnen("DSC09999.json".into()));
     assert_eq!(offen(&app).rel, "DSC09999.json", "{:?}", app.meldung);
+    app.projekt_mut().unwrap().frist = LANGE;
     (dir, app)
 }
 
@@ -322,7 +326,7 @@ fn frist_zeigt_fehler() {
 
     // Ein Fehler der Erkennung (kein Foto) erscheint ebenso.
     app.projekt_mut().unwrap().erkenner = Arc::new(|_, _| Err("Bild fehlt".into()));
-    app.projekt_mut().unwrap().frist = Duration::from_secs(20);
+    app.projekt_mut().unwrap().frist = LANGE;
     senden(&mut app, vorschau(VorschauNachricht::Erkennen));
     assert!(meldung(&app).contains("Bild fehlt"), "{}", meldung(&app));
     // Ohne erkannte Schrift: Meldung, keine Vorschau.
