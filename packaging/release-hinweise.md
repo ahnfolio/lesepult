@@ -43,6 +43,18 @@ Ab 0.3.0 meldet sich Lesepult selbst: Gibt es eine neue Fassung, erscheint oben 
 
 Von Hand, auch von einer älteren Fassung aus: Lesepult schließen und die neue Datei genauso öffnen; sie ersetzt die alte Fassung (auf dem Mac beim Ziehen **Ersetzen** wählen). Einstellungen und Abschriften bleiben erhalten.
 
+## Neu in 0.8.0
+
+- **Beispiel öffnen:** Auf der Startseite gibt es ein fertiges Übungsprojekt: das erfundene Dorf Haselbronn mit neun Seiten. Einiges ist schon abgeschrieben, einiges wartet auf dich, die Lösungen liegen dabei. Du arbeitest in einer eigenen Kopie und kannst nichts kaputt machen.
+- **Merkzettel:** Fällt dir beim Abschreiben etwas auf, hältst du es rechts unter „Merkzettel“ fest, zu einem Wort, einer Zeile, einer Seite oder dem ganzen Projekt. In die Abschrift, den Export und die Übergabe an die Hausgeschichte kommt davon nichts. Bisherige Notizen erscheinen dort auch; was sonst unter „Notiz“ stand, heißt jetzt „Zeile“.
+- **Foto, Text und Reiter frei anordnen:** Am Griff mit den sechs Punkten lässt sich jeder Bereich an eine andere Stelle ziehen oder als eigenes Fenster herausziehen, etwa auf einen zweiten Bildschirm. Unter Linux mit Wayland geht das Herausziehen über das Menü am Griff. Auf zwei Bildschirmen mit verschiedener Vergrößerung ist es noch nicht erprobt; klemmt etwas, bitte unter „Issues“ melden.
+- **Ein verbundenes KI-Programm kann mehr:** Merkzettel lesen und schreiben, Seiten ohne Foto anlegen, die Quelle einer Seite festhalten und das Beispiel öffnen.
+- **„Aufbereiten“** zeigt jetzt auch die Fotos von Seiten, die noch nie geöffnet waren.
+
+**Hausgeschichte:** Einträge mit eigenen Arten, etwa aus einem Brandkataster, liest sie ab 0.8.0 ein. Das Beispiel enthält solche Einträge.
+
+Ein KI-Programm, das schon verbunden ist, vor dem Aktualisieren beenden und danach neu starten.
+
 ## Neu in 0.7.1
 
 - **Diktat behoben:** Beim ersten Laden des Sprachmodells kam „Die geladene Datei ist beschädigt“. Der Anbieter hatte die Datei ausgetauscht. Lesepult lädt das Modell jetzt von einer eigenen, festen Stelle. Wer es schon hat, muss nichts neu laden. In 0.7.0 und älter lässt es sich nicht mehr laden.
@@ -59,7 +71,7 @@ Von Hand, auch von einer älteren Fassung aus: Lesepult schließen und die neue 
 - **Englisch:** Die Oberfläche gibt es auch auf Englisch (Einstellungen › Allgemein). Beim ersten Start richtet sie sich nach der Sprache des Rechners. Noch nur deutsch: die gesprochenen Diktatbefehle und die Auskünfte an KI-Programme.
 - **Hausgeschichte:** Lesepult liest auch Projektdateien, in die Angaben aus Lesepult übernommen wurden.
 
-**Wichtig, wenn du an die Hausgeschichte übergibst:** Benutzt auch nur ein Eintrag eine eigene Art, kann die Hausgeschichte die ganze Übergabedatei erst mit einer kommenden Fassung einlesen, also auch die Kirchenbücher desselben Projekts nicht. Nimm bis dahin für ein Brandkataster ein eigenes Lesepult-Projekt. Ohne eigene Arten bleibt alles, wie es ist.
+**Wichtig, wenn du an die Hausgeschichte übergibst:** Benutzt auch nur ein Eintrag eine eigene Art, kann die Hausgeschichte die ganze Übergabedatei erst ab 0.8.0 einlesen, davor also auch die Kirchenbücher desselben Projekts nicht. Nimm mit einer älteren Hausgeschichte für ein Brandkataster ein eigenes Lesepult-Projekt. Ohne eigene Arten bleibt alles, wie es ist.
 
 **Reihenfolge:** Zuerst Lesepult aktualisieren, dann die Hausgeschichte. Lesepult 0.6.0 und älter können eine Projektdatei der Hausgeschichte nicht mehr lesen, sobald sie dort Einträge aus Lesepult enthält. Arbeitet ihr zu zweit an einem Projekt, bringt beide Rechner auf 0.7.0.
 
