@@ -1,6 +1,6 @@
 //! Inspektor, Reiter „Seite“ (Task 27; ohne gewählte Zeile, wie `seitenApparat`,
 //! pruefen.html:1680-1716): Überschrift (`seite_kopf`), Seitentyp (`seitentyp`),
-//! Spaltenanfänge als Text („0.40, 0.63“ → `tabstopps`), Fragen; darunter die Abschnitte der
+//! Spaltenanfänge als Text („0.40, 0.63“ → `tabstopps`); darunter die Abschnitte der
 //! Zusätze (Einträge: Summen).
 
 use iced::widget::{Column, button, row, text, text_input};
@@ -148,25 +148,6 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
                     .on_input(|s| nachricht(N::StoppsGeaendert(s))),
             ),
     );
-    let fragen: Vec<&str> = d
-        .get("fragen")
-        .and_then(Value::as_array)
-        .map(|l| l.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    let mut f = Column::new()
-        .spacing(4)
-        .push(ueberschrift(tr!("Fragen", "Questions")));
-    if fragen.is_empty() {
-        f = f.push(
-            text(tr!("Keine offenen Fragen", "No open questions"))
-                .size(13)
-                .style(stil::text2),
-        );
-    }
-    for (i, frage) in fragen.into_iter().enumerate() {
-        f = f.push(text(format!("{}. {frage}", i + 1)).size(13));
-    }
-    c = c.push(f);
     // Task 32: „Schreiber dieser Seite“.
     c = c.push(crate::nachschlagen::schreiber_abschnitt(tab, o));
     for a in abschnitte(tab, o, InspektorReiter::Seite) {

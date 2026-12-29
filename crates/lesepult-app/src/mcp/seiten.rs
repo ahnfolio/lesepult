@@ -4,15 +4,19 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 
-use lesepult_kern::anlegen::{Fotoliste, einlesen_auswahl, fotos_finden, ohne_seite};
+use lesepult_kern::anlegen::{
+    Fotoliste, NeueSeite, einlesen_auswahl, fotos_finden, ohne_seite, seite_ohne_foto,
+};
+use lesepult_kern::bilder::ohne_foto;
 use lesepult_kern::datei::{mit_frist_ergebnis, seite_lesen};
 use lesepult_kern::felder::{drehung, felder, foto_drehen, zuschnitt, zuschnitt_setzen};
+use lesepult_kern::fundort::{Fundort, link_pruefen};
 use lesepult_kern::seite::Seite;
 use serde_json::{Value, json};
 
 use super::aufbereiten::satz;
 use super::{
-    Inhalt, Offen, Quellen, als_text, kasten, nur_auf_wunsch, oeffnen, seite_schreiben,
+    Inhalt, Offen, Quellen, als_text, angabe, kasten, nur_auf_wunsch, oeffnen, seite_schreiben,
     ueberschreiben,
 };
 
@@ -115,6 +119,52 @@ pub fn anlegen(q: &Quellen, a: &Value) -> Inhalt {
     Ok(als_text(aus))
 }
 
+/// `archiv`, `signatur` und `link`, soweit angegeben.
+fn quelle(a: &Value) -> Result<Vec<(&'static str, String)>, String> {
+    let mut aus = Vec::new();
+    for name in ["archiv", "signatur", "link"] {
+        if let Some(v) = a.get(name).filter(|v| !v.is_null()) {
+            let t = satz(v, name, if name == "link" { 2000 } else { 300 })?;
+            let t = match name {
+                "link" => link_pruefen(t)?,
+                _ => t.to_owned(),
+            };
+            aus.push((name, t));
+        }
+    }
+    Ok(aus)
+}
+
+fn quellenfeld<'a>(f: &'a mut Fundort, name: &str) -> &'a mut String {
+    match name {
+        "archiv" => &mut f.archiv,
+        "signatur" => &mut f.signatur,
+        _ => &mut f.link,
+    }
+}
+
+/// `seite_ohne_foto_anlegen`: wie „Seite ohne Foto …“ in der App.
+pub fn ohne_foto_anlegen(q: &Quellen, a: &Value) -> Inhalt {
+    let mut neu = NeueSeite {
+        buch: a["buch"].as_str().unwrap_or_default().to_owned(),
+        seite: angabe(a, "name")?.to_owned(),
+        fundort: Fundort::default(),
+    };
+    for (name, t) in quelle(a)? {
+        *quellenfeld(&mut neu.fundort, name) = t;
+    }
+    let o = oeffnen(q, a)?;
+    let (rel, angelegt) = seite_ohne_foto(&o.projekt, &neu)?;
+    if !angelegt {
+        return Ok(als_text(format!("Schon vorhanden, unverändert: {rel}\n")));
+    }
+    let (_, stand) = seite_lesen(&o.projekt.daten.join(&rel), o.frist)
+        .map_err(|e| format!("„{rel}“ ist nicht lesbar: {e}"))?;
+    Ok(als_text(format!(
+        "Angelegt: {rel}, ohne Foto und noch ohne Zeilen, Fassung {stand}\n"
+    )))
+}
+
 /// Angaben der Seite für `seite_lesen`.
 pub fn angaben(s: &Seite) -> String {
     let d = s.doc();
@@ -136,6 +186,19 @@ pub fn angaben(s: &Seite) -> String {
     {
         aus += &format!("Spaltenanfänge: {}\n", Value::Array(t.clone()));
     }
+    if ohne_foto(s) {
+        aus += "Ohne Foto\n";
+    }
+    let f = Fundort::von(s);
+    for (name, t) in [
+        ("Archiv", f.archiv),
+        ("Signatur", f.signatur),
+        ("Link", f.link),
+    ] {
+        if !t.is_empty() {
+            aus += &format!("{name}: {t}\n");
+        }
+    }
     let zahlen = |k: [f64; 4]| k.map(|v| format!("{v:.3}")).join(", ");
     if let Some(z) = zuschnitt(s) {
         aus += &format!("Zuschnitt: [{}]\n", zahlen(z));
@@ -145,10 +208,6 @@ pub fn angaben(s: &Seite) -> String {
         for (f, n) in l.iter().zip(1..) {
             aus += &format!("Feld {n}: [{}]\n", zahlen(f.kasten));
         }
-    }
-    let fragen = d.get("fragen").and_then(Value::as_array);
-    for f in fragen.into_iter().flatten().filter_map(Value::as_str) {
-        aus += &format!("Frage an den Menschen: {f}\n");
     }
     aus
 }
@@ -163,15 +222,18 @@ pub fn hat_text(s: &Seite) -> bool {
 }
 
 struct Einrichtung {
+    quelle: Vec<(&'static str, String)>,
     texte: Vec<(&'static str, &'static str, String)>,
     spalten: Option<Vec<f64>>,
     drehung: Option<u16>,
     zuschnitt: Option<[f64; 4]>,
-    frage: Option<String>,
 }
 
 fn einrichtung(a: &Value) -> Result<Einrichtung, String> {
     let da = |k: &str| a.get(k).filter(|v| !v.is_null());
+    if da("frage").is_some() {
+        return Err(super::ZETTEL_STATT.into());
+    }
     let mut texte = Vec::new();
     for (name, schluessel, hoechstens) in
         [("kopf", "seite_kopf", 300), ("seitentyp", "seitentyp", 60)]
@@ -201,22 +263,16 @@ fn einrichtung(a: &Value) -> Result<Einrichtung, String> {
         })
         .transpose()?;
     let e = Einrichtung {
+        quelle: quelle(a)?,
         texte,
         spalten,
         drehung,
         zuschnitt: da("zuschnitt")
             .map(|v| kasten(v, "zuschnitt"))
             .transpose()?,
-        frage: da("frage")
-            .map(|v| satz(v, "frage", 500).map(str::to_owned))
-            .transpose()?,
     };
-    if e.texte.is_empty()
-        && e.spalten.is_none()
-        && e.drehung.is_none()
-        && e.zuschnitt.is_none()
-        && e.frage.is_none()
-    {
+    let lage = e.spalten.is_some() || e.drehung.is_some() || e.zuschnitt.is_some();
+    if e.texte.is_empty() && e.quelle.is_empty() && !lage {
         return Err("Es steht nichts zum Eintragen da.".into());
     }
     Ok(e)
@@ -259,6 +315,18 @@ fn einrichten_auf(
             belegt.push(*name);
         }
     }
+    let mut fundort = Fundort::von(s);
+    for (name, wert) in &e.quelle {
+        let alt = quellenfeld(&mut fundort, name);
+        if alt == wert {
+        } else if alt.trim().is_empty() || ueberschreiben {
+            alt.clone_from(wert);
+            gesetzt.push(name);
+        } else {
+            belegt.push(*name);
+        }
+    }
+    fundort.setzen(s);
     if let Some(l) = &e.spalten {
         let alt = s.doc().get("tabstopps").and_then(Value::as_array);
         if alt == json!(l).as_array() {
@@ -277,19 +345,6 @@ fn einrichten_auf(
                 zuschnitt_setzen(s, Some(z));
                 gesetzt.push("zuschnitt");
             }
-        }
-    }
-    if let Some(f) = &e.frage {
-        let l = s.doc_mut().entry("fragen").or_insert_with(|| json!([]));
-        if l.is_null() {
-            *l = json!([]);
-        }
-        let l = l
-            .as_array_mut()
-            .ok_or("Die Fragen der Seite sind keine Liste. Nichts geschrieben.")?;
-        if !l.iter().any(|x| x.as_str() == Some(f)) {
-            l.push(json!(f));
-            gesetzt.push("frage");
         }
     }
     let mut aus = if gesetzt.is_empty() {

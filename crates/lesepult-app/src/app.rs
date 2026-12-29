@@ -41,6 +41,7 @@ use sprache::Sprache;
 
 use crate::abschrift;
 use crate::aktualisierung::AktualisierungNachricht;
+use crate::anordnung::{AnordnungNachricht, FensterArt};
 use crate::aufbereiten::{AufbereitenNachricht, Taste};
 use crate::bildspeicher::{Bild, Bildspeicher, Schluessel, VORSCHAU_GROESSE};
 use crate::diktat::DiktatNachricht;
@@ -225,6 +226,8 @@ pub enum Dialog {
     DiktatRest,
     /// „Eintragsarten“ (siehe [`crate::eintragsarten`]).
     Eintragsarten(Box<crate::eintragsarten::Artenfenster>),
+    /// „Alle Merkzettel“ (siehe [`crate::merkzettel`]).
+    Merkzettel,
     /// „Neues Projekt“ (siehe [`crate::neu`]).
     NeuesProjekt(Box<crate::neu::NeuDialog>),
     /// Fortschritt der Arbeit in [`App::lauf`].
@@ -276,10 +279,14 @@ pub enum Message {
     OhneFoto(crate::ohne_foto::OhneFotoNachricht),
     /// Projekt als eine Datei (siehe [`crate::weitergabe`]).
     Weitergabe(crate::weitergabe::WeitergabeNachricht),
+    /// „Beispiel öffnen“ und die Kopie dazu (siehe `beispiel`).
+    BeispielOeffnen,
+    BeispielBereit(Result<crate::beispiel::Kopie, String>),
     /// Bereich „Aufbereiten“.
     Aufbereiten(AufbereitenNachricht),
     /// Fenster „Eintragsarten“.
     Eintragsarten(crate::eintragsarten::ArtenNachricht),
+    Merkzettel(crate::merkzettel::MerkNachricht),
     /// Seitenleiste „Seiten“.
     Leiste(crate::seitenleiste::LeisteNachricht),
     TabWaehlen(usize),
@@ -341,7 +348,7 @@ pub enum Message {
     ImOrdnerZeigen(PathBuf),
     OrdnerGezeigt(Result<(), String>),
     /// Das Fenster ist offen (dann lässt sich die macOS-Menüleiste einrichten).
-    FensterOffen,
+    FensterOffen(window::Id),
     /// Das Fenster soll schließen.
     FensterSchliessen(window::Id),
     /// Strg/Cmd+Z: Rückgängig auf der offenen Seite (Knopf in der Anwendungsleiste).
@@ -631,14 +638,10 @@ pub enum Message {
     /// „Erneut versuchen“ beim Foto: nur das Foto der offenen Seite des Tabs (Id) neu
     /// laden (nie die Seite selbst, die ungespeicherte Änderungen haben kann).
     FotoErneutLaden(u64),
-    /// Der Trenner zwischen Foto und Abschrift wird gegriffen.
-    TeilerGreifen,
-    /// Der linke Rand der rechten Spalte wird gegriffen.
-    SpalteGreifen,
-    /// Ziehen am Trenner: waagerechte Lage des Zeigers im Fenster.
-    TeilerZiehen(f32),
-    /// Trenner losgelassen: Anteil je Projekt in den Einstellungen merken.
-    TeilerLos,
+    /// Foto, Text und Reiter anordnen, auskoppeln und in der Größe ändern.
+    Anordnung(AnordnungNachricht),
+    /// Größe, Lage oder Skalierung eines Fensters.
+    Fenster(window::Id, FensterArt),
     /// Regel R41: „Verwerfen und schließen“ (bzw. „… wechseln“) im Dialog „Nicht
     /// gespeichert“; tut es wirklich, ohne zu speichern. Die Notablage bleibt.
     VerwerfenUndSchliessen(Schliessen),
@@ -918,10 +921,8 @@ pub struct App {
     pub fenster: Option<Size>,
     /// Skalierungsfaktor des Fensters (`Skalierung`), Standard 1.
     pub skalierung: f32,
-    /// Der Trenner zwischen Foto und Abschrift wird gerade gezogen.
-    pub teiler_zieht: bool,
-    /// Der Rand der rechten Spalte wird gerade gezogen.
-    pub spalte_zieht: bool,
+    /// Die Fenster der App und was gerade gezogen wird.
+    pub(crate) lage: crate::anordnung::Lage,
     /// Uhr (in Tests fest gestellt).
     pub uhr: Uhr,
     /// So lange werden Änderungen gesammelt, bevor sie an die Hausgeschichte gehen.
@@ -1106,8 +1107,7 @@ impl App {
             im_vordergrund: false,
             fenster: None,
             skalierung: 1.0,
-            teiler_zieht: false,
-            spalte_zieht: false,
+            lage: Default::default(),
             uhr: Uhr::default(),
             uebergabe_ruhe: crate::aufbereiten::uebergeben::RUHE,
             schreiber: standard_schreiber(),
@@ -1234,6 +1234,8 @@ impl App {
         self.inspektor_abgleichen();
         // Task 32: Ebenen der Schreiber der offenen Seite, Beiträge der Zusätze.
         let nachschlagen = self.nachschlagen_abgleichen();
+        let merkzettel = self.merkzettel_abgleichen();
+        let fenster = self.fenster_abgleichen();
         let folgen = if folgt && stand.is_some() && stand != self.abschreiben_stand() {
             self.ansicht_geaendert(Quelle::Auswahl)
         } else {
@@ -1260,6 +1262,8 @@ impl App {
             nach,
             fund,
             nachschlagen,
+            merkzettel,
+            fenster,
             fund_weiter,
             schliessen,
             aufbereiten,
@@ -1337,7 +1341,11 @@ impl App {
                 | Message::EinstellungenGeladen(..)
                 | Message::EinstellungenGespeichert(_)
                 | Message::OrdnerGezeigt(_)
-                | Message::FensterOffen
+                | Message::FensterOffen(_)
+                | Message::Fenster(..)
+                | Message::Anordnung(
+                    AnordnungNachricht::FensterMerken | AnordnungNachricht::ZugAussen { .. },
+                )
                 | Message::SeiteGelesen { .. }
                 | Message::VorschauGeladen { .. }
                 | Message::FotoGezeigt(_)
@@ -1403,8 +1411,10 @@ impl App {
             Message::OhneFoto(n) => n.hintergrund(),
             Message::Aktualisierung(n) => n.hintergrund(),
             Message::Weitergabe(n) => n.hintergrund(),
+            Message::BeispielBereit(_) => true,
             Message::Aufbereiten(n) => n.hintergrund(),
             Message::Eintragsarten(n) => n.hintergrund(),
+            Message::Merkzettel(n) => n.hintergrund(),
             _ => false,
         };
         if !hintergrund && !matches!(m, Message::MenueUmschalten(_)) {
@@ -1474,6 +1484,8 @@ impl App {
             Message::MenueSchliessen => {
                 if menue_war_offen {
                     // nur das Menü
+                } else if self.lage.menue_zu() {
+                    // Menü am Namen eines Bereichs
                 } else if fund_fokus && self.fundstellen.is_some() {
                     self.fund_schliessen();
                 } else if self.dialog == Some(Dialog::Lauf) {
@@ -1526,9 +1538,12 @@ impl App {
             Message::Diktat(n) => return self.diktat_nachricht(n),
             Message::Aktualisierung(n) => return self.aktualisierung_nachricht(n),
             Message::Eintragsarten(n) => return self.arten_nachricht(n),
+            Message::Merkzettel(n) => return self.merkzettel_nachricht(n),
             Message::Neu(n) => return self.neu_nachricht(n),
             Message::OhneFoto(n) => return self.ohne_foto_nachricht(n),
             Message::Weitergabe(n) => return self.weitergabe_nachricht(n),
+            Message::BeispielOeffnen => return self.beispiel_oeffnen(),
+            Message::BeispielBereit(k) => return self.beispiel_bereit(k),
             Message::Aufbereiten(n) => return self.aufbereiten_nachricht(n),
             Message::Leiste(n) => return self.leiste_nachricht(n),
             Message::PlattePruefen => return self.platte_pruefen(),
@@ -1652,11 +1667,14 @@ impl App {
                     None,
                 );
             }
-            Message::FensterOffen => {
+            Message::FensterOffen(id) => {
                 menueleiste::einrichten();
-                return window::latest()
-                    .and_then(window::scale_factor)
-                    .map(Message::Skalierung);
+                return self.fenster_offen(id);
+            }
+            Message::Fenster(id, art) => return self.fenster_ereignis(id, art),
+            Message::Anordnung(n) => return self.anordnung_nachricht(n),
+            Message::FensterSchliessen(id) if !self.ist_hauptfenster(id) => {
+                return self.eigenes_schliessen(id);
             }
             // Erst speichern und auf das Ergebnis warten (R38 neu).
             Message::FensterSchliessen(_) | Message::Beenden => {
@@ -2130,52 +2148,6 @@ impl App {
                 return self.bild_anfordern(tab, rel, true);
             }
             Message::FotoOeffnen(rel) => return self.foto_oeffnen(&rel),
-            Message::TeilerGreifen => self.teiler_zieht = self.projekt().is_some(),
-            Message::SpalteGreifen => self.spalte_zieht = self.projekt().is_some(),
-            Message::TeilerZiehen(x) => {
-                if self.spalte_zieht
-                    && let Some(f) = self.fenster
-                {
-                    // Gilt für alle Projekte.
-                    let breite = crate::inspektor::gezogen(x, f.width);
-                    for t in &mut self.tabs {
-                        if let Tab::Projekt(p) = t {
-                            p.rechte_spalte = breite;
-                        }
-                    }
-                }
-                if self.teiler_zieht
-                    && let Some(f) = self.fenster
-                    && let Some(t) = self.projekt_mut()
-                {
-                    // Task 27: der Inspektor rechts gehört nicht zu Foto und Abschrift.
-                    t.foto_anteil = pruefen::teiler_anteil(x, f.width - crate::inspektor::platz(t));
-                }
-            }
-            Message::TeilerLos => {
-                if std::mem::take(&mut self.spalte_zieht) {
-                    let breite = self.projekt().map(|t| t.rechte_spalte.round() as u16);
-                    if breite.is_some() && breite != self.einstellungen.rechte_spalte {
-                        self.einstellungen.rechte_spalte = breite;
-                        return self.einstellungen_speichern();
-                    }
-                }
-                if !std::mem::take(&mut self.teiler_zieht) {
-                    return Task::none();
-                }
-                let Some(t) = self.projekt() else {
-                    return Task::none();
-                };
-                let (name, promille) = (
-                    t.projekt.name.clone(),
-                    (t.foto_anteil * 1000.0).round() as u16,
-                );
-                let a = self.einstellungen.ansicht.entry(name).or_default();
-                if a.foto_promille != Some(promille) {
-                    a.foto_promille = Some(promille);
-                    return self.einstellungen_speichern();
-                }
-            }
             m @ (Message::ZeileDarueber
             | Message::ZeileDarunter
             | Message::ZeileTeilen
@@ -2778,7 +2750,8 @@ impl App {
             Ok((mut seite, stand)) => {
                 // R27: ids gleich nach dem Laden (im Speicher), damit `zeile_nach_id`
                 // verlässlich ist; geschrieben werden sie nur mit dem Speichern.
-                ids::ids_vergeben(&mut seite, &mut ids::neue_id);
+                let mut erzeuger = ids::feste_ids(&rel, &seite);
+                ids::ids_vergeben(&mut seite, &mut erzeuger);
                 let mut neu = OffeneSeite::neu(rel.clone(), seite, Some(stand));
                 neu.marken = marken_standard;
                 neu.schrift = schrift;
@@ -3091,14 +3064,7 @@ impl App {
             return Task::none();
         };
         let (projekt, frist) = (t.projekt.clone(), t.frist);
-        self.melden(
-            tr!(
-                "Arbeitskopie fehlt – sie wird aus dem Originalfoto angelegt …",
-                "Working copy missing – creating it from the original photo …"
-            ),
-            false,
-            None,
-        );
+        self.melden(ARBEITSKOPIE_FEHLT.t(), false, None);
         Task::run(
             mit_nachzuegler(frist, move || {
                 bilder::arbeitskopie_ergaenzen(&projekt, &seite).map(|_| ())
@@ -3130,14 +3096,10 @@ impl App {
         };
         match ergebnis {
             Ok(()) => {
-                self.melden(
-                    tr!(
-                        "Arbeitskopie aus dem Originalfoto angelegt",
-                        "Working copy created from the original photo"
-                    ),
-                    false,
-                    None,
-                );
+                // Das Foto ist da: nichts mehr zu melden.
+                if (self.meldung.as_ref()).is_some_and(|m| m.text == ARBEITSKOPIE_FEHLT.t()) {
+                    self.meldung = None;
+                }
                 self.bild_anfordern(tab, rel, true)
             }
             Err(e) => {
@@ -3367,6 +3329,7 @@ impl App {
                     if let Some(p) = gemerkt.and_then(|a| a.foto_promille) {
                         tab.foto_anteil = pruefen::teiler_anteil_aus(p);
                     }
+                    tab.anordnung = self.anordnung();
                     tab.rechte_spalte = crate::inspektor::breite_im_fenster(
                         self.einstellungen.rechte_spalte,
                         self.fenster_breite(),
@@ -3385,7 +3348,9 @@ impl App {
                             self.heim.clone(),
                         )
                     };
-                    lesen = Task::batch([lesen, tab.zusaetze_starten(), nachschlagen]);
+                    // Wer ohne Hintergrund lädt (Tests), sieht die Zettel beim ersten Nachsehen.
+                    let merkzettel = crate::merkzettel::laden(&tab);
+                    lesen = Task::batch([lesen, tab.zusaetze_starten(), nachschlagen, merkzettel]);
                     self.tabs.push(Tab::Projekt(Box::new(tab)));
                     self.aktiv = self.tabs.len() - 1;
                 }
@@ -3643,12 +3608,13 @@ impl App {
         Subscription::batch([
             event::listen_with(taste),
             event::listen_with(fenster_ereignis),
-            if self.teiler_zieht || self.spalte_zieht {
-                event::listen_with(teiler_ereignis)
+            if self.lage.ungemerkt() {
+                iced::time::every(std::time::Duration::from_secs(1))
+                    .map(|_| Message::Anordnung(AnordnungNachricht::FensterMerken))
             } else {
                 Subscription::none()
             },
-            window::open_events().map(|_| Message::FensterOffen),
+            window::open_events().map(Message::FensterOffen),
             window::close_requests().map(Message::FensterSchliessen),
             menueleiste::abo(),
             if self.speichern_wartet() || self.schliessen_seit.is_some() {
@@ -3718,11 +3684,9 @@ impl App {
             meldung()
         });
         let inhalt: Element<'_, Message> = match self.tabs.get(self.aktiv) {
-            Some(Tab::Projekt(p)) if !self.datei_offen => crate::seitenleiste::mit_leiste(
-                p,
-                self.fenster_breite(),
-                shell::workspace(p, &self.bilder, self.skalierung),
-            ),
+            Some(Tab::Projekt(p)) if !self.datei_offen => {
+                crate::seitenleiste::mit_leiste(p, self.fenster_breite(), shell::workspace(self, p))
+            }
             _ => start::datei_ansicht(self),
         };
         let oben: Element<'_, Message> = if ueber_inhalt {
@@ -4008,28 +3972,17 @@ fn karten_ausschnitt(fenster: Size) -> (f32, f32) {
     )
 }
 
-/// Fensterereignisse: Größe beim Öffnen und bei Änderung, Skalierungsfaktor.
-fn fenster_ereignis(ereignis: Event, _status: event::Status, _id: window::Id) -> Option<Message> {
-    match ereignis {
+/// Fensterereignisse: Größe beim Öffnen und bei Änderung, Lage, Skalierungsfaktor.
+fn fenster_ereignis(ereignis: Event, _status: event::Status, id: window::Id) -> Option<Message> {
+    let art = match ereignis {
         Event::Window(window::Event::Opened { size, .. } | window::Event::Resized(size)) => {
-            Some(Message::FensterGroesse(size))
+            FensterArt::Groesse(size)
         }
-        Event::Window(window::Event::Rescaled(f)) => Some(Message::Skalierung(f)),
-        _ => None,
-    }
-}
-
-/// Während der Trenner gezogen wird: Zeigerbewegung und Loslassen (auch außerhalb des
-/// Trenners).
-fn teiler_ereignis(ereignis: Event, _status: event::Status, _id: window::Id) -> Option<Message> {
-    match ereignis {
-        Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
-            Some(Message::TeilerZiehen(position.x))
-        }
-        Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left))
-        | Event::Mouse(iced::mouse::Event::CursorLeft) => Some(Message::TeilerLos),
-        _ => None,
-    }
+        Event::Window(window::Event::Rescaled(f)) => FensterArt::Skalierung(f),
+        Event::Window(window::Event::Moved(p)) => FensterArt::Ort(p),
+        _ => return None,
+    };
+    Some(Message::Fenster(id, art))
 }
 
 /// Text der bleibenden Meldung zu kaputten Einstellungen (R35).
@@ -4046,6 +3999,11 @@ fn kaputt_text(fehler: &str) -> String {
 pub(crate) fn kanonisch(p: &Path) -> PathBuf {
     dunce::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
+
+const ARBEITSKOPIE_FEHLT: sprache::Wort = sprache::Wort::neu(
+    "Arbeitskopie fehlt – sie wird aus dem Originalfoto angelegt …",
+    "Working copy missing – creating it from the original photo …",
+);
 
 /// Im Kartenmodus werden vor dem ersten Scrollen die Vorschauen der ersten so vielen
 /// sichtbaren Karten geladen; danach die im gescrollten Ausschnitt.

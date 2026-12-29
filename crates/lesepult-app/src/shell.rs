@@ -7,14 +7,13 @@ use iced::{Alignment, Element, Length, Padding};
 
 use crate::aktualisierung::AktualisierungNachricht;
 use crate::app::{App, Dialog, Meldung, Menue, Message, Workspace};
-use crate::bildspeicher::Bildspeicher;
 use crate::eintragsarten::ArtenNachricht;
 use crate::felder_werkzeug::FeldNachricht;
 use crate::inspektor::InspektorNachricht;
 use crate::layout_vorschau::VorschauNachricht;
 use crate::projekt::ProjektTab;
 use crate::spiegelseite::SpiegelNachricht;
-use crate::{hilfe, konflikt, pruefen, seiten, speicherdienst};
+use crate::{hilfe, konflikt, seiten, speicherdienst};
 use gestalt::menue::eintrag;
 use gestalt::{linie, pfad, stil, symbol, t};
 
@@ -73,15 +72,14 @@ pub fn einstellungen_kaputt(text: &str, ordner: Option<PathBuf>) -> Element<'_, 
 
 /// Inhalt des aktiven Workspace: Seiten; Prüfen und Abschreiben zeigen die offene Seite
 /// mit dem Foto links (Abschreiben baut Task 26 aus).
-pub fn workspace<'a>(
-    p: &'a ProjektTab,
-    bilder: &'a Bildspeicher,
-    skalierung: f32,
-) -> Element<'a, Message> {
+pub fn workspace<'a>(app: &'a App, p: &'a ProjektTab) -> Element<'a, Message> {
+    let skalierung = app.skalierung;
     match p.workspace {
-        Workspace::Seiten => seiten::ansicht(p, bilder),
-        Workspace::Pruefen => pruefen::ansicht(p, skalierung),
-        Workspace::Abschreiben => crate::abschreiben::ansicht(p, skalierung),
+        Workspace::Seiten => seiten::ansicht(p, &app.bilder),
+        Workspace::Pruefen | Workspace::Abschreiben => {
+            let fenster = app.fenster.unwrap_or(iced::Size::new(1440.0, 900.0));
+            crate::anordnung::ansicht(p, &app.lage, fenster, skalierung)
+        }
         Workspace::Aufbereiten => crate::aufbereiten::liste::ansicht(p, skalierung),
     }
 }
@@ -272,6 +270,16 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                         None,
                         false,
                     ),
+                    eintrag(
+                        crate::merkzettel::MENUE_TEXT.t(),
+                        Some(tr!("Was dir beim Abschreiben aufgefallen ist", "What you noticed while transcribing")),
+                        "",
+                        projekt.map(|_| {
+                            Message::Merkzettel(crate::merkzettel::MerkNachricht::Alle(true))
+                        }),
+                        None,
+                        false,
+                    ),
                     linie(),
                     eintrag(
                         tr!("Suchen", "Search"),
@@ -313,6 +321,14 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                     "",
                     offen.then_some(Message::FotoEinpassen),
                     Some(pfad::GANZ),
+                    false,
+                ))
+                .push(eintrag(
+                    crate::anordnung::STANDARD.t(),
+                    Some(tr!("Foto, Text und Reiter wie am Anfang", "Photo, text and tabs as they were at first")),
+                    "",
+                    offen.then_some(Message::Anordnung(crate::anordnung::AnordnungNachricht::Standard)),
+                    None,
                     false,
                 ))
                 .push(linie())
@@ -446,6 +462,9 @@ pub fn dialog<'a>(app: &'a App, d: &'a Dialog) -> Element<'a, Message> {
         Dialog::FeldLoeschen { .. } => crate::felder_werkzeug::loesch_dialog(),
         Dialog::Ersetzen { frage, .. } => crate::suche::rueckfrage(frage),
         Dialog::Export(e) => crate::export::dialog(app, e),
+        Dialog::Merkzettel => app
+            .projekt()
+            .map_or_else(|| space().into(), crate::merkzettel::dialog),
         Dialog::Eintragsarten(f) => crate::eintragsarten::dialog(f),
         Dialog::NeuesProjekt(d) => crate::neu::dialog(d),
         Dialog::SeiteOhneFoto(d) => crate::ohne_foto::dialog(d),

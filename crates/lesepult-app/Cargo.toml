@@ -24,6 +24,7 @@ dunce.workspace = true
 regex.workspace = true
 serde_json.workspace = true
 jiff.workspace = true
+zip.workspace = true
 # Arbeitskopie als Graustufenbild für die Felderkennung (Task 25d).
 image.workspace = true
 
@@ -41,8 +42,6 @@ winresource.workspace = true
 iced_test.workspace = true
 iced_runtime.workspace = true
 tempfile.workspace = true
-# ODT des Exports in Tests auspacken (Task 33).
-zip.workspace = true
 # Erfundene Projektdatei der Hausgeschichte.
 rusqlite.workspace = true
 # Prüfsumme einer Testdatei der Aktualisierung.

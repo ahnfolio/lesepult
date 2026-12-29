@@ -118,6 +118,8 @@ pub struct ProjektTab {
     pub foto_anteil: f32,
     /// Breite der rechten Spalte ([`crate::inspektor`]).
     pub rechte_spalte: f32,
+    /// Wo Foto, Text und Reiter stehen (gilt für alle Projekte).
+    pub anordnung: lesepult_kern::anordnung::Anordnung,
     /// Foto und Text gekoppelt (Task 23).
     pub gekoppelt: bool,
     /// Felder und Zeilen sind im Foto zu sehen, anfassen lassen sich die Zeilen (Task 25a):
@@ -153,6 +155,7 @@ pub struct ProjektTab {
     pub eintrag_nach_oeffnen: Option<(String, crate::nachschlagen::EintragTreffer)>,
     /// Task 32: Nachschlagewerk (Ebenen, Karte, Schreiber).
     pub nachschlagen: crate::nachschlagen::Nachschlagen,
+    pub merkzettel: crate::merkzettel::Merkzettel,
     /// Die Erkennung „Felder und Zeilen aus dem Foto“ (austauschbar für Tests).
     pub erkenner: Erkenner,
     /// Seiten als Karten mit Vorschaubild statt als Kacheln.
@@ -242,6 +245,7 @@ impl ProjektTab {
             oeffnet: None,
             foto_anteil: crate::pruefen::FOTO_ANTEIL,
             rechte_spalte: crate::inspektor::BREITE,
+            anordnung: Default::default(),
             gekoppelt: true,
             lage: false,
             felder: false,
@@ -255,6 +259,7 @@ impl ProjektTab {
             stelle_nach_oeffnen: None,
             suche: crate::suche::Suche::default(),
             nachschlagen: Default::default(),
+            merkzettel: Default::default(),
             zeile_nach_oeffnen: None,
             eintrag_nach_oeffnen: None,
             erkenner: standard_erkenner(),

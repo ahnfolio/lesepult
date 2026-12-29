@@ -16,6 +16,7 @@ mod aufbereiten;
 mod eintraege;
 mod ersetzen;
 mod felder;
+mod merkzettel;
 mod nachschlagen;
 mod nachschlagewerk;
 mod schreiben;
@@ -38,13 +39,16 @@ use lesepult_kern::uebersicht::seite_kurz;
 use serde_json::{Value, json};
 
 use crate::app::{OeffnenFehler, kanonisch, projekt_pruefen};
+use crate::beispiel;
 use crate::speicherdienst::Uhr;
 
 /// Fassungen des Protokolls, die der Server spricht, neueste zuerst.
 const FASSUNGEN: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 const HINWEIS: &str = "Lesepult: zeilengetreue Abschriften handschriftlicher Vorlagen. \
+Zum Ausprobieren gibt es ein erfundenes Projekt: beispiel_oeffnen. \
 Neue Fotos: fotos_ohne_seite, seite_anlegen, dann foto_ansehen und bei Bedarf seite_einrichten (Drehung) und felder_erkennen. \
+Steht die Quelle nur online oder in einem Buch, legt seite_ohne_foto_anlegen eine Seite ohne Foto an; Text dafür nur vom Menschen oder aus einem Bild, das er im Gespräch zeigt. \
 Eine Seite entziffern: seite_lesen (Zeilen mit Lage), foto_ansehen (erst ganz, dann Ausschnitte von wenigen Zeilen), \
 zeilen_schreiben. Buchstabengetreu abschreiben, alte Schreibweisen und Umbrüche lassen, nichts ergänzen oder glätten; \
 was nicht sicher zu lesen ist, als [?Wort] oder [?] schreiben. \
@@ -58,6 +62,10 @@ Aufbereiten: aufbereiten_fragen nennt, was in den Einträgen offen ist; mit aufb
 aber nur mit einem Grund aus den Abschriften, sonst die Frage offen lassen. Entscheiden wird ein Mensch. \
 Namen: erst ohne Hilfe lesen und Unsicheres als [?Wort] eintragen. Danach nennt namen_nachschlagen, wer in dem Haus bekannt ist; \
 einen passenden Namen nur mit name_vorschlagen melden, nie selbst in Zeilen oder Einträge schreiben. \
+Merkzettel: was beim Abschreiben auffällt (Schreibgewohnheiten, Widersprüche, schlechte Fotos), nie Teil der Abschrift. \
+Vor der Arbeit merkzettel_lesen und beachten; seite_lesen nennt die offenen der Seite. Eigene Beobachtungen und Fragen an den Menschen \
+mit merkzettel_schreiben festhalten, vorhandene Zettel damit ergänzen. \
+Mit dem Menschen in seiner Sprache sprechen; die Abschrift bleibt in der Sprache der Vorlage. \
 Aussagen über den Text immer mit Projekt, Seite und Zeile belegen.";
 
 /// Höchstens so viele Treffer nennt eine Suche.
@@ -86,6 +94,20 @@ pub fn dienen(q: &Quellen, ein: impl BufRead, mut aus: impl Write) -> std::io::R
         }
     }
     Ok(())
+}
+
+/// Steht die Oberfläche auf Englisch?
+fn englisch(q: &Quellen) -> bool {
+    use einstellungen::SprachWahl;
+    let e = q.einstellungen.as_deref().map(einstellungen::laden);
+    match e.and_then(Result::ok).unwrap_or_default().sprache {
+        SprachWahl::Deutsch => false,
+        SprachWahl::Englisch => true,
+        SprachWahl::System => {
+            let kennung = sys_locale::get_locale().unwrap_or_default();
+            sprache::Sprache::aus_kennung(&kennung) == sprache::Sprache::Englisch
+        }
+    }
 }
 
 /// Antwort auf eine Nachricht; `None` für Mitteilungen ohne `id`.
@@ -117,12 +139,13 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools": werkzeuge::liste()}),
+        "tools/list" => json!({"tools": werkzeuge::liste(englisch(q))}),
         "tools/call" => {
             let ohne = json!({});
             let a = p.get("arguments").unwrap_or(&ohne);
             let r = match p["name"].as_str().unwrap_or_default() {
                 "projekte_auflisten" => projekte_auflisten(q),
+                "beispiel_oeffnen" => beispiel_oeffnen(q),
                 "seiten_auflisten" => seiten_auflisten(q, a),
                 "seite_lesen" => seite_zeigen(q, a),
                 "suchen" => suchen(q, a),
@@ -136,11 +159,14 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
                 "aufbereiten_vorschlagen" => aufbereiten::vorschlagen(q, a),
                 "fotos_ohne_seite" => seiten::fotos_ohne_seite(q, a),
                 "seite_anlegen" => seiten::anlegen(q, a),
+                "seite_ohne_foto_anlegen" => seiten::ohne_foto_anlegen(q, a),
                 "seite_einrichten" => seiten::einrichten(q, a),
                 "felder_erkennen" => felder::erkennen(q, a),
                 "felder_schreiben" => felder::schreiben(q, a),
                 "zeilen_ordnen" => felder::zeilen_ordnen(q, a),
                 "ersetzen" => ersetzen::ersetzen(q, a),
+                "merkzettel_lesen" => merkzettel::lesen(q, a),
+                "merkzettel_schreiben" => merkzettel::schreiben(q, a),
                 "nachschlagewerk_suchen" => nachschlagewerk::suchen(q, a),
                 "nachschlagewerk_schreiben" => nachschlagewerk::schreiben(q, a),
                 _ => return fehler(id, -32602, "Unbekanntes Werkzeug"),
@@ -203,8 +229,19 @@ fn liste(q: &Quellen) -> Result<Liste, String> {
     .ok()
     .flatten()
     .unwrap_or_default();
+    // Das Beispiel kennt die App erst, wenn sie es geöffnet hat; ihre Einstellungen schreibt nur sie.
+    let beispiel = beispiel::finden(q.heim.as_deref());
+    let mut fotos = e.fotos;
+    if let Some(k) = &beispiel {
+        fotos
+            .entry(k.daten.to_string_lossy().into_owned())
+            .or_insert_with(|| k.fotos.clone());
+    }
     let mut bekannt: Vec<Bekannt> = Vec::new();
-    for daten in python.iter().map(|p| &p.daten).chain(&e.zuletzt) {
+    for daten in (python.iter().map(|p| &p.daten))
+        .chain(&e.zuletzt)
+        .chain(beispiel.iter().map(|k| &k.daten))
+    {
         if bekannt.iter().any(|b| b.daten == *daten) {
             continue;
         }
@@ -232,7 +269,7 @@ fn liste(q: &Quellen) -> Result<Liste, String> {
     Ok(Liste {
         bekannt,
         python,
-        fotos: e.fotos,
+        fotos,
         frist,
     })
 }
@@ -313,6 +350,21 @@ fn unvollstaendig(aus: &mut String, schlecht: &[String]) {
     }
 }
 
+/// Legt die Kopie des Beispiels an oder findet sie.
+fn beispiel_oeffnen(q: &Quellen) -> Inhalt {
+    let bekannt: Vec<PathBuf> = liste(q)?.bekannt.into_iter().map(|b| b.daten).collect();
+    let k = beispiel::kopie(q.heim.as_deref(), &|d| {
+        beispiel::name_belegt(&q.arbeit_wurzel, &bekannt, d)
+    })?;
+    let l = liste(q)?;
+    let name = (l.bekannt.iter().find(|b| b.daten == k.daten)).map_or("", |b| b.name.as_str());
+    Ok(als_text(format!(
+        "Das Beispiel heißt „{name}“ und liegt in {}. Alles darin ist erfunden. Es ist eine eigene Kopie, die der Mensch in \
+         der App mit „Beispiel öffnen“ auch sieht. Was zu üben ist, steht in den Merkzetteln.\n",
+        k.daten.display()
+    )))
+}
+
 fn projekte_auflisten(q: &Quellen) -> Inhalt {
     let l = liste(q)?;
     if l.bekannt.is_empty() {
@@ -351,7 +403,8 @@ fn seiten_auflisten(q: &Quellen, a: &Value) -> Inhalt {
 }
 
 fn seite_zeigen(q: &Quellen, a: &Value) -> Inhalt {
-    let (s, stand) = oeffnen(q, a)?.seite(a)?;
+    let o = oeffnen(q, a)?;
+    let (s, stand) = o.seite(a)?;
     let k = seite_kurz("", &s);
     let mut aus = format!(
         "Foto {}, Stand {}, Fassung {stand}\n",
@@ -386,21 +439,11 @@ fn seite_zeigen(q: &Quellen, a: &Value) -> Inhalt {
             &text
         };
         aus += &format!(": {text}\n");
-        if let Some(n) = z.get("notiz").and_then(Value::as_str)
-            && !n.is_empty()
-        {
-            // Eine Notiz neben Kurzschrift könnte deren Lesung verraten.
-            let n = if schreiben::hat_kurzschrift(z) {
-                "vorhanden, bei Kurzschrift nicht gezeigt"
-            } else {
-                n
-            };
-            aus += &format!("   Notiz: {n}\n");
-        }
     }
     if s.zeilen_anzahl() == 0 {
         aus += "Die Seite hat noch keine Zeilen.\n";
     }
+    aus += &merkzettel::zur_seite(&o, angabe(a, "seite")?, &s);
     Ok(als_text(aus))
 }
 
@@ -494,6 +537,9 @@ fn bruchteil(v: &Value, name: &str) -> Result<Option<f64>, String> {
     }
 }
 
+/// Früher gab es dafür eigene Angaben.
+const ZETTEL_STATT: &str = "Bemerkungen und Fragen gehören auf einen Merkzettel: merkzettel_schreiben. Nichts geschrieben.";
+
 const GEAENDERT: &str =
     "Die Seite wurde inzwischen geändert. Bitte mit seite_lesen neu lesen; nichts geschrieben.";
 
@@ -519,6 +565,13 @@ fn suchen(q: &Quellen, a: &Value) -> Inhalt {
     Ok(als_text(aus))
 }
 
+fn foto_noetig(s: &Seite) -> Result<(), String> {
+    if bilder::ohne_foto(s) {
+        return Err("Diese Seite hat kein Foto; ihr Text kommt vom Menschen.".into());
+    }
+    Ok(())
+}
+
 fn foto_ansehen(q: &Quellen, a: &Value) -> Inhalt {
     let ausschnitt = match a.get("ausschnitt").filter(|v| !v.is_null()) {
         None => [0.0, 0.0, 1.0, 1.0],
@@ -526,6 +579,7 @@ fn foto_ansehen(q: &Quellen, a: &Value) -> Inhalt {
     };
     let o = oeffnen(q, a)?;
     let (s, stand) = o.seite(a)?;
+    foto_noetig(&s)?;
     let (projekt, frist) = (o.projekt, o.frist);
     let jpeg = mit_frist_ergebnis(frist * 2, move || {
         bilder::arbeitskopie_ergaenzen(&projekt, &s)?;

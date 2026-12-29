@@ -19,7 +19,7 @@
 //! * Erkannte, noch leere Zeilen („Felder und Zeilen aus dem Foto …“ → Übernehmen) füllt Enter
 //!   der Reihe nach (`schreibmarke::enter` springt in die leere Zeile darunter im selben Feld).
 
-use iced::{Element, Task};
+use iced::Task;
 use lesepult_kern::schreibmarke::{self as kern, Auswahl, Marke, zeilen_laenge};
 use lesepult_kern::zeilen_bearbeiten::{Lage, zeilenhoehe};
 use lesepult_kern::zeilenmodell::FormatArt;
@@ -47,12 +47,6 @@ pub enum AbschreibenNachricht {
 /// Zeigt dieser Tab die Spiegelseite? In Abschreiben immer, in Prüfen nach Wahl.
 pub fn spiegel_aktiv(tab: &ProjektTab) -> bool {
     tab.workspace == Workspace::Abschreiben || tab.spiegel
-}
-
-/// Inhalt des Workspace: Foto und Spiegelseite (wie in Prüfen mit Spiegelseite, ohne
-/// Umschalter und ohne Seitenleiste).
-pub fn ansicht(tab: &ProjektTab, skalierung: f32) -> Element<'_, Message> {
-    crate::pruefen::ansicht(tab, skalierung)
 }
 
 /// Die Schreibmarke beim Öffnen: am Ende der ersten Zeile mit Text, sonst auf der ersten

@@ -32,6 +32,7 @@ pub fn erkennen(q: &Quellen, a: &Value) -> Inhalt {
     if s.stand_der_seite() == SeitenStand::Geprueft {
         return Err(GEPRUEFT.into());
     }
+    super::foto_noetig(&s)?;
     let uebernehmen = a["uebernehmen"].as_bool().unwrap_or(false);
     let auf_wunsch = ueberschreiben(a);
     if uebernehmen && hat_text(&s) && !auf_wunsch {

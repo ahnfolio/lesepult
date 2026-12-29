@@ -375,10 +375,10 @@ enum Ast<'a> {
 
 fn baum(tab: &ProjektTab) -> Element<'_, Message> {
     let l = &tab.leiste;
+    let ki = tab.merkzettel.seiten_mit_ki();
     let mut gruppen: Vec<(&str, Vec<&SeiteKurz>)> = Vec::new();
     for k in tab.seiten.iter().filter(|k| {
-        l.filter.passt(k, tab.bestand.get(&k.pfad))
-            && l.treffer.as_ref().is_none_or(|x| x.contains(&k.pfad))
+        l.filter.passt(k, &ki) && l.treffer.as_ref().is_none_or(|x| x.contains(&k.pfad))
     }) {
         match gruppen.iter_mut().find(|(g, _)| *g == k.gruppe) {
             Some((_, v)) => v.push(k),

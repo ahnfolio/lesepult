@@ -38,10 +38,11 @@ pub fn leere_app() -> (tempfile::TempDir, App) {
 pub fn ausfuehren(app: &mut App, task: Task<Message>) {
     let mut offen = vec![task];
     while let Some(t) = offen.pop() {
-        let Some(strom) = iced_runtime::task::into_stream(t) else {
+        let Some(mut strom) = iced_runtime::task::into_stream(t) else {
             continue;
         };
-        for aktion in iced::futures::executor::block_on(strom.collect::<Vec<_>>()) {
+        // Jede Aktion gleich fallen lassen: Fragen an ein Fenster beantwortet hier niemand.
+        while let Some(aktion) = iced::futures::executor::block_on(strom.next()) {
             if let iced_runtime::Action::Output(m) = aktion {
                 offen.push(app.update(m));
             }
@@ -223,5 +224,34 @@ pub fn fassung(version: &str) -> lesepult_kern::einstellungen::Fassung {
         url: format!("{SEITE}/download/v{version}/{}", DATEI.unwrap_or("x")),
         sha256: "a1".repeat(32),
         groesse: 46_200_000,
+    }
+}
+
+/// Lage des Widgets `id` im Hauptfenster.
+pub fn rechteck(app: &App, id: iced::widget::Id) -> iced::Rectangle {
+    ui(app).find(id).expect("Widget da").bounds()
+}
+
+/// Mit gedrückter linker Maustaste von `von` nach `nach`. Nach jedem Ereignis zeichnet die App
+/// neu, wie im Programm; der Zustand der Widgets bleibt.
+pub fn ziehen(app: &mut App, von: iced::Point, nach: iced::Point) {
+    use iced::mouse::{Button, Event as Maus};
+    let mitte = iced::Point::new((von.x + nach.x) / 2.0, (von.y + nach.y) / 2.0);
+    let bewegt = |position| Maus::CursorMoved { position };
+    let nachrichten: Vec<Message> = {
+        let mut u = ui(app);
+        for (p, e) in [
+            (von, Maus::ButtonPressed(Button::Left)),
+            (mitte, bewegt(mitte)),
+            (nach, bewegt(nach)),
+            (nach, Maus::ButtonReleased(Button::Left)),
+        ] {
+            u.point_at(p);
+            u.simulate([iced::Event::Mouse(e)]);
+        }
+        u.into_messages().collect()
+    };
+    for m in nachrichten {
+        senden(app, m);
     }
 }

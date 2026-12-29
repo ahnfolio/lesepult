@@ -23,14 +23,13 @@
 //! Alles hier blockiert und gehört nicht in den Oberflächen-Thread.
 
 use crate::auszeichnung::{ohne_auszeichnung, schlicht};
-use crate::datei::{FristFehler, Lesefehler, lesen, lesen_mit, mit_frist_ergebnis};
+use crate::datei::{Lesefehler, lesen};
 use crate::einstellungen::AppEinstellungen;
+pub use crate::einzeldateien::id_gueltig;
 use crate::format::formatieren;
 use crate::ids::neue_id;
 use crate::kurzschrift::kurz_stellen;
-use crate::ort::{
-    OrdnerPruefung, expanduser, ist_konflikt_mit, nextcloud_unterordner_mit, rechnername,
-};
+use crate::ort::{OrdnerPruefung, expanduser, nextcloud_unterordner_mit};
 use crate::seite::Seite;
 use crate::speichern::{SpeicherFehler, atomar_schreiben};
 use crate::unsicher::rahmen_index;
@@ -207,11 +206,6 @@ impl Nachschlag {
     }
 }
 
-/// Ordner der Einträge einer Wurzel.
-fn eintragsordner(wurzel: &Path) -> PathBuf {
-    wurzel.join("eintraege")
-}
-
 /// Wurzel einer Ebene. `alle` ist der Ordner für alle Projekte (siehe
 /// [`standard_wurzel_alle`]); ohne ihn gibt es die Ebene `Alle` nicht. Eine
 /// Schreiber-id von der Platte, die kein gültiger Name ist (`../x`, absolut, `CON` …,
@@ -258,18 +252,8 @@ pub fn standard_wurzel_alle_mit(
     .map_err(|_| Lesefehler::Frist(heim.to_path_buf(), frist))
 }
 
-/// Ergebnis von [`laden`].
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Geladen {
-    /// Lesbare Einträge, nach Dateiname sortiert (auch gelöschte).
-    pub eintraege: Vec<Nachschlag>,
-    /// Dateien, die nicht gelesen werden konnten (der Eintrag fehlt dann). Die
-    /// Oberfläche muss sie anzeigen.
-    pub fehler: Vec<Lesefehler>,
-    /// `stand` jeder gelesenen Datei (id → erste 16 Hex-Zeichen von SHA-1 der Bytes):
-    /// die Erwartung des nächsten [`speichern`] dieses Eintrags.
-    pub staende: std::collections::BTreeMap<String, String>,
-}
+/// Ergebnis von [`laden`]: `staende` ist die Erwartung des nächsten [`speichern`].
+pub type Geladen = crate::einzeldateien::Geladen<Nachschlag>;
 
 /// Lädt alle Einträge einer Wurzel. Eine kaputte, unlesbare oder fremd benannte Datei
 /// (auch eine Nextcloud-Konfliktkopie) lässt nur ihren Eintrag fehlen und steht in
@@ -289,104 +273,9 @@ pub fn laden_mit(
     frist: Duration,
     leser: impl Fn(&Path) -> std::io::Result<Vec<u8>> + Send + Sync + 'static,
 ) -> Result<Geladen, Lesefehler> {
-    let leser = Arc::new(leser);
-    let ordner = eintragsordner(wurzel);
-    let o = ordner.clone();
-    let namen = match mit_frist_ergebnis(frist, move || -> std::io::Result<Vec<String>> {
-        let mut v = Vec::new();
-        for e in std::fs::read_dir(&o)? {
-            v.push(e?.file_name().to_string_lossy().into_owned());
-        }
-        Ok(v)
-    }) {
-        Err(FristFehler::Abgelaufen) => return Err(Lesefehler::Frist(ordner, frist)),
-        Err(FristFehler::Abgestuerzt) => return Err(Lesefehler::Abgestuerzt(ordner)),
-        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Geladen::default()),
-        Ok(Err(e)) => return Err(Lesefehler::Io(ordner, e.to_string())),
-        Ok(Ok(v)) => v,
-    };
-    let mut namen: Vec<String> = namen
-        .into_iter()
-        .filter(|n| n.ends_with(".json") && !n.starts_with('~'))
-        .collect();
-    namen.sort();
-    let mut g = Geladen::default();
-    for (i, n) in namen.iter().enumerate() {
-        let pfad = ordner.join(n);
-        if ist_konflikt_mit(n, rechnername(), |o| namen.iter().any(|x| x == o)) {
-            g.fehler.push(Lesefehler::Io(
-                pfad,
-                tr!(
-                    "Konfliktkopie, bitte prüfen",
-                    "Conflicting copy, please check"
-                )
-                .into(),
-            ));
-            continue;
-        }
-        let l = Arc::clone(&leser);
-        let bytes = match lesen_mit(&pfad, frist, move |p| l(p)) {
-            Ok(b) => b,
-            Err(e @ Lesefehler::Frist(..)) => {
-                g.fehler.push(e);
-                let rest = namen.len() - i - 1;
-                if rest > 0 {
-                    g.fehler.push(Lesefehler::Io(
-                        ordner.clone(),
-                        trf!(
-                            "{rest} weitere Dateien nicht gelesen, der Speicherort antwortet nicht",
-                            "{rest} more files not read, the storage location is not responding"
-                        ),
-                    ));
-                }
-                break;
-            }
-            Err(e) => {
-                g.fehler.push(e);
-                continue;
-            }
-        };
-        let eintrag = serde_json::from_slice::<Value>(&bytes)
-            .map_err(|e| e.to_string())
-            .and_then(|w| Nachschlag::aus_wert(&w));
-        match eintrag {
-            Ok(e) if format!("{}.json", e.id) == *n => {
-                g.staende.insert(e.id.clone(), crate::format::stand(&bytes));
-                g.eintraege.push(e);
-            }
-            Ok(e) => g.fehler.push(Lesefehler::Io(
-                pfad,
-                trf!(
-                    "id „{}“ passt nicht zum Dateinamen",
-                    "id “{}” does not match the file name",
-                    e.id
-                ),
-            )),
-            Err(m) => g.fehler.push(Lesefehler::Io(
-                pfad,
-                trf!("kein Eintrag: {m}", "not an entry: {m}"),
-            )),
-        }
-    }
-    Ok(g)
-}
-
-/// Gültiger Name für eine id, die zum Datei- oder Ordnernamen wird: nicht leer, nur
-/// ASCII-Buchstaben, Ziffern, `-` und `_` (also kein `/`, `\\`, `.`, `:`, kein
-/// absoluter Pfad) und kein Windows-Gerätename (`CON`, `PRN`, `AUX`, `NUL`,
-/// `COM0`–`COM9`, `LPT0`–`LPT9`, ohne Rücksicht auf Groß-/Kleinschreibung).
-pub fn id_gueltig(id: &str) -> bool {
-    let zeichen = !id.is_empty()
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    let kopf = id.split('.').next().unwrap_or("").to_ascii_uppercase();
-    let geraet = matches!(kopf.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ["COM", "LPT"].iter().any(|p| {
-            kopf.strip_prefix(p)
-                .is_some_and(|z| z.len() == 1 && z.as_bytes()[0].is_ascii_digit())
-        });
-    zeichen && !geraet
+    crate::einzeldateien::laden_mit(wurzel, frist, leser, |w| {
+        Nachschlag::aus_wert(w).map(|n| (n.id.clone(), n))
+    })
 }
 
 /// Speichert einen Eintrag nach `<wurzel>/eintraege/<id>.json` und liefert den neuen
@@ -422,30 +311,15 @@ pub fn speichern_mit(
     umbenennen: &mut dyn FnMut(&Path, &Path) -> std::io::Result<()>,
     warten: &mut dyn FnMut(Duration),
 ) -> Result<String, SpeicherFehler> {
-    if !id_gueltig(&n.id) {
-        return Err(SpeicherFehler::KeinSeitenpfad(trf!(
-            "ungültige Eintrags-id „{}“",
-            "invalid entry id “{}”",
-            n.id
-        )));
-    }
-    let ziel = eintragsordner(wurzel).join(format!("{}.json", n.id));
-    let sicherung = wurzel.join("_sicherung").join("eintraege");
-    let text = formatieren(&n.zu_wert());
-    atomar_schreiben(
-        &ziel,
-        &sicherung,
-        &text,
-        Some(erwartet.unwrap_or("")),
+    crate::einzeldateien::speichern_mit(
+        wurzel,
+        &n.id,
+        &n.zu_wert(),
+        erwartet,
         zeit,
         umbenennen,
         warten,
     )
-    .map_err(|e| match e {
-        SpeicherFehler::Konflikt { .. } if erwartet.is_none() => SpeicherFehler::EintragExistiert,
-        SpeicherFehler::Konflikt { jetzt } => SpeicherFehler::EintragKonflikt { jetzt },
-        e => e,
-    })
 }
 
 /// Ein Schreiber mit den Seiten, die er geschrieben hat.

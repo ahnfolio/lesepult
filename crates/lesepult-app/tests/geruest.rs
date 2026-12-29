@@ -591,7 +591,7 @@ fn hintergrund_schliesst_menue_nicht() {
     for m in [
         Message::EinstellungenGespeichert(Ok(())),
         Message::OrdnerGezeigt(Ok(())),
-        Message::FensterOffen,
+        Message::FensterOffen(iced::window::Id::unique()),
         Message::PythonProjekteGelesen {
             uebernehmen: false,
             ergebnis: Ok(None),

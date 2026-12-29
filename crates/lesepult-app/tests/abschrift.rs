@@ -19,7 +19,8 @@ use lesepult_app::abschrift::{
 };
 use lesepult_app::app::{self, App, Message, UNGESPEICHERT, Workspace};
 use lesepult_app::foto::{FotoAnsicht, rad_delta};
-use lesepult_app::pruefen::{OffeneSeite, teiler_anteil};
+use lesepult_app::inspektor::GRIFF;
+use lesepult_app::pruefen::{OffeneSeite, TEILER};
 use lesepult_app::seiten::SeitenFilter;
 use lesepult_app::zusaetze::{self, ZeilenStil};
 use lesepult_kern::auszeichnung::{Format, Teil, zerlegen};
@@ -389,13 +390,10 @@ fn zeilennummer_zaehlt_wie_stellenzahl() {
 
 // ---------- Trenner zwischen Foto und Abschrift ----------
 
-#[test]
-fn teiler_grenzen() {
-    // Fenster 1440: Rand 12, Trenner 8, Abstände 2 + 2 → nutzbar 1440 − 24 − 12 = 1404.
-    assert!((teiler_anteil(12.0 + 702.0, 1440.0) - 0.5).abs() < 1e-3);
-    assert_eq!(teiler_anteil(0.0, 1440.0), 0.25);
-    assert_eq!(teiler_anteil(5000.0, 1440.0), 0.75);
-    assert_eq!(teiler_anteil(f32::NAN, 1440.0), 0.48, "unsinnig: Standard");
+/// Zieht den Schieber `id` um `weg` Punkte zur Seite.
+fn schieber_ziehen(app: &mut App, weg: f32, id: iced::widget::Id) {
+    let mitte = gemeinsam::rechteck(app, id).center();
+    gemeinsam::ziehen(app, mitte, mitte + iced::Vector::new(weg, 0.0));
 }
 
 /// Ziehen ändert den Anteil des Tabs, Loslassen merkt ihn je Projekt in den
@@ -415,14 +413,9 @@ fn teiler_ziehen_und_merken() {
         };
     }
     senden(&mut app, Message::FensterGroesse(Size::new(1440.0, 900.0)));
-    senden(&mut app, Message::TeilerGreifen);
-    assert!(app.teiler_zieht);
-    // Task 27: rechts steht in Prüfen der Inspektor; er gehört nicht zu Foto und Abschrift.
-    let rechts = lesepult_app::inspektor::BREITE + lesepult_app::pruefen::INSPEKTOR_ABSTAND;
-    senden(
-        &mut app,
-        Message::TeilerZiehen(12.0 + 0.6 * (1404.0 - rechts)),
-    );
+    // Rechts steht in Prüfen der Inspektor; er gehört nicht zu Foto und Abschrift.
+    let nutzbar = 1440.0 - 24.0 - 24.0 - lesepult_app::inspektor::BREITE;
+    schieber_ziehen(&mut app, 0.6 * nutzbar - 0.48 * nutzbar, TEILER);
     assert!((app.projekt().unwrap().foto_anteil - 0.6).abs() < 1e-3);
     // Das Feld wird breiter: die Ansicht bleibt (eingepasst wird nur auf Wunsch).
     senden(&mut app, Message::FotoFeld(Size::new(840.0, 700.0)));
@@ -434,8 +427,6 @@ fn teiler_ziehen_und_merken() {
             ty: -30.0,
         }
     );
-    senden(&mut app, Message::TeilerLos);
-    assert!(!app.teiler_zieht);
     let name = app.projekt().unwrap().projekt.name.clone();
     assert_eq!(app.einstellungen.ansicht[&name].foto_promille, Some(600));
     let gespeichert =
@@ -455,16 +446,11 @@ fn rechte_spalte_ziehen() {
     oeffnen(&mut app, "VI/SAM_9001.json");
     senden(&mut app, Message::FensterGroesse(Size::new(1440.0, 900.0)));
     let anteil = app.projekt().unwrap().foto_anteil;
-    let rand = lesepult_app::pruefen::INSPEKTOR_ABSTAND;
-    senden(&mut app, Message::SpalteGreifen);
-    senden(&mut app, Message::TeilerZiehen(1440.0 - rand - 500.0));
+    schieber_ziehen(&mut app, -160.0, GRIFF);
     assert_eq!(app.projekt().unwrap().rechte_spalte, 500.0);
     assert_eq!(app.projekt().unwrap().foto_anteil, anteil);
-    senden(&mut app, Message::TeilerLos);
     assert_eq!(app.einstellungen.rechte_spalte, Some(500));
-    // Nicht mehr gegriffen; zu weit gezogen bleibt Platz für Foto und Text.
-    senden(&mut app, Message::TeilerZiehen(100.0));
-    assert_eq!(app.projekt().unwrap().rechte_spalte, 500.0);
+    // Zu weit gezogen bleibt Platz für Foto und Text.
     use lesepult_app::inspektor::gezogen;
     assert_eq!(gezogen(100.0, 1440.0), 720.0);
     assert_eq!(gezogen(1400.0, 1440.0), 280.0);
@@ -484,9 +470,9 @@ fn teiler_speichert_nicht_bei_kaputten_einstellungen() {
     let mut app = App::mit_einstellungen(Some(datei.clone()));
     app.projekt_laden_sofort(&daten, &arbeit);
     senden(&mut app, Message::FensterGroesse(Size::new(1440.0, 900.0)));
-    senden(&mut app, Message::TeilerGreifen);
-    senden(&mut app, Message::TeilerZiehen(400.0));
-    senden(&mut app, Message::TeilerLos);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+    senden(&mut app, Message::SeiteOeffnen("VI/SAM_9001.json".into()));
+    schieber_ziehen(&mut app, 100.0, TEILER);
     assert_eq!(std::fs::read_to_string(&datei).unwrap(), "{kaputt");
 }
 

@@ -181,3 +181,29 @@ fn personen_und_listenzeilen() {
     assert_eq!(e["listen"]["l-g"][1]["id"], "l-9");
     assert_eq!(ids_vergeben(&mut s, &mut n), 0);
 }
+
+/// Dieselbe Datei ergibt bei jedem Öffnen dieselben ids; ein Merkzettel findet seine Zeile auch
+/// in der Datei ohne ids, aber nie eine andere Zeile.
+#[test]
+fn feste_ids_beim_oeffnen() {
+    use lesepult_kern::ids::feste_ids;
+    use lesepult_kern::merkzettel::Ort;
+    let roh = br#"{"zeilen": [{"n": 1, "text": "a"}, {"n": 2, "text": "b"}]}"#;
+    let datei = Seite::aus_bytes(roh).unwrap();
+    let oeffnen = |s: &Seite, rel: &str| {
+        let mut s = s.clone();
+        let mut e = feste_ids(rel, &s);
+        ids_vergeben(&mut s, &mut e);
+        s
+    };
+    let eins = oeffnen(&datei, "S1.json");
+    assert_eq!(eins.doc(), oeffnen(&datei, "S1.json").doc());
+    assert_ne!(eins.doc(), oeffnen(&datei, "S2.json").doc());
+    let ort = Ort::zeile("S1.json", &eins, 1);
+    assert_eq!((ort.index(&eins), ort.index(&datei)), (Some(1), Some(1)));
+    // Die Zeile ist weg, eine neue ohne id steht an ihrer Stelle.
+    let mut neu = eins.clone();
+    let zeilen = neu.doc_mut()["zeilen"].as_array_mut().unwrap();
+    zeilen[1] = serde_json::json!({"n": 2, "text": "c"});
+    assert_eq!(ort.index(&oeffnen(&neu, "S1.json")), None);
+}

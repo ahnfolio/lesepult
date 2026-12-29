@@ -936,6 +936,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         zusaetze: &tab.zusaetze,
         sicht: o.spiegel_sicht(tab.gekoppelt),
         durchscheinen: durchscheinen_an(tab, o),
+        zettel: crate::merkzettel::marken(tab, o, &bearbeiten::anzeige(o)),
         skalierung: 1.0,
     });
     let leer = o.seite.zeilen_anzahl() == 0

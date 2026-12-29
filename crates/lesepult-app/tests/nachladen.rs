@@ -134,7 +134,7 @@ fn halber_quelltext_bleibt() {
     let (_d, p, mut app) = app();
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
     senden(&mut app, Message::ZeileWaehlen(Some(0)));
-    insp(&mut app, N::Reiter(InspektorReiter::Notiz));
+    insp(&mut app, N::Reiter(InspektorReiter::Zeile));
     insp(&mut app, N::QuelltextUmschalten);
     // offen, aber nichts getippt: lädt nach
     schreiben(&p, ["Anna", "Georg"]);

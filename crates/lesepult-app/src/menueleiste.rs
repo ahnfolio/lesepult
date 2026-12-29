@@ -21,7 +21,7 @@ use crate::weitergabe::WeitergabeNachricht;
 /// Kennungen aller eigenen Einträge (Standardeinträge wie „Dienste“ kommen von macOS).
 /// „Beenden“ ist ein eigener Eintrag, damit es wie das Schließen des Fensters erst
 /// speichert und auf das Ergebnis wartet (R38, R41).
-pub const IDS: [&str; 34] = [
+pub const IDS: [&str; 37] = [
     "beenden",
     "einstellungen",
     "oeffnen",
@@ -29,12 +29,14 @@ pub const IDS: [&str; 34] = [
     "exportieren",
     "neues-projekt",
     "paket-einlesen",
+    "beispiel",
     "weitergeben",
     "tab-schliessen",
     "rueckgaengig",
     "wiederholen",
     "suchen",
     "eintragsarten",
+    "merkzettel",
     "ansicht-seiten",
     "ansicht-abschreiben",
     "ansicht-pruefen",
@@ -42,6 +44,7 @@ pub const IDS: [&str; 34] = [
     "markierungen",
     "gekoppelt",
     "einpassen",
+    "standardanordnung",
     "spiegelseite",
     "durchscheinen",
     "unterlage",
@@ -90,12 +93,14 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "exportieren" => Message::ExportZeigen,
         "neues-projekt" => Message::Neu(NeuNachricht::Zeigen),
         "paket-einlesen" => Message::Weitergabe(WeitergabeNachricht::DateiWaehlen),
+        "beispiel" => Message::BeispielOeffnen,
         "weitergeben" => Message::Weitergabe(WeitergabeNachricht::Zeigen),
         "tab-schliessen" => Message::AktivenTabSchliessen,
         "rueckgaengig" => Message::Rueckgaengig,
         "wiederholen" => Message::Wiederholen,
         "suchen" => Message::SucheFokus,
         "eintragsarten" => Message::Eintragsarten(crate::eintragsarten::ArtenNachricht::Oeffnen),
+        "merkzettel" => Message::Merkzettel(crate::merkzettel::MerkNachricht::Alle(true)),
         "ansicht-seiten" => Message::WorkspaceWaehlen(Workspace::Seiten),
         "ansicht-abschreiben" => Message::WorkspaceWaehlen(Workspace::Abschreiben),
         "ansicht-pruefen" => Message::WorkspaceWaehlen(Workspace::Pruefen),
@@ -103,6 +108,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "markierungen" => Message::MarkenUmschalten,
         "gekoppelt" => Message::KopplungUmschalten,
         "einpassen" => Message::FotoEinpassen,
+        "standardanordnung" => Message::Anordnung(crate::anordnung::AnordnungNachricht::Standard),
         "spiegelseite" => Message::Spiegel(SpiegelNachricht::Umschalten),
         "durchscheinen" => Message::Spiegel(SpiegelNachricht::Durchscheinen),
         "unterlage" => Message::UnterlageUmschalten,
@@ -301,6 +307,7 @@ mod macos {
                     tr!("Projektdatei einlesen …", "Import project file …"),
                     None,
                 ),
+                &eintrag("beispiel", tr!("Beispiel öffnen", "Open example"), None),
                 &trenner(),
                 &eintrag("datei-ansicht", tr!("Datei-Ansicht", "File view"), None),
                 &exportieren,
@@ -359,6 +366,7 @@ mod macos {
             None,
         );
         let arten = eintrag("eintragsarten", crate::eintragsarten::MENUE_TEXT.t(), None);
+        let merkzettel = eintrag("merkzettel", crate::merkzettel::MENUE_TEXT.t(), None);
         let bearbeiten = Submenu::with_items(
             tr!("Bearbeiten", "Edit"),
             true,
@@ -369,6 +377,7 @@ mod macos {
                 &zeile,
                 &felder,
                 &arten,
+                &merkzettel,
                 &trenner(),
                 &suchen,
             ],
@@ -400,6 +409,7 @@ mod macos {
             eintrag("markierungen", tr!("Markierungen", "Markers"), None),
             eintrag("gekoppelt", tr!("Gekoppelt", "Linked"), None),
             eintrag("einpassen", tr!("Einpassen", "Fit"), None),
+            eintrag("standardanordnung", crate::anordnung::STANDARD.t(), None),
             // Task 25g: Spiegelseite ↔ Liste, Foto hinter der Spiegelseite.
             eintrag(
                 "spiegelseite",

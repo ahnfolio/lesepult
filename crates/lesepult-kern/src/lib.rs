@@ -4,12 +4,14 @@
 extern crate sprache;
 
 pub mod anlegen;
+pub mod anordnung;
 pub mod aufbereiten;
 pub mod auszeichnung;
 pub mod bilder;
 pub mod datei;
 pub mod einstellungen;
 pub mod eintragsarten;
+pub mod einzeldateien;
 pub mod export;
 pub mod fehler;
 pub mod felder;
@@ -18,6 +20,7 @@ pub mod fundort;
 pub mod ids;
 pub mod kurzschrift;
 pub mod layout;
+pub mod merkzettel;
 pub mod nachschlagen;
 pub mod netz;
 pub mod notablage;

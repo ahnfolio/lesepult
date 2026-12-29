@@ -1,5 +1,5 @@
 //! Regeln für `zeilen_schreiben`: leere Zeilen füllen; vorhandenen Text nur auf Wunsch;
-//! Kurzschrift nie; alles oder nichts. Dazu Notiz, Lesarten und Grund.
+//! Kurzschrift nie; alles oder nichts. Dazu Lesarten und Grund.
 
 use std::collections::HashSet;
 
@@ -12,7 +12,6 @@ use serde_json::{Map, Value, json};
 use super::aufbereiten::satz;
 use super::bruchteil;
 
-const NOTIZ_HOECHSTENS: usize = 1000;
 const GRUND_WOERTER: usize = 12;
 const LESARTEN_HOECHSTENS: usize = 8;
 
@@ -25,7 +24,6 @@ pub struct Neu {
     lage: [Option<f64>; 3],
     /// Nummer des Feldes einer neuen Zeile, ab 1.
     feld: Option<usize>,
-    notiz: Option<String>,
     unsicher: Vec<Stelle>,
 }
 
@@ -60,9 +58,9 @@ pub fn angaben(v: &Value) -> Result<Vec<Neu>, String> {
 
 fn zeile(z: &Value, n: i64) -> Result<Neu, String> {
     let da = |k: &str| z.get(k).filter(|v| !v.is_null());
-    let notiz = da("notiz")
-        .map(|v| satz(v, "notiz", NOTIZ_HOECHSTENS).map(str::to_owned))
-        .transpose()?;
+    if da("notiz").is_some() {
+        return Err(super::ZETTEL_STATT.into());
+    }
     let unsicher = match da("unsicher") {
         None => Vec::new(),
         Some(v) => v
@@ -73,7 +71,7 @@ fn zeile(z: &Value, n: i64) -> Result<Neu, String> {
             .collect::<Result<_, _>>()?,
     };
     let text = match da("text") {
-        None if notiz.is_some() || !unsicher.is_empty() => None,
+        None if !unsicher.is_empty() => None,
         t => {
             let t = t.and_then(Value::as_str).unwrap_or_default().trim_end();
             text_pruefen(t)?;
@@ -102,7 +100,6 @@ fn zeile(z: &Value, n: i64) -> Result<Neu, String> {
         text,
         lage,
         feld,
-        notiz,
         unsicher,
     })
 }
@@ -153,10 +150,10 @@ fn text_pruefen(text: &str) -> Result<(), &'static str> {
 #[derive(Debug, Default)]
 pub struct Bericht {
     eingetragen: Vec<i64>,
-    /// Nur Notiz, Lesarten oder Grund.
+    /// Nur Lesarten oder Grund.
     ergaenzt: Vec<i64>,
     belegt: Vec<i64>,
-    /// Text blieb gleich oder kam neu, aber Notiz oder Lesarten standen schon da.
+    /// Text blieb gleich oder kam neu, aber Lesarten standen schon da.
     angaben_belegt: Vec<i64>,
     kurzschrift: Vec<i64>,
 }
@@ -173,7 +170,7 @@ impl Bericht {
             aus += &format!("Eingetragen: {}\n", l(&self.eingetragen));
         }
         if !self.ergaenzt.is_empty() {
-            aus += &format!("Notiz oder Lesarten ergänzt: {}\n", l(&self.ergaenzt));
+            aus += &format!("Lesarten ergänzt: {}\n", l(&self.ergaenzt));
         }
         if aus.is_empty() {
             aus += "Nichts eingetragen.\n";
@@ -183,7 +180,7 @@ impl Bericht {
         }
         if !self.angaben_belegt.is_empty() {
             aus += &format!(
-                "Notiz oder Lesarten schon da: {} (nicht geändert)\n",
+                "Lesarten schon da: {} (nicht geändert)\n",
                 l(&self.angaben_belegt)
             );
         }
@@ -333,7 +330,7 @@ pub fn eintragen(s: &mut Seite, neu: &[Neu], ueberschreiben: bool) -> Result<Ber
     Ok(b)
 }
 
-/// Notiz, Lesarten und Grund der Zeile `i`. Ergebnis: etwas geändert, etwas war schon da.
+/// Lesarten und Grund der Zeile `i`. Ergebnis: etwas geändert, etwas war schon da.
 fn angaben_setzen(
     s: &mut Seite,
     i: usize,
@@ -359,9 +356,6 @@ fn angaben_setzen(
             belegt = true;
         }
     };
-    if let Some(n) = &neu.notiz {
-        setzen(z, "notiz", json!(n));
-    }
     if !neu.unsicher.is_empty() {
         // Nach `quelltext_uebernehmen` steht zu jeder Stelle genau ein Eintrag, der Reihe nach.
         let zahl = text_von(z).matches("[?").count();

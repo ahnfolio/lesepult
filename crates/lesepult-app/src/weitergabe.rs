@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 use gestalt::{hinweis, klein, stil, t};
 use iced::widget::{Column, checkbox};
 use iced::{Element, Task};
-use lesepult_kern::anlegen::ordnername_belegt;
 use lesepult_kern::datei::mit_frist_ergebnis;
 use lesepult_kern::paket::{self, ABGEBROCHEN, Ausgepackt, ENDUNG, Gepackt, Inhalt};
 
@@ -213,13 +212,7 @@ impl App {
 
     /// Vorschlag für eingelesene Projekte: „Lesepult“ im Ordner „Dokumente“.
     pub(crate) fn ablage_standard(&self) -> PathBuf {
-        let heim = self.heim.clone().unwrap_or_default();
-        // Tests haben einen eigenen Heimordner; dort nie in die echten Dokumente.
-        let echt = dirs::home_dir().is_some_and(|h| h == heim);
-        echt.then(dirs::document_dir)
-            .flatten()
-            .unwrap_or(heim)
-            .join("Lesepult")
+        crate::beispiel::ablage(self.heim.as_deref())
     }
 
     /// Schreibt die Projektdatei; die offene Seite ist gespeichert.
@@ -335,8 +328,7 @@ impl App {
             move |abbrechen, stand| {
                 // Der Ordnername bestimmt auch den Arbeitsordner: beide müssen frei sein.
                 let belegt = |n: &str| {
-                    arbeit.join(n).exists()
-                        || ordnername_belegt(&d.ablage.join("?").join(n), &bekannt).is_some()
+                    crate::beispiel::name_belegt(&arbeit, &bekannt, &d.ablage.join("?").join(n))
                 };
                 paket::auspacken(&d.datei, &d.ablage, &belegt, abbrechen, stand)
             },
@@ -489,8 +481,9 @@ pub fn einlesen_dialog(d: &EinlesenDialog) -> Element<'_, Message> {
     };
     let inhalt = Column::new()
         .spacing(14)
-        .push(t(format!(
+        .push(t(trf!(
             "„{}“: {}, {fotos}",
+            "“{}”: {}, {fotos}",
             d.inhalt.titel,
             anzahl(
                 d.inhalt.seiten,

@@ -1,4 +1,4 @@
-//! Inspektor (rechte Spalte, Task 27): Reiter „Unsicher · n“, „Notiz“, „Nachschlagen“
+//! Inspektor (rechte Spalte, Task 27): Reiter „Unsicher · n“, „Merkzettel“, „Zeile“, „Nachschlagen“
 //! (Task 32, [`crate::nachschlagen`]), dann die Reiter der eingeschalteten Zusätze (Einträge, Kurzschrift …);
 //! ohne gewählte Zeile „Seite“.
 //!
@@ -9,7 +9,7 @@
 //! * Jede Aktion, die die Seite ändert, übernimmt vorher die offene Zeile der Spiegelseite
 //!   bzw. das Feld der Liste (gelingt das nicht, geschieht nichts: kein Getipptes geht
 //!   verloren, [`App::inspektor_bereit`]) und ist ein eigener Rückgängig-Schritt über den
-//!   zentralen Änderungsweg; Eingabefelder (Notiz, Lage, Lesarten, Seitenangaben) bündeln
+//!   zentralen Änderungsweg; Eingabefelder (Lage, Lesarten, Seitenangaben) bündeln
 //!   ihre Tasten zu einem Schritt.
 //! * „n zu prüfen“ ([`zu_pruefen`]) zählt die offenen unsicheren Stellen (ohne Kurzschrift)
 //!   auf ungeprüften Seiten, für die offene Seite sofort (nicht erst nach dem Speichern).
@@ -49,8 +49,8 @@ pub const GRIFF: iced::widget::Id = iced::widget::Id::new("spalte-griff");
 
 /// Tooltip von Ansicht › „Inspektor“ (Abschreiben).
 pub const WERKZEUG_TIPP: sprache::Wort = sprache::Wort::neu(
-    "Rechte Spalte mit unsicheren Stellen, Notiz, Nachschlagen und den Zusätzen ein- oder ausblenden",
-    "Show or hide the right-hand column with unclear passages, note, reference and the add-ons",
+    "Rechte Spalte mit unsicheren Stellen, Merkzetteln, Nachschlagen und den Zusätzen ein- oder ausblenden",
+    "Show or hide the right-hand column with unclear passages, notes, reference and the add-ons",
 );
 /// Tooltip von „Nächste →“.
 pub const NAECHSTE_TIPP: sprache::Wort = sprache::Wort::neu(
@@ -73,8 +73,10 @@ pub const KEINE_STELLEN: sprache::Wort = sprache::Wort::neu(
 pub enum InspektorReiter {
     /// „Unsicher · n“.
     Unsicher,
-    /// „Notiz“.
-    Notiz,
+    /// „Merkzettel“ ([`crate::merkzettel`]).
+    Merkzettel,
+    /// „Zeile“: einfügen, löschen, Quelltext, Lage.
+    Zeile,
     /// „Nachschlagen“ (Task 32, [`crate::nachschlagen`]).
     Nachschlagen,
     /// Angaben zur Seite (ohne gewählte Zeile).
@@ -122,9 +124,7 @@ pub enum InspektorNachricht {
     /// „Nächste Maschinen-Stelle“ (Zusatz KI-Lesung): wie „Nächste →“, aber nur über Stellen
     /// ohne `maschine: false`, rundum auf dieser Seite.
     NaechsteMaschine,
-    // ---------- Notiz ----------
-    /// Notiz der gewählten Zeile.
-    NotizGeaendert(String),
+    // ---------- Zeile ----------
     /// „Ersetzen in Zeilen …“: öffnet die Suche mit dem gewählten Wort (Task 30).
     ErsetzenInZeilen,
     /// „Quelltext“ auf und zu (je Projekt gemerkt).
@@ -166,7 +166,7 @@ pub enum Puffer {
     Stopps,
 }
 
-/// Der Quelltext der gewählten Zeile im Reiter „Notiz“.
+/// Der Quelltext der gewählten Zeile im Reiter „Zeile“.
 #[derive(Debug, Clone)]
 pub struct QuelltextPuffer {
     /// Seite, zu der der Puffer gehört.
@@ -258,15 +258,6 @@ pub fn breite_im_fenster(gemerkt: Option<u16>, fenster: f32) -> f32 {
         breite.min(fenster * 0.45).max(BREITE_MIN)
     } else {
         breite
-    }
-}
-
-/// Breite, die der Inspektor samt Abständen rechts einnimmt (0, wenn er nicht dasteht).
-pub fn platz(tab: &ProjektTab) -> f32 {
-    if sichtbar(tab) {
-        tab.rechte_spalte + crate::pruefen::INSPEKTOR_ABSTAND
-    } else {
-        0.0
     }
 }
 
@@ -375,9 +366,20 @@ pub fn reiter(tab: &ProjektTab) -> Vec<Reiter> {
             symbole::BUCH,
         )
     });
+    let merkzettel = Reiter {
+        zahl: crate::merkzettel::zahl(tab, o),
+        ..Reiter::neu(
+            InspektorReiter::Merkzettel,
+            tr!("Merkzettel", "Notes"),
+            symbole::ZETTEL,
+        )
+    };
     let Some(i) = gewaehlte_zeile(o) else {
         let seite = Reiter::neu(InspektorReiter::Seite, tr!("Seite", "Page"), pfad::DOKUMENT);
-        return [Some(seite), nachschlagen].into_iter().flatten().collect();
+        return [Some(seite), Some(merkzettel), nachschlagen]
+            .into_iter()
+            .flatten()
+            .collect();
     };
     let mut aus = vec![
         Reiter {
@@ -388,7 +390,7 @@ pub fn reiter(tab: &ProjektTab) -> Vec<Reiter> {
                 symbole::ICH_UNSICHER,
             )
         },
-        Reiter::neu(InspektorReiter::Notiz, tr!("Notiz", "Note"), pfad::STIFT),
+        merkzettel,
     ];
     let k = kontext(tab, o);
     for z in &tab.zusaetze {
@@ -400,6 +402,11 @@ pub fn reiter(tab: &ProjektTab) -> Vec<Reiter> {
             ));
         }
     }
+    aus.push(Reiter::neu(
+        InspektorReiter::Zeile,
+        tr!("Zeile", "Line"),
+        pfad::STIFT,
+    ));
     // Ohne Foto gehören Quelle und „Foto ergänzen …“ zur Seite; beim Schreiben ist immer eine
     // Zeile gewählt.
     if o.ohne_foto() {
@@ -576,11 +583,12 @@ fn reiter_leiste<'a>(
 }
 
 /// Die Spalte des Inspektors.
-pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Message> {
+pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite, breite: f32) -> Element<'a, Message> {
     let aktiv = aktiver(tab);
     let inhalt: Element<'a, Message> = match aktiv {
         Some(InspektorReiter::Unsicher) => crate::inspektor_unsicher::ansicht(tab, o),
-        Some(InspektorReiter::Notiz) => crate::inspektor_notiz::ansicht(tab, o),
+        Some(InspektorReiter::Merkzettel) => crate::merkzettel::ansicht(tab, o),
+        Some(InspektorReiter::Zeile) => crate::inspektor_zeile::ansicht(tab, o),
         Some(InspektorReiter::Seite) => crate::inspektor_seite::ansicht(tab, o),
         Some(InspektorReiter::Nachschlagen) => crate::nachschlagen::ansicht(tab, o),
         Some(InspektorReiter::Zusatz(id)) => {
@@ -594,7 +602,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         None => space().into(),
     };
     container(column![
-        reiter_leiste(reiter(tab), aktiv, tab.rechte_spalte),
+        reiter_leiste(reiter(tab), aktiv, breite),
         // Der Balken steht neben dem Inhalt, nicht darüber (sonst verdeckt er rechte
         // Knöpfe wie „+ Eintrag“; Task 35, Bildschirmfoto „Nachschlagen“).
         container(
@@ -607,7 +615,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         .padding([8, 12]),
     ])
     .padding(1)
-    .width(tab.rechte_spalte)
+    .width(Length::Fill)
     .height(Length::Fill)
     .style(stil::karte)
     .into()
@@ -651,15 +659,14 @@ impl App {
             | N::LesartenFeld(_)
             | N::MenueUmschalten
             | N::DetailsUmschalten => self.unsicher_nachricht(n),
-            N::NotizGeaendert(_)
-            | N::ErsetzenInZeilen
+            N::ErsetzenInZeilen
             | N::QuelltextUmschalten
             | N::Quelltext(_)
             | N::AuswahlUnsicher
             | N::QuelltextVerwerfen(_)
             | N::LageUmschalten
             | N::ZeileY(_)
-            | N::StelleX(..) => self.notiz_nachricht(n),
+            | N::StelleX(..) => self.zeile_nachricht(n),
             N::SeitenFeld(..) | N::StoppsGeaendert(_) | N::QuelleUmschalten | N::Quelle(..) => {
                 self.seite_nachricht(n)
             }
@@ -774,7 +781,7 @@ impl App {
     }
 
     /// Nach jeder Nachricht: den Quelltext-Puffer an die gewählte Zeile anpassen. Er entsteht
-    /// bei offenem „Quelltext“ im Reiter Notiz und bleibt, solange dieselbe Zeile gewählt ist.
+    /// bei offenem „Quelltext“ im Reiter Zeile und bleibt, solange dieselbe Zeile gewählt ist.
     ///
     /// * Ändert sich die Zeile von außen (Lesart, Spiegelseite, Rückgängig …) und ist im Feld
     ///   nichts ungespeichert, zeigt das Feld die neue Fassung; das Wortpaar der eigenen
@@ -791,7 +798,7 @@ impl App {
             return;
         };
         let tab = t.id;
-        let notiz = aktiver(t) == Some(InspektorReiter::Notiz);
+        let zeile = aktiver(t) == Some(InspektorReiter::Zeile);
         let auf = t.quelltext_offen && sichtbar(t);
         let Some(o) = t.offen.as_mut() else {
             return;
@@ -860,7 +867,7 @@ impl App {
         }
         // Der Puffer endet (oder beginnt): Wortpaar, ungespeicherten Text melden.
         let alt = o.inspektor_zustand.quelltext.take();
-        if let Some(i) = ziel.filter(|_| notiz) {
+        if let Some(i) = ziel.filter(|_| zeile) {
             let jetzt = zeilen_text(o, i);
             o.inspektor_zustand.quelltext = Some(QuelltextPuffer {
                 rel: o.rel.clone(),

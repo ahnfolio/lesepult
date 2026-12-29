@@ -5,7 +5,7 @@ members = ["crates/sprache", "crates/gestalt", "crates/lesepult-kern", "crates/l
 [workspace.package]
 edition = "2024"
 license = "GPL-3.0-only"
-version = "0.7.1"
+version = "0.8.0"
 
 [workspace.dependencies]
 # Sprache des Systems beim ersten Start.
@@ -43,6 +43,7 @@ roxmltree = "0.21.2"
 windows-sys = { version = "0.61.2", features = [
   "Win32_Foundation",
   "Win32_Globalization",
+  "Win32_Graphics_Gdi",
   "Win32_Security",
   "Win32_Storage_FileSystem",
   "Win32_System_IO",

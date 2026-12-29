@@ -1555,6 +1555,7 @@ impl App {
         let mut nachschlag = Vec::new();
         if !matches!(was, Schliessen::Wechseln { .. }) {
             for &id in &tabs {
+                nachschlag.push(self.merkzettel_sichern(id));
                 let Some(t) = self.tab_mit_id(id) else {
                     continue;
                 };
@@ -1728,6 +1729,9 @@ impl App {
             {
                 aus.push(trf!("Aufbereiten: {w}", "Prepare entries: {w}"));
             }
+            if (self.tab_ref(*id)).is_some_and(|t| t.merkzettel.ausstehend()) {
+                aus.push(tr!("Merkzettel", "Notes").into());
+            }
             if let Some(w) = self.tab_ref(*id).and_then(|t| t.aufbereiten.uebergibt()) {
                 aus.push(trf!("Aufbereiten: {w}", "Prepare entries: {w}"));
             }
@@ -1857,6 +1861,19 @@ impl App {
                 self.dialog = None;
             }
             self.melden(NACHSCHLAG_NICHT_GESPEICHERT.t(), true, None);
+            return Task::none();
+        }
+        let zettel = self.tabs.iter().position(
+            |t| matches!(t, Tab::Projekt(p) if gemeint(&was, p.id) && p.merkzettel.gescheitert()),
+        );
+        if let Some(i) = zettel {
+            self.nach_notablage = None;
+            self.schliessen_seit = None;
+            if matches!(self.dialog, Some(Dialog::Haengt { .. })) {
+                self.dialog = None;
+            }
+            self.aktiv = i;
+            self.melden(crate::merkzettel::NICHT_GESPEICHERT.t(), true, None);
             return Task::none();
         }
         // Eine Antwort, die sich nicht speichern ließ: bleiben und fragen.

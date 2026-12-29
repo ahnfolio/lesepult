@@ -1296,13 +1296,9 @@ fn eintraege() {
     senden(&mut app, Message::SucheWort);
     foto(&mut app, "67-suche-wort");
     senden(&mut app, Message::SucheSchliessen);
-    senden(&mut app, Message::SpalteGreifen);
-    senden(&mut app, Message::TeilerZiehen(928.0));
-    senden(&mut app, Message::TeilerLos);
+    app.projekt_mut().unwrap().rechte_spalte = 500.0;
     foto(&mut app, "68-spalte-breit");
-    senden(&mut app, Message::SpalteGreifen);
-    senden(&mut app, Message::TeilerZiehen(1088.0));
-    senden(&mut app, Message::TeilerLos);
+    app.projekt_mut().unwrap().rechte_spalte = 340.0;
 
     use lesepult_app::eintragsarten::{ArtenNachricht as A, Teil};
     let mut a = |n| senden(&mut app, Message::Eintragsarten(n));
@@ -1413,4 +1409,197 @@ fn ohne_foto_anlegen() {
     );
     foto(&mut app, "59-projekt-ohne-fotos");
     assert!(app.meldung.is_none(), "{:?}", app.meldung);
+}
+
+/// Merkzettel in „Prüfen“ und die Übersicht.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn merkzettel() {
+    use lesepult_app::inspektor::InspektorReiter;
+    use lesepult_app::merkzettel::MerkNachricht as N;
+    use lesepult_kern::merkzettel::{KI, Ort, Zettel, speichern};
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let rel = "V/SAM_9002.json";
+    let datei = daten.join(rel);
+    let mut s: Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
+    s["zeilen"][0]["unsicher"] = json!([]);
+    std::fs::write(&datei, s.to_string()).unwrap();
+    let s = lesepult_kern::seite::Seite::aus_bytes(s.to_string().as_bytes()).unwrap();
+    let text = s.zeile(0).unwrap()["text"].as_str().unwrap().to_owned();
+    let zettel = |text: &str, ort: Ort, von: &str| Zettel::neu(text, ort, von, "2026-12-29");
+    let mut haus = zettel("Dieselbe Familie auch auf Seite 9001?", Ort::seite(rel), "");
+    haus.ki_schreibt(
+        "Dieselbe Familie auch auf Seite 9001? Ja, dort in Zeile 2, mit anderem Haus.",
+    )
+    .unwrap();
+    let wort = text
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|w| w.len() > 3)
+        .unwrap();
+    let ort = Ort {
+        wort: Some(wort.into()),
+        ..Ort::zeile(rel, &s, 0)
+    };
+    for z in [
+        zettel(
+            "Das Ende ist verwischt, könnte auch „Anders“ heißen.",
+            ort,
+            "",
+        ),
+        haus,
+        zettel(
+            "Der Schreiber lässt am Zeilenende oft die Punkte weg.",
+            Ort::default(),
+            "",
+        ),
+        zettel(
+            "Ab Zeile 3 ist die Tinte blasser, vielleicht ein Nachtrag.",
+            Ort::zeile(rel, &s, 2),
+            KI,
+        ),
+    ] {
+        speichern(&daten, &z, None, "2026-12-29T00:00:00Z").unwrap();
+    }
+    let (_a, mut app) = leere_app();
+    app.projekt_laden_sofort(&daten, &arbeit);
+    let t = lesepult_app::merkzettel::laden(app.projekt().unwrap());
+    gemeinsam::ausfuehren(&mut app, t);
+    senden(&mut app, Message::SeiteOeffnen(rel.into()));
+    senden(&mut app, Message::MeldungSchliessen);
+    let o = app.projekt_mut().unwrap().offen.as_mut().unwrap();
+    o.auswahl = Some(0);
+    o.inspektor = InspektorReiter::Merkzettel;
+    foto_bei(&mut app, "49-merkzettel", (1626.0, 1068.0));
+    senden(&mut app, Message::Merkzettel(N::Alle(true)));
+    foto_bei(&mut app, "50-alle-merkzettel", (1626.0, 1068.0));
+}
+
+/// Foto, Text und Reiter umgestellt, das Menü am Namen und ein eigenes Fenster.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn anordnen() {
+    use lesepult_app::anordnung::{AnordnungNachricht as N, FensterArt};
+    use lesepult_kern::anordnung::{Bereich, Seite};
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let (_a, mut app) = leere_app();
+    oeffnen(&mut app, &daten, &arbeit);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+    senden(&mut app, Message::SeiteOeffnen("V/SAM_9002.json".into()));
+    senden(&mut app, Message::ZeileWaehlen(Some(0)));
+    let groesse = (1626.0, 1068.0);
+    foto_bei(&mut app, "80-anordnung-standard", groesse);
+    // Der Testzeichner schneidet das Foto oben nicht ab, es deckte sonst den Griff zu.
+    let runter = iced::Vector::new(0.0, 40.0);
+    senden(&mut app, Message::FotoVerschieben(runter));
+    foto_bei(&mut app, "80-anordnung-standard", groesse);
+    let a = |app: &mut App, n| senden(app, Message::Anordnung(n));
+    a(&mut app, N::Menue(Some(Bereich::Text)));
+    foto_bei(&mut app, "81-anordnung-menue", groesse);
+    a(
+        &mut app,
+        N::Stellen {
+            bereich: Bereich::Reiter,
+            an: Bereich::Text,
+            seite: Seite::Unten,
+        },
+    );
+    foto_bei(&mut app, "82-anordnung-unten", groesse);
+    a(
+        &mut app,
+        N::Loesen {
+            bereich: Bereich::Foto,
+            punkt: None,
+            groesse: None,
+        },
+    );
+    foto_bei(&mut app, "83-anordnung-ohne-foto", groesse);
+    let settings = iced::Settings {
+        fonts: stil::SCHRIFTEN.iter().map(|f| Cow::Borrowed(*f)).collect(),
+        default_font: stil::SANS,
+        antialiasing: true,
+        ..Default::default()
+    };
+    // Das eigene Fenster wird über das Hauptfenster gezogen: Der Platz leuchtet blau.
+    let haupt = iced::window::Id::unique();
+    let ort = |x, y| FensterArt::Ort(iced::Point::new(x, y));
+    let id = app.fenster_id(Bereich::Foto).unwrap();
+    senden(&mut app, Message::Fenster(id, ort(1700.0, 0.0)));
+    senden(&mut app, Message::Fenster(haupt, ort(0.0, 0.0)));
+    let punkt = iced::Point::new(-1500.0, 350.0);
+    let zug = N::ZugAussen {
+        bereich: Bereich::Foto,
+        punkt,
+    };
+    a(&mut app, zug);
+    foto_bei(&mut app, "85-anordnung-ziehen", groesse);
+    let inhalt = app.fenster_ansicht(Bereich::Foto, 1.0);
+    let mut ui = Simulator::with_size(settings, (900.0, 800.0), inhalt);
+    let _ = ui.snapshot(&Theme::Light);
+    let bild = ui.snapshot(&Theme::Light).unwrap();
+    let _ = bild.matches_image(ordner().join("84-eigenes-fenster"));
+}
+
+/// „Beispiel öffnen“: Startseite und das Beispiel in allen Bereichen. Zwei Teile, damit sie
+/// nebeneinander laufen.
+fn beispiel_app() -> (tempfile::TempDir, App) {
+    let (d, mut app) = leere_app();
+    app.heim = Some(d.path().to_path_buf());
+    app.arbeit_wurzel = d.path().join("arbeit");
+    (d, app)
+}
+
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn beispiel_start_und_aufbereiten() {
+    let (_d, mut app) = beispiel_app();
+    let groesse = (1626.0, 1068.0);
+    foto_bei(&mut app, "90-beispiel-start", groesse);
+    senden(&mut app, Message::BeispielOeffnen);
+    foto_bei(&mut app, "91-beispiel-offen", groesse);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+    foto_bei(&mut app, "98-beispiel-abkuerzungen", groesse);
+}
+
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn beispiel_seiten() {
+    use lesepult_app::inspektor::{InspektorNachricht, InspektorReiter as T};
+
+    let (_d, mut app) = beispiel_app();
+    senden(&mut app, Message::BeispielOeffnen);
+    let groesse = (1626.0, 1068.0);
+    for (name, bereich, seite, zeile, reiter) in [
+        (
+            "92-beispiel-abschreiben",
+            Workspace::Abschreiben,
+            "Sterbebuch/Seite 1",
+            3,
+            T::Merkzettel,
+        ),
+        (
+            "93-beispiel-pruefen",
+            Workspace::Pruefen,
+            "Taufbuch/Seite 2",
+            7,
+            T::Merkzettel,
+        ),
+        (
+            "94-beispiel-haeuser",
+            Workspace::Pruefen,
+            "Häuserverzeichnis/Seite 1",
+            3,
+            T::Zusatz(lesepult_kern::zusatz::ZusatzId::Eintraege),
+        ),
+    ] {
+        senden(&mut app, Message::WorkspaceWaehlen(bereich));
+        senden(&mut app, Message::SeiteOeffnen(format!("{seite}.json")));
+        senden(&mut app, Message::ZeileWaehlen(Some(zeile)));
+        senden(
+            &mut app,
+            Message::Inspektor(InspektorNachricht::Reiter(reiter)),
+        );
+        foto_bei(&mut app, name, groesse);
+    }
 }

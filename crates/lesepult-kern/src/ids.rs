@@ -9,12 +9,33 @@
 
 use crate::seite::Seite;
 use serde_json::{Map, Value};
+use sha1::{Digest, Sha1};
 use std::collections::HashSet;
 
 /// Neue Kennung: Präfix (`"z-"`, `"e-"` oder `"f-"`) und 8 Hex-Zeichen (klein).
 pub fn neue_id(praefix: &str) -> String {
     let u = uuid::Uuid::new_v4().simple().to_string();
     format!("{praefix}{}", &u[..8])
+}
+
+/// Erzeuger für [`ids_vergeben`] beim Öffnen der Seite `rel`. Geschrieben werden diese ids erst mit
+/// dem nächsten Speichern; bis dahin ergibt dieselbe Datei bei jedem Öffnen dieselben, damit ein
+/// Merkzettel seine Zeile wiederfindet.
+pub fn feste_ids(rel: &str, s: &Seite) -> impl FnMut(&str) -> String + use<> {
+    let mit_ids = (0..s.zeilen_anzahl()).any(|i| s.zeile(i).and_then(id_von).is_some());
+    let mut h = Sha1::new();
+    h.update(rel.as_bytes());
+    // Hat die Seite schon ids, darf keine von einer gelöschten Zeile wiederkommen.
+    if mit_ids {
+        h.update(Value::Object(s.doc().clone()).to_string().as_bytes());
+    }
+    let mut nr = 0u64;
+    move |praefix| {
+        nr += 1;
+        let h = h.clone().chain_update(nr.to_le_bytes()).finalize();
+        let hex: String = h.iter().take(4).map(|b| format!("{b:02x}")).collect();
+        format!("{praefix}{hex}")
+    }
 }
 
 /// Gültige id eines Objekts: nicht leerer Text.

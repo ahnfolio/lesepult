@@ -760,6 +760,7 @@ fn fehlende_arbeitskopie_meldet_und_legt_an() {
     let (_, w, h) = offen(&app).bild.clone().expect("Bild");
     assert_eq!((w, h), (1800, 1200), "längste Seite 1800");
     assert!(offen(&app).bildfehler.is_none());
+    assert!(app.meldung.is_none(), "Foto ist da, nichts wegzuklicken");
     assert_eq!(app.bilder.groesse().1, 1, "im Bildspeicher");
 
     // Ohne Original: sichtbarer Fehler, kein Absturz.

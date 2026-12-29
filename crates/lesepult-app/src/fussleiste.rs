@@ -26,7 +26,7 @@ use crate::felder_werkzeug::FeldNachricht;
 use crate::hilfe;
 use crate::inspektor::InspektorNachricht;
 use crate::projekt::ProjektTab;
-use crate::pruefen::{self, LUPE_SCHRITT, OffeneSeite};
+use crate::pruefen::{LUPE_SCHRITT, OffeneSeite};
 use crate::spiegelseite::SpiegelNachricht;
 
 /// Höhe der Fußleiste samt Linie.
@@ -203,11 +203,7 @@ struct Aufteilung {
 }
 
 fn aufteilen(tab: &ProjektTab, o: &OffeneSeite, breite: f32) -> Aufteilung {
-    let fuge = if o.ohne_foto() {
-        breite / 2.0
-    } else {
-        pruefen::fuge_x(breite, tab.foto_anteil)
-    };
+    let fuge = crate::anordnung::fuge(tab, breite);
     let bei = |kurz: bool| {
         let (text, text_breite) = stelle(tab, &o.rel, kurz);
         let ganz = text_breite + 2.0 * RUND;
@@ -756,12 +752,14 @@ pub fn menue(tab: &ProjektTab, welche: Menue) -> Element<'_, Message> {
         return space().into();
     };
     responsive(move |platz| {
+        let fuss = crate::anordnung::fuss(tab, platz.width);
         let (karte, rand, ende) = if welche == Menue::Zoom {
-            (zoom_menue(o), Padding::ZERO.left(RAND), Alignment::Start)
+            let rand = Padding::ZERO.left(fuss.x + RAND);
+            (zoom_menue(o), rand, Alignment::Start)
         } else {
-            let breite = platz.width - crate::inspektor::platz(tab);
-            let a = aufteilen(tab, o, breite);
-            let rechts = platz.width - breite + RAND + stand_breite(a.rechts) + ABSTAND;
+            let a = aufteilen(tab, o, fuss.width);
+            let rechts =
+                platz.width - fuss.x - fuss.width + RAND + stand_breite(a.rechts) + ABSTAND;
             let rechts = rechts.min(platz.width - ANSICHT_MENUE - 8.0).max(0.0);
             (
                 ansicht_menue(tab),

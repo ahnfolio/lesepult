@@ -1,5 +1,5 @@
-//! Inspektor, Reiter „Notiz“ (Task 27; wie der Zeilenteil von `apparat`,
-//! pruefen.html:935-987): Notiz der Zeile, „Zeile darunter“, „Zeile löschen“ (mit
+//! Inspektor, Reiter „Zeile“ (Task 27; wie der Zeilenteil von `apparat`,
+//! pruefen.html:935-987): „Zeile darunter“, „Zeile löschen“ (mit
 //! Rückfrage bei Text, Task 25a), „Ersetzen in Zeilen …“ (öffnet die Suche mit dem
 //! gewählten Wort, Task 30), Quelltext (aufklappbar, Zustand je Projekt) mit „Auswahl
 //! unsicher“, Lage (Zeilenmitte `y`, Anfang `x` je Stelle); darunter die Abschnitte der
@@ -24,7 +24,7 @@ use crate::editor::zeilen_nummer;
 use crate::inspektor::veraltet_text;
 use crate::inspektor::{
     InspektorNachricht as N, InspektorReiter, Puffer, abschnitte, gewaehlte_zeile, klappe, spalte,
-    ueberschrift, zeilen_text,
+    zeilen_text,
 };
 use crate::inspektor_seite::zahl_js;
 use crate::projekt::ProjektTab;
@@ -125,19 +125,6 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
     };
     let zst = &o.inspektor_zustand;
     let mut c = spalte();
-    let notiz = z.get("notiz").and_then(Value::as_str).unwrap_or("");
-    c = c.push(
-        Column::new()
-            .spacing(4)
-            .push(ueberschrift(tr!("Notiz", "Note")))
-            .push(
-                text_input(tr!("Notiz", "Note"), notiz)
-                    .size(13)
-                    .padding([5, 8])
-                    .style(stil::feld)
-                    .on_input(|s| nachricht(N::NotizGeaendert(s))),
-            ),
-    );
     let knopf = |titel: &'a str, m: Option<Message>, tipp: &'a str| {
         hinweis(
             button(text(titel).size(13))
@@ -252,14 +239,14 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         }
         c = c.push(lage);
     }
-    for a in abschnitte(tab, o, InspektorReiter::Notiz) {
+    for a in abschnitte(tab, o, InspektorReiter::Zeile) {
         c = c.push(a);
     }
     c.into()
 }
 
 impl App {
-    pub(crate) fn notiz_nachricht(&mut self, n: N) -> Task<Message> {
+    pub(crate) fn zeile_nachricht(&mut self, n: N) -> Task<Message> {
         match n {
             N::LageUmschalten => {
                 if let Some(o) = self.navigierbar() {
@@ -267,7 +254,6 @@ impl App {
                 }
             }
             N::QuelltextUmschalten => return self.quelltext_umschalten(),
-            N::NotizGeaendert(t) => self.notiz(t),
             N::ZeileY(t) => self.zahl_feld(Puffer::Y(0), t),
             N::StelleX(k, t) => self.zahl_feld(Puffer::X(0, k), t),
             N::Quelltext(a) => self.quelltext(a),
@@ -292,35 +278,6 @@ impl App {
             .or_default()
             .quelltext_offen = an;
         self.einstellungen_speichern()
-    }
-
-    /// Notiz der gewählten Zeile; leer wird sie wie in der Web-App `null`
-    /// (pruefen.html:982), fehlt sie, bleibt sie weg.
-    fn notiz(&mut self, t: String) {
-        if self.inspektor_bereit().is_none() {
-            return;
-        }
-        let Some(o) = self.navigierbar() else {
-            return;
-        };
-        let Some(zi) = gewaehlte_zeile(o) else {
-            return;
-        };
-        let jetzt = o.seite.zeile(zi).and_then(|z| z.get("notiz")).cloned();
-        let neu = if t.is_empty() {
-            Value::Null
-        } else {
-            Value::String(t)
-        };
-        if jetzt.as_ref() == Some(&neu) || (jetzt.is_none() && neu.is_null()) {
-            return;
-        }
-        let n = zeilen_nummer(&o.seite, zi);
-        o.aendern_als(&trf!("Notiz der Zeile {n}", "Note on line {n}"), |s| {
-            if let Some(z) = s.zeile_mut(zi) {
-                z.insert("notiz".into(), neu);
-            }
-        });
     }
 
     /// Zeilenmitte (`Puffer::Y`) bzw. Anfang einer Stelle (`Puffer::X(_, k)`) der gewählten

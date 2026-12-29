@@ -11,6 +11,7 @@ use iced::mouse;
 use iced::widget::canvas::{Event, Program};
 use iced::{Point, Rectangle, Size, Vector, keyboard};
 use lesepult_app::abschrift::{KOPF_HOEHE, LISTE_RAND, ZEILE_HOEHE};
+use lesepult_app::anordnung::AnordnungNachricht;
 use lesepult_app::app::{App, Message, UNGESPEICHERT, Workspace};
 use lesepult_app::foto::{FotoAnsicht, rad_delta};
 use lesepult_app::kopplung::{
@@ -589,12 +590,13 @@ fn teiler_bewegt_nichts() {
     }
     let (ansicht, oben) = (offen(&app).ansicht, offen(&app).liste_oben);
     let bereich_vorher = offen(&app).sichtbarer_bereich().unwrap();
-    senden(&mut app, Message::TeilerGreifen);
-    let t = app.update(Message::TeilerZiehen(900.0));
+    let mut m = lesepult_app::anordnung::masse(app.projekt().unwrap());
+    m.anteil = 0.7;
+    let t = app.update(Message::Anordnung(AnordnungNachricht::Masse(m)));
     assert!(!tut_etwas(t));
     let t = app.update(Message::FotoFeld(Size::new(800.0, FELD.height)));
     assert!(!tut_etwas(t), "die Liste scrollt nicht");
-    senden(&mut app, Message::TeilerLos);
+    senden(&mut app, Message::Anordnung(AnordnungNachricht::Merken));
     assert_eq!(offen(&app).ansicht, ansicht, "Foto-Ansicht bleibt");
     assert_eq!(offen(&app).liste_oben, oben, "Liste bleibt");
     let bereich = offen(&app).sichtbarer_bereich().unwrap();

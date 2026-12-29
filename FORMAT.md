@@ -195,6 +195,24 @@ Ein Bereich umfasst die Seiten des Ordners von … bis … (Dateiname ohne `.jso
 
 **Adapter (nur lesen, Dateien bleiben unverändert):** `glossar.json` erscheint als Einträge der Projekt-Ebene mit `art: "zeichen"`. Von einem Menschen gelesene Kurzschrift-Wortbilder (`⟨Lesung⟩` mit passendem Rahmen in `kurzschrift_rahmen`, und der Rahmen hat `quelle: "pruefer"` oder `aufgeloest` hat einen Beleg `von: "Prüfer"` mit dieser Lesung) erscheinen als Einträge der Schreiber-Ebene mit `art: "wortbild"`, ein Beleg je Vorkommen. Ein ungelesenes `⟨?⟩` wird nie ein Eintrag; Lesungen schlägt die Software nie vor.
 
+## Merkzettel
+
+Was beim Abschreiben auffällt, nie Teil der Abschrift: `<daten>/_merkzettel/eintraege/<id>.json`, eine Datei je Zettel. `_merkzettel` beginnt mit `_`, ist also nie eine Seite.
+
+```json
+{"id": "m-1a2b3c4d", "text": "Schreibt „Jänner“ statt „Januar“",
+ "ort": {"seite": "VI/SAM_9001.json", "zeile": "z-3fa9c1d2", "n": 4, "wort": "Jänner", "ab": 8},
+ "von": "", "vorher": "…", "erledigt": true, "geloescht": true,
+ "angelegt": "2026-12-29", "geaendert": "2026-12-29"}
+```
+
+- `ort`: ohne `seite` gilt der Zettel für das ganze Projekt, ohne `n` für die ganze Seite. `zeile` ist die `id` der Zeile, `n` ihre Nummer beim Schreiben (gilt nur, solange die Zeile keine `id` hat). `wort` und `ab` (Stelle im Text ohne Auszeichnung, in Zeichen) nennen ein Wort der Zeile.
+- `von`: `"KI"` oder leer (ein Mensch).
+- `vorher` (optional): Text des Menschen, bevor die KI ihn ergänzt hat; fehlt, sobald der Mensch entschieden hat. Der Text des Menschen muss im ergänzten Text unverändert vorkommen.
+- `erledigt`, `geloescht` (optional): setzt nur ein Mensch. Gelöscht ist nur eine Markierung, die Datei bleibt.
+
+`notiz` (Zeile) und `fragen` (Seite) aus früheren Fassungen erscheinen ebenfalls als Merkzettel und bleiben in der Seite stehen. Ihre Kennung (`m-s…`) entsteht aus Seite und Text; wird so ein Zettel geändert oder erledigt, gilt die Datei mit dieser Kennung an seiner Stelle.
+
 ## Aufbereitung
 
 Antworten aus dem Bereich „Aufbereiten“ (Zusatz `eintraege`), unter `<daten>/_aufbereitung/`; die Abschrift bleibt davon unberührt. `_aufbereitung` beginnt mit `_`, ist also nie eine Seite.
