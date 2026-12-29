@@ -16,6 +16,7 @@ use lesepult_app::projekt::VORSCHAU_ZAHL;
 use lesepult_app::seiten::{self, SeitenFilter};
 use lesepult_kern::ort;
 use lesepult_kern::seite::Seite;
+use lesepult_kern::zusatz::ZusatzId;
 
 fn sichtbar(app: &lesepult_app::app::App) -> Vec<String> {
     seiten::sichtbare(app.projekt().unwrap())
@@ -258,7 +259,10 @@ fn leumundsbuch_gruppen_und_kopf() {
     let daten = leumundsbuch(dir.path(), false);
     app.projekt_laden_sofort(&daten, &dir.path().join("arbeit"));
     let tab = app.projekt().unwrap();
-    assert!(tab.zusaetze.is_empty(), "freies Projekt ohne Zusätze");
+    assert!(
+        tab.zusaetze.iter().all(|z| z.id() == ZusatzId::Diktat),
+        "freies Projekt ohne Zusätze"
+    );
     assert_eq!(tab.seiten.len(), 25);
     assert_eq!(seiten::fotonummer(&tab.seiten[0]), "4588");
     senden(

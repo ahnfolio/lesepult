@@ -8,12 +8,14 @@ use iced::widget::{
     Column, Row, button, column, container, opaque, row, scrollable, space, text, text_input,
 };
 use iced::{Alignment, Color, Element, Length, Task, Theme};
+use lesepult_kern::ort::Muster;
 use lesepult_kern::seite::SeitenStand;
 use lesepult_kern::uebersicht::SeiteKurz;
 
 use crate::app::{App, Message, Workspace};
 use crate::aufbereiten::{Ansicht, AufbereitenNachricht, Umfang};
 use crate::neu::NeuNachricht;
+use crate::ohne_foto;
 use crate::projekt::ProjektTab;
 use crate::seiten::{SeitenFilter, anzahl, gruppen_folge, gruppen_titel, passt_suche};
 use gestalt::{halbfett, hinweis, linie, pfad, stil, symbol, t};
@@ -329,11 +331,28 @@ fn ansicht(tab: &ProjektTab) -> Element<'_, Message> {
             .on_press(Message::Neu(NeuNachricht::Einlesen)),
         );
     }
+    let frei = tab.projekt.muster == Muster::Frei;
+    if frei {
+        unten = unten.push(hinweis(
+            button(
+                row![
+                    symbol(pfad::PLUS, 14.0, stil::TINTE),
+                    halbfett(ohne_foto::KNOPF.t(), 13),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .padding([6, 12])
+            .style(stil::knopf)
+            .on_press(Message::OhneFoto(ohne_foto::OhneFotoNachricht::Zeigen)),
+            ohne_foto::KNOPF_TIPP.t(),
+        ));
+    }
     let mut spalte = column![
         container(column![kopf, suche, chips].spacing(10)).padding(12),
         container(baum(tab)).height(Length::Fill),
     ];
-    if n > 0 || tab.projekt.fotos.is_some() {
+    if n > 0 || frei || tab.projekt.fotos.is_some() {
         spalte = spalte
             .push(linie())
             .push(container(unten).padding(12).width(Length::Fill));

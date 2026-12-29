@@ -1,7 +1,9 @@
 //! Das Sprachmodell: Ablage, Laden aus dem Netz (nur auf Wunsch), Prüfen, Auspacken.
 //!
 //! Parakeet TDT 0.6B v3 von NVIDIA (Lizenz CC BY 4.0), auf 8 bit verkleinert und
-//! veröffentlicht vom Projekt sherpa-onnx.
+//! veröffentlicht vom Projekt sherpa-onnx. Geladen wird eine unveränderte Kopie des Archivs aus
+//! dem eigenen Repository: Am 25.12.2026 wurde es bei sherpa-onnx unter derselben Adresse
+//! ausgetauscht, und keine Fassung von Lesepult konnte das Modell mehr laden (Issue 24).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,17 +14,24 @@ use lesepult_kern::netz::{self, NetzFehler, passt};
 /// Größe des Downloads in MB, gerundet.
 pub const MB: u32 = 490;
 
-const ORDNER: &str = "parakeet-tdt-0.6b-v3-int8";
-const QUELLE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/\
+const ORDNER: &str = "parakeet-tdt-0.6b-v3-int8-2";
+/// Bis 0.7.0 geladen: dasselbe Modell, die Gewichte stecken in `encoder.int8.onnx`.
+const ORDNER_BIS_0_7_0: &str = "parakeet-tdt-0.6b-v3-int8";
+/// Der Name des Releases beginnt nicht mit `v`, die Suche nach neuen Fassungen übergeht es.
+/// Ein neues Modell bekommt ein neues Release; dieses bleibt für ältere Fassungen stehen.
+const QUELLE: &str = "https://github.com/ahnfolio/lesepult/releases/download/sprachmodell-1/\
                       sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2";
-const SHA256: &str = "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1";
+const SHA256: &str = "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d";
 
 pub(crate) const ENCODER: &str = "encoder.int8.onnx";
 pub(crate) const DECODER: &str = "decoder.int8.onnx";
 pub(crate) const JOINER: &str = "joiner.int8.onnx";
 pub(crate) const TOKENS: &str = "tokens.txt";
 pub(crate) const BPE: &str = "bpe.vocab";
-const DATEIEN: [&str; 5] = [ENCODER, DECODER, JOINER, TOKENS, BPE];
+/// sherpa-onnx findet sie selbst, neben [`ENCODER`].
+const GEWICHTE: &str = "encoder.int8.weights";
+const DATEIEN: [&str; 6] = [ENCODER, GEWICHTE, DECODER, JOINER, TOKENS, BPE];
+const DATEIEN_BIS_0_7_0: [&str; 5] = [ENCODER, DECODER, JOINER, TOKENS, BPE];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ModellFehler {
@@ -43,14 +52,24 @@ pub fn ablage() -> Option<PathBuf> {
     dirs::data_local_dir().map(|d| d.join("Lesepult").join("modelle"))
 }
 
-/// Ordner des Modells in der Ablage.
+/// Ordner des Modells in der Ablage. Ein vorhandenes von früher bleibt in Gebrauch.
 pub fn pfad(ablage: &Path) -> PathBuf {
-    ablage.join(ORDNER)
+    let frueher = ablage.join(ORDNER_BIS_0_7_0);
+    if vollstaendig(&frueher) {
+        frueher
+    } else {
+        ablage.join(ORDNER)
+    }
 }
 
 /// Sind alle Dateien des Modells da?
 pub fn vollstaendig(ordner: &Path) -> bool {
-    DATEIEN.iter().all(|d| ordner.join(d).is_file())
+    let dateien: &[&str] = if ordner.ends_with(ORDNER_BIS_0_7_0) {
+        &DATEIEN_BIS_0_7_0
+    } else {
+        &DATEIEN
+    };
+    dateien.iter().all(|d| ordner.join(d).is_file())
 }
 
 /// Wie weit [`laden`] ist.
@@ -88,6 +107,8 @@ pub fn laden(
     }
     auspacken(&archiv, &ziel)?;
     std::fs::remove_file(&archiv)?;
+    // Ein abgebrochenes Laden von früher lässt sich nicht fortsetzen und belegt nur Platz.
+    let _ = std::fs::remove_file(ablage.join(format!("{ORDNER_BIS_0_7_0}.tar.bz2.teil")));
     Ok(ziel)
 }
 
@@ -131,7 +152,7 @@ fn auspacken(archiv: &Path, ziel: &Path) -> io::Result<()> {
             io::copy(&mut e, &mut std::fs::File::create(neu.join(d))?)?;
         }
     }
-    if !vollstaendig(&neu) {
+    if !DATEIEN.iter().all(|d| neu.join(d).is_file()) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             tr!(
@@ -169,7 +190,7 @@ mod tests {
         let a = d.path().join("a.tar.bz2");
         let ziel = pfad(d.path());
 
-        archiv(&a, &DATEIEN[..4]);
+        archiv(&a, &DATEIEN_BIS_0_7_0);
         assert!(auspacken(&a, &ziel).is_err());
         assert!(!ziel.exists());
 
@@ -184,6 +205,25 @@ mod tests {
         assert_eq!(
             laden(d.path(), &AtomicBool::new(false), |_| ()).unwrap(),
             ziel
+        );
+    }
+
+    #[test]
+    fn vorhandenes_modell_von_frueher_gilt() {
+        let d = tempfile::tempdir().unwrap();
+        let frueher = d.path().join(ORDNER_BIS_0_7_0);
+        std::fs::create_dir(&frueher).unwrap();
+        for n in &DATEIEN_BIS_0_7_0[..4] {
+            std::fs::write(frueher.join(n), n).unwrap();
+        }
+        assert_eq!(pfad(d.path()), d.path().join(ORDNER));
+
+        std::fs::write(frueher.join(BPE), BPE).unwrap();
+        assert_eq!(pfad(d.path()), frueher);
+        assert!(vollstaendig(&frueher));
+        assert_eq!(
+            laden(d.path(), &AtomicBool::new(false), |_| ()).unwrap(),
+            frueher
         );
     }
 }

@@ -144,7 +144,11 @@ fn dokument_xml(bloecke: &[SeitenBlock]) -> String {
         // Seitenumbruch vor dem ersten Absatz jeder Seite außer der ersten.
         let mut umbruch = i > 0;
         let erster = |u: &mut bool| std::mem::take(u);
-        for (k, stil) in [(&b.ueberschrift, "Heading1"), (&b.foto, "Seitenkopf")] {
+        for (k, stil) in [
+            (&b.ueberschrift, "Heading1"),
+            (&b.foto, "Seitenkopf"),
+            (&b.quelle, "Seitenkopf"),
+        ] {
             if let Some(k) = k {
                 absatz(
                     &[Stueck::Text(k.clone(), Stil::default())],

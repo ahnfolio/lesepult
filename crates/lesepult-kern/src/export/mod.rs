@@ -44,6 +44,7 @@ pub use odt::{FotoFuerExport, NAME as ODT_NAME, OdtFelder, OdtJe};
 pub use text::Text;
 
 use crate::auszeichnung::{Format, Teil, zerlegen};
+use crate::fundort::Fundort;
 use crate::seite::{Seite, SeitenStand};
 use crate::speichern::umbenennen_wiederholt;
 use crate::uebersicht::{SeiteKurz, seite_kurz};
@@ -90,6 +91,8 @@ pub struct ExportOptionen {
     pub nur_geprueft: bool,
     /// Überschrift (`seite_kopf`) und „Band · Foto“ über jeder Seite.
     pub seitenkoepfe: bool,
+    /// Zum Seitenkopf auch die Quelle der Seite (Archiv, Signatur, Link), falls sie eine hat.
+    pub quelle: bool,
     /// Nur ODT mit Textfeldern: das Foto blass hinter dem Text (gesperrt). Standard aus.
     pub foto_hintergrund: bool,
 }
@@ -104,6 +107,7 @@ impl Default for ExportOptionen {
             platzhalter: true,
             nur_geprueft: false,
             seitenkoepfe: true,
+            quelle: true,
             foto_hintergrund: false,
         }
     }
@@ -173,6 +177,8 @@ pub(crate) struct SeitenBlock {
     pub ueberschrift: Option<String>,
     /// „Band · Foto“; nur mit Seitenkopf.
     pub foto: Option<String>,
+    /// „Quelle: …“ ([`ExportOptionen::quelle`]).
+    pub quelle: Option<String>,
     /// Absätze (zeilengetreu: je Zeile einer, fließend: einer je Seite).
     pub absaetze: Vec<Vec<Stueck>>,
     /// Fußnotentexte, Nummer = Index + 1.
@@ -201,6 +207,17 @@ fn kopf_von(k: &SeiteKurz) -> (Option<String>, Option<String>) {
         (true, true) => None,
     };
     (ueberschrift, foto)
+}
+
+/// „Quelle: Archiv, Signatur, Link“ einer Seite.
+fn quelle_von(s: &Seite) -> Option<String> {
+    let f = Fundort::von(s);
+    let teile: Vec<&str> = [&f.archiv, &f.signatur, &f.link]
+        .into_iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    (!teile.is_empty()).then(|| trf!("Quelle: {}", "Source: {}", teile.join(", ")))
 }
 
 /// Wählt die Seiten nach `umfang` und `nur_geprueft`.
@@ -515,6 +532,7 @@ pub(crate) fn dokument_bauen(
         let mut b = SeitenBlock::default();
         if o.seitenkoepfe {
             (b.ueberschrift, b.foto) = kopf_von(&kurz);
+            b.quelle = o.quelle.then(|| quelle_von(s)).flatten();
         }
         let mut zeilen = Vec::new();
         for i in 0..s.zeilen_anzahl() {

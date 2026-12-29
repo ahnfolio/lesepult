@@ -212,7 +212,7 @@ impl App {
     }
 
     /// Vorschlag für eingelesene Projekte: „Lesepult“ im Ordner „Dokumente“.
-    fn ablage_standard(&self) -> PathBuf {
+    pub(crate) fn ablage_standard(&self) -> PathBuf {
         let heim = self.heim.clone().unwrap_or_default();
         // Tests haben einen eigenen Heimordner; dort nie in die echten Dokumente.
         let echt = dirs::home_dir().is_some_and(|h| h == heim);

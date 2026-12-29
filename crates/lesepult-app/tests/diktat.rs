@@ -395,13 +395,21 @@ fn knopf_nur_wo_er_hingehoert() {
     assert!(da(&app).is_none());
     umschalten(&mut app);
     assert_eq!(meldung(&app), diktat::NUR_ABSCHREIBEN.t());
-    // ohne den Zusatz
+    // auch ohne „diktat“ in projekt.json
     let ohne = gemeinsam::freies_projekt(d.path(), "Ohne");
     senden(&mut app, Message::OeffnenGewaehlt(Some(ohne)));
+    assert!(
+        !app.projekt()
+            .unwrap()
+            .projekt
+            .zusaetze
+            .contains(&"diktat".into())
+    );
+    senden(&mut app, Message::SeiteOeffnen("Foto 1.json".into()));
     senden(&mut app, Message::WorkspaceWaehlen(Workspace::Abschreiben));
-    assert!(da(&app).is_none());
-    assert!(app.diktat_beginnen().is_none());
-    assert_eq!(meldung(&app), diktat::KEIN_ZUSATZ.t());
+    assert!(da(&app).expect("ohne Zusatz").grund.is_none());
+    assert!(app.diktat_beginnen().is_some());
+    assert!(lesepult_app::einstellungen::bereiche(&app).contains(&"Diktat"));
 }
 
 #[test]

@@ -30,7 +30,7 @@ fn projekt_mit(json: Option<&str>) -> (tempfile::TempDir, ort::Projekt) {
 }
 
 #[test]
-fn dickert_hat_vier_zusaetze() {
+fn dickert_hat_vier_zusaetze_und_das_diktat() {
     let (_d, p) = projekt_mit(None);
     let z = zusaetze::fuer_projekt(&p.zusaetze_ein());
     assert_eq!(
@@ -39,7 +39,8 @@ fn dickert_hat_vier_zusaetze() {
             "ki-lesung",
             "bildausschnitte",
             "zeichenkatalog",
-            "eintraege"
+            "eintraege",
+            "diktat"
         ]
     );
     assert_eq!(ids(&zusaetze::alle()).len(), 5);
@@ -49,7 +50,7 @@ fn dickert_hat_vier_zusaetze() {
 fn alias_kurzschrift_ergibt_bildausschnitte_und_katalog() {
     let (_d, p) = projekt_mit(Some(r#"{"muster": "frei", "zusaetze": ["kurzschrift"]}"#));
     let z = zusaetze::fuer_projekt(&p.zusaetze_ein());
-    assert_eq!(ids(&z), ["bildausschnitte", "zeichenkatalog"]);
+    assert_eq!(ids(&z), ["bildausschnitte", "zeichenkatalog", "diktat"]);
 }
 
 /// Alias „kurzschrift“ und ausdrücklich „bildausschnitte“: jeder Zusatz nur einmal.
@@ -59,13 +60,13 @@ fn alias_und_id_ohne_doppelte() {
         r#"{"muster": "frei", "zusaetze": ["kurzschrift", "bildausschnitte", "zeichenkatalog"]}"#,
     ));
     let z = zusaetze::fuer_projekt(&p.zusaetze_ein());
-    assert_eq!(ids(&z), ["bildausschnitte", "zeichenkatalog"]);
+    assert_eq!(ids(&z), ["bildausschnitte", "zeichenkatalog", "diktat"]);
 }
 
 #[test]
-fn freies_projekt_ohne_zusaetze() {
+fn freies_projekt_hat_nur_das_diktat() {
     let (_d, p) = projekt_mit(Some(r#"{"muster": "frei", "zusaetze": []}"#));
-    assert!(zusaetze::fuer_projekt(&p.zusaetze_ein()).is_empty());
+    assert_eq!(ids(&zusaetze::fuer_projekt(&p.zusaetze_ein())), ["diktat"]);
 }
 
 #[test]

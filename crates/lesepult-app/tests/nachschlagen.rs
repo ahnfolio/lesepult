@@ -538,7 +538,11 @@ fn freies_projekt_ohne_zusaetze_hat_nachschlagen() {
     let (_d, mut app, ordner) = gemeinsam::app_mit_projekt();
     oeffnen(&mut app, "Foto 1.json");
     assert!(
-        app.projekt().unwrap().zusaetze.is_empty(),
+        app.projekt()
+            .unwrap()
+            .zusaetze
+            .iter()
+            .all(|z| z.id() == ZusatzId::Diktat),
         "freies Projekt ohne Zusätze"
     );
     senden(&mut app, Message::NachschlagenZeigen);

@@ -16,11 +16,10 @@ use std::time::Duration;
 use gestalt::{hinweis, klein, stil, t};
 use iced::futures::channel::mpsc;
 use iced::widget::{
-    Column, button, checkbox, column, container, progress_bar, row, scrollable, space, text,
-    text_input,
+    Column, button, column, container, progress_bar, row, scrollable, space, text, text_input,
 };
 use iced::{Alignment, Element, Length, Task};
-use lesepult_kern::anlegen::{self, Auftrag, Fotoliste, ablage_vorschlag, einige};
+use lesepult_kern::anlegen::{self, Auftrag, Fotoliste, NeueSeite, ablage_vorschlag, einige};
 use lesepult_kern::bilder;
 use lesepult_kern::datei::mit_frist_ergebnis;
 use lesepult_kern::layout::Doppelseiten;
@@ -28,6 +27,7 @@ use lesepult_kern::ort::{self, Muster, Projekt};
 use lesepult_kern::seite::Seite;
 
 use crate::app::{App, Dialog, Message, Tab, kanonisch};
+use crate::ohne_foto::Angabe;
 use crate::seiten::anzahl;
 use crate::task::blockierend_ergebnis;
 
@@ -51,10 +51,14 @@ const PROBEN: usize = 12;
 pub struct NeuDialog {
     pub name: String,
     pub fotos: Option<PathBuf>,
+    /// „Ohne Fotos anfangen“: Statt des Fotoordners zählt `erste_seite`.
+    pub ohne_fotos: bool,
+    pub erste_seite: NeueSeite,
+    /// Ablage eines Projekts ohne Fotos, solange keine gewählt ist.
+    pub standard: PathBuf,
     /// Ordner, in dem der Ordner der Abschriften liegen soll; ohne Wahl neben den Fotos.
     pub ablage: Option<PathBuf>,
     pub doppelseiten: Doppelseiten,
-    pub diktat: bool,
     pub fehler: Option<String>,
     /// Nummer der laufenden Prüfung der Angaben.
     pub prueft: Option<u64>,
@@ -63,13 +67,17 @@ pub struct NeuDialog {
 impl NeuDialog {
     /// Ordner der Abschriften; `None`, solange Name oder Fotoordner fehlt.
     pub fn daten(&self) -> Option<PathBuf> {
-        let fotos = self.fotos.as_deref()?;
+        let neben = if self.ohne_fotos {
+            self.standard.join("x")
+        } else {
+            self.fotos.clone()?
+        };
         if self.name.trim().is_empty() {
             return None;
         }
         Some(match &self.ablage {
             Some(a) => ablage_vorschlag(&self.name, &a.join("x")),
-            None => ablage_vorschlag(&self.name, fotos),
+            None => ablage_vorschlag(&self.name, &neben),
         })
     }
 }
@@ -103,16 +111,19 @@ pub enum NeuNachricht {
     /// „Neues Projekt …“
     Zeigen,
     Name(String),
+    /// „Mit Fotos“ oder „Ohne Fotos anfangen“.
+    OhneFotos(bool),
+    /// Angabe zur ersten Seite eines Projekts ohne Fotos.
+    ErsteSeite(Angabe, String),
     FotosWaehlen,
     FotosGewaehlt(Option<PathBuf>),
     AblageWaehlen,
     AblageGewaehlt(Option<PathBuf>),
     Doppelseiten(Doppelseiten),
-    Diktat(bool),
     Anlegen,
     Geprueft(u64, Result<Box<(Auftrag, Fotoliste)>, String>),
-    /// Datenordner (kanonisch), Fotoordner, Ergebnis.
-    Angelegt(PathBuf, PathBuf, Result<anlegen::Bericht, String>),
+    /// Datenordner (kanonisch), Fotoordner (`None`: ohne Fotos angefangen), Ergebnis.
+    Angelegt(PathBuf, Option<PathBuf>, Result<anlegen::Bericht, String>),
     /// „Neue Fotos einlesen“ im aktiven Projekt.
     Einlesen,
     Eingelesen(u64, Result<anlegen::Bericht, String>),
@@ -334,9 +345,11 @@ impl App {
                 self.dialog_zeigen(Dialog::NeuesProjekt(Box::new(NeuDialog {
                     name: String::new(),
                     fotos: None,
+                    ohne_fotos: false,
+                    erste_seite: NeueSeite::default(),
+                    standard: self.ablage_standard(),
                     ablage: None,
                     doppelseiten: Doppelseiten::Auto,
-                    diktat: true,
                     fehler: None,
                     prueft: None,
                 })));
@@ -344,6 +357,18 @@ impl App {
             N::Name(name) => {
                 if let Some(d) = self.neu_dialog() {
                     d.name = name;
+                    d.fehler = None;
+                }
+            }
+            N::OhneFotos(an) => {
+                if let Some(d) = self.neu_dialog() {
+                    d.ohne_fotos = an;
+                    d.fehler = None;
+                }
+            }
+            N::ErsteSeite(a, wert) => {
+                if let Some(d) = self.neu_dialog() {
+                    *a.feld(&mut d.erste_seite) = wert;
                     d.fehler = None;
                 }
             }
@@ -394,11 +419,6 @@ impl App {
             N::Doppelseiten(w) => {
                 if let Some(d) = self.neu_dialog() {
                     d.doppelseiten = w;
-                }
-            }
-            N::Diktat(an) => {
-                if let Some(d) = self.neu_dialog() {
-                    d.diktat = an;
                 }
             }
             N::Anlegen => return self.neu_pruefen(),
@@ -461,13 +481,14 @@ impl App {
                     return Task::none();
                 };
                 let p = t.projekt.clone();
-                let schritt = t.bestand.len().div_ceil(PROBEN).max(1);
-                let proben: Vec<Seite> = t.bestand.values().step_by(schritt).cloned().collect();
+                let mit_foto = || t.bestand.values().filter(|s| !bilder::ohne_foto(s));
+                let schritt = mit_foto().count().div_ceil(PROBEN).max(1);
+                let proben: Vec<Seite> = mit_foto().step_by(schritt).cloned().collect();
                 return Task::perform(
                     blockierend_ergebnis(move || {
                         mit_frist_ergebnis(frist, move || {
                             let ordner = kanonisch(&ordner);
-                            // Noch keine Seite gelesen: nichts zu vergleichen.
+                            // Noch keine Seite mit Foto: nichts zu vergleichen.
                             if proben.is_empty() {
                                 return Some((ordner, 0, 0));
                             }
@@ -522,7 +543,13 @@ impl App {
                 return Task::none();
             }
         };
-        let (Some(fotos), Some(daten)) = (d.fotos.clone(), d.daten()) else {
+        let ohne = d.ohne_fotos;
+        let fotos = if ohne {
+            Some(PathBuf::new())
+        } else {
+            d.fotos.clone()
+        };
+        let (Some(fotos), Some(daten)) = (fotos, d.daten()) else {
             d.fehler = Some(
                 tr!(
                     "Bitte einen Fotoordner wählen.",
@@ -539,15 +566,15 @@ impl App {
             fotos,
             daten,
             doppelseiten: d.doppelseiten,
-            diktat: d.diktat,
+            erste_seite: ohne.then(|| d.erste_seite.clone()),
         };
         Task::perform(
             blockierend_ergebnis(move || {
                 mit_frist_ergebnis(frist, move || {
-                    let a = Auftrag {
-                        fotos: kanonisch(&a.fotos),
-                        ..a
-                    };
+                    let mut a = a;
+                    if a.erste_seite.is_none() {
+                        a.fotos = kanonisch(&a.fotos);
+                    }
                     anlegen::vorpruefen(&a, &bekannt).map(|l| Box::new((a, l)))
                 })
                 .map_err(|_| {
@@ -584,7 +611,8 @@ impl App {
             .arbeit_wurzel
             .join(a.daten.file_name().unwrap_or_default());
         let titel = trf!("„{}“ wird angelegt", "Creating “{}”", a.name);
-        let (daten, fotos) = (a.daten.clone(), a.fotos.clone());
+        let daten = a.daten.clone();
+        let fotos = a.erste_seite.is_none().then(|| a.fotos.clone());
         self.lauf_starten(
             titel,
             tr!("Fotos", "Photos"),
@@ -605,7 +633,7 @@ impl App {
     fn angelegt(
         &mut self,
         daten: PathBuf,
-        fotos: PathBuf,
+        fotos: Option<PathBuf>,
         ergebnis: Result<anlegen::Bericht, String>,
     ) -> Task<Message> {
         self.lauf_fertig();
@@ -627,8 +655,15 @@ impl App {
             ));
             return Task::none();
         }
-        self.einstellungen.fotoordner_merken(&daten, fotos.clone());
-        self.bericht_zeigen(bericht(tr!("Projekt angelegt", "Project created"), &b));
+        let zeigen = match &fotos {
+            Some(f) => {
+                self.einstellungen.fotoordner_merken(&daten, f.clone());
+                self.bericht_zeigen(bericht(tr!("Projekt angelegt", "Project created"), &b));
+                None
+            }
+            // Ohne Fotos gibt es nichts zu berichten: gleich die erste Seite.
+            None => b.seiten.first().cloned(),
+        };
         let gespeichert = self.einstellungen_speichern();
         // Zweiter Lauf bei offenem Projekt: Der Tab bekommt Fotoordner und neue Seiten.
         let offen = self.tabs.iter_mut().find_map(|t| match t {
@@ -637,13 +672,17 @@ impl App {
         });
         let nachlesen = match offen {
             Some(t) => {
-                t.projekt.fotos = Some(fotos);
+                if fotos.is_some() {
+                    t.projekt.fotos = fotos;
+                }
                 let id = t.id;
                 self.seiten_nachlesen(id)
             }
             None => Task::none(),
         };
-        Task::batch([gespeichert, nachlesen, self.oeffnen(daten)])
+        let oeffnen = self.oeffnen(daten.clone());
+        let zeigen = zeigen.map_or_else(Task::none, |rel| self.seite_zeigen(daten, rel));
+        Task::batch([gespeichert, nachlesen, oeffnen, zeigen])
     }
 
     fn fotos_einlesen(&mut self) -> Task<Message> {
@@ -913,14 +952,30 @@ pub fn dialog(d: &NeuDialog) -> Element<'_, Message> {
     ]
     .spacing(6)
     .align_y(Alignment::Center);
+    let art = |titel: &'static str, ohne: bool| {
+        button(text(titel).size(13))
+            .padding([4, 12])
+            .style(stil::chip(d.ohne_fotos == ohne))
+            .on_press_maybe(frei.then(|| n(NeuNachricht::OhneFotos(ohne))))
+    };
     let mut inhalt = Column::new()
         .spacing(16)
-        .push(ordner_zeile(
+        .push(
+            row![
+                art(tr!("Mit Fotos", "With photos"), false),
+                hinweis(
+                    art(tr!("Ohne Fotos anfangen", "Start without photos"), true),
+                    tr!("Wenn die Bilder nur auf einer Webseite zu sehen sind. Fotos können später dazukommen.", "If the images can only be seen on a website. Photos can be added later."),
+                ),
+            ]
+            .spacing(6),
+        )
+        .push((!d.ohne_fotos).then(|| ordner_zeile(
             tr!("Fotoordner", "Photo folder"),
             d.fotos.clone(),
             tr!("noch nicht gewählt", "not chosen yet"),
             frei.then(|| n(NeuNachricht::FotosWaehlen)),
-        ))
+        )))
         .push(
             column![
                 t(tr!("Name", "Name")),
@@ -938,23 +993,30 @@ pub fn dialog(d: &NeuDialog) -> Element<'_, Message> {
         .push(ordner_zeile(
             tr!("Abschriften in", "Transcriptions in"),
             d.daten(),
-            tr!("neben dem Fotoordner", "next to the photo folder"),
-            (frei && d.fotos.is_some()).then(|| n(NeuNachricht::AblageWaehlen)),
+            if d.ohne_fotos {
+                tr!("im Ordner „Lesepult“ in deinen Dokumenten", "in the folder “Lesepult” in your documents")
+            } else {
+                tr!("neben dem Fotoordner", "next to the photo folder")
+            },
+            (frei && (d.ohne_fotos || d.fotos.is_some())).then(|| n(NeuNachricht::AblageWaehlen)),
         ))
-        .push(doppel)
-        .push(hinweis(
-            checkbox(d.diktat)
-                .label(tr!("Diktat (sprechen statt tippen)", "Dictation (speak instead of typing, German)"))
-                .size(15)
-                .text_size(13)
-                .style(stil::kaestchen)
-                .on_toggle_maybe(frei.then_some(|b| Message::Neu(NeuNachricht::Diktat(b)))),
-            tr!("Zeigt in „Abschreiben“ das Mikrofon", "Shows the microphone in “Transcribe”"),
-        ))
-        .push(klein(
+        .push((!d.ohne_fotos).then_some(doppel))
+        .push(d.ohne_fotos.then(|| {
+            column![
+                gestalt::halbfett(tr!("Erste Seite", "First page"), 14),
+                crate::ohne_foto::angaben(
+                    &d.erste_seite,
+                    frei,
+                    |a, s| Message::Neu(NeuNachricht::ErsteSeite(a, s)),
+                    n(NeuNachricht::Anlegen),
+                ),
+            ]
+            .spacing(8)
+        }))
+        .push((!d.ohne_fotos).then(|| klein(
             tr!("Je Foto entsteht eine Seite mit den erkannten Zeilen, noch ohne Text. Die Fotos bleiben unverändert.", "Every photo becomes a page with the detected lines, still without text. The photos stay unchanged."),
-        ));
-    if !frei {
+        )));
+    if !frei && !d.ohne_fotos {
         inhalt = inhalt.push(
             t(tr!(
                 "Ordner wird durchgesehen …",
@@ -964,7 +1026,12 @@ pub fn dialog(d: &NeuDialog) -> Element<'_, Message> {
         );
     }
     inhalt = inhalt.push(fehlertext(d.fehler.as_ref()));
-    let bereit = frei && d.fotos.is_some() && !d.name.trim().is_empty();
+    let womit = if d.ohne_fotos {
+        !d.erste_seite.seite.trim().is_empty()
+    } else {
+        d.fotos.is_some()
+    };
+    let bereit = frei && womit && !d.name.trim().is_empty();
     gestalt::dialog(
         tr!("Neues Projekt", "New project"),
         None,

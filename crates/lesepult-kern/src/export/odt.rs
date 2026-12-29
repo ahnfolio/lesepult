@@ -820,6 +820,11 @@ fn seite_bauen(
     }
     // C-I2 (R96): Lesarten fortlaufend und klein im freien Band unter dem letzten Rahmen;
     // passen sie dort nicht, in den Anhang „Lesarten“ nach den Fotoseiten.
+    let quelle = o.quelle.then(|| super::quelle_von(s)).flatten();
+    // Die Quelle steht klein ganz unten; die Lesarten bleiben darüber.
+    let quelle_hoehe = quelle
+        .as_ref()
+        .map_or(0.0, |q| texthoehe(q.chars().count(), LESARTEN_PT, 0.9 * b));
     let mut anhang = Vec::new();
     if !fussnoten.is_empty() {
         let mut lauf = String::from(tr!("Lesarten: ", "Readings: "));
@@ -836,7 +841,7 @@ fn seite_bauen(
         let breite = 0.9 * b;
         let noetig = texthoehe(zeichen, LESARTEN_PT, breite) + LESARTEN_ZEILE_CM * 0.2;
         let oben = unten_belegt + 0.1;
-        if oben + noetig <= h - RAND_UNTEN_CM {
+        if oben + noetig <= h - RAND_UNTEN_CM - quelle_hoehe {
             let _ = write!(
                 x,
                 "<draw:frame draw:style-name=\"Rahmen\" draw:name=\"{}\" {} svg:x=\"{}\" \
@@ -852,6 +857,21 @@ fn seite_bauen(
         } else {
             anhang = fussnoten;
         }
+    }
+    if let Some(q) = quelle {
+        let _ = write!(
+            x,
+            "<draw:frame draw:style-name=\"Rahmen\" draw:name=\"{}\" {} svg:x=\"{}\" \
+             svg:y=\"{}\" svg:width=\"{}\" fo:min-height=\"{}\"><draw:text-box>\
+             <text:p text:style-name=\"NotenLauf\">{}</text:p></draw:text-box></draw:frame>",
+            text_xml(&format!("{rel}#quelle")),
+            kopf(z_index + 1),
+            cm(0.05 * b),
+            cm(h - RAND_UNTEN_CM - quelle_hoehe),
+            cm(0.9 * b),
+            cm(quelle_hoehe),
+            text_xml(&q)
+        );
     }
     SeitenAusgabe { xml: x, anhang }
 }

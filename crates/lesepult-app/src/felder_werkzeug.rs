@@ -1074,19 +1074,23 @@ impl App {
     }
 
     /// Rückgängig/Wiederholen; hat sich dabei die Drehung der offenen Seite geändert, wird
-    /// die Arbeitskopie im Hintergrund nachgedreht und das Foto neu geladen.
+    /// die Arbeitskopie im Hintergrund nachgedreht und das Foto neu geladen; ebenso nach „Foto
+    /// ergänzt“.
     pub(crate) fn verlauf_mit_foto(&mut self, zurueck: bool) -> Task<Message> {
         let vorher = self
             .projekt()
             .and_then(|t| t.offen.as_ref())
-            .map(|o| (o.rel.clone(), drehung(&o.seite)));
+            .map(|o| (o.rel.clone(), drehung(&o.seite), o.ohne_foto()));
         self.verlauf(zurueck);
         let Some(t) = self.projekt() else {
             return Task::none();
         };
         let tab = t.id;
         match (vorher, t.offen.as_ref()) {
-            (Some((rel, d)), Some(o)) if o.rel == rel && drehung(&o.seite) != d => {
+            (Some((rel, _, ohne)), Some(o)) if o.rel == rel && o.ohne_foto() != ohne => {
+                self.foto_gewechselt(tab)
+            }
+            (Some((rel, d, _)), Some(o)) if o.rel == rel && drehung(&o.seite) != d => {
                 self.drehung_geaendert(tab)
             }
             _ => Task::none(),

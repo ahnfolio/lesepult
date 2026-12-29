@@ -10,7 +10,9 @@
 //! (siehe [`crate::speicherdienst`]). Eine Seite wird hier nie als geprüft markiert; das
 //! tut nur der Nutzer (`g`, [`OffeneSeite::stand_aendern`]).
 
-use iced::widget::{button, canvas, center, column, container, mouse_area, row, space, stack};
+use iced::widget::{
+    button, canvas, center, column, container, mouse_area, responsive, row, space, stack,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -790,19 +792,28 @@ pub fn ansicht(tab: &ProjektTab, skalierung: f32) -> Element<'_, Message> {
     };
     // Task 25g: Spiegelseite oder Liste (eine im Feld bearbeitete Zeile steht bis
     // Task 25h in der Liste).
-    let rechts = if crate::abschreiben::spiegel_aktiv(tab) && o.editor.is_none() {
-        container(crate::spiegelseite::ansicht(tab, o))
-            .style(stil::foto_feld)
-            .clip(true)
-            .into()
-    } else {
-        crate::abschrift::ansicht(tab, o, skalierung)
+    let rechts = move || -> Element<'_, Message> {
+        if crate::abschreiben::spiegel_aktiv(tab) && o.editor.is_none() {
+            container(crate::spiegelseite::ansicht(tab, o))
+                .style(stil::foto_feld)
+                .clip(true)
+                .into()
+        } else {
+            crate::abschrift::ansicht(tab, o, skalierung)
+        }
     };
     let inhalt = if o.ohne_foto() {
-        row![container(rechts).width(Length::Fill).height(Length::Fill)]
+        row![responsive(move |platz| {
+            column![
+                crate::ohne_foto::quellenzeile(tab, o, platz.width),
+                container(rechts()).width(Length::Fill).height(Length::Fill),
+            ]
+            .spacing(RAND)
+            .into()
+        })]
     } else {
         let promille = foto_promille(tab);
-        let abschrift = container(rechts)
+        let abschrift = container(rechts())
             .width(Length::FillPortion(1000 - promille))
             .height(Length::Fill);
         let teiler = griff(

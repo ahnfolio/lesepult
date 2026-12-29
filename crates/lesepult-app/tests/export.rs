@@ -353,6 +353,7 @@ fn optionen_gemerkt() {
         (ExportOption::Platzhalter, false),
         (ExportOption::NurGeprueft, true),
         (ExportOption::Seitenkoepfe, false),
+        (ExportOption::Quelle, false),
         (ExportOption::OdtJe(OdtJe::Zeile), true),
         (ExportOption::FotoHintergrund, true),
     ] {

@@ -5,16 +5,18 @@
 //! `Bildspeicher`) und setzt nie einen Stand. Kleine Erklärungen stehen nur im Tooltip.
 
 use iced::widget::{
-    Column, Row, button, column, container, image, mouse_area, progress_bar, row, scrollable,
-    space, stack, text, text_input,
+    Column, Row, button, column, container, image, mouse_area, progress_bar, responsive, row,
+    scrollable, space, stack, text, text_input,
 };
 use iced::{Alignment, ContentFit, Element, Length, Padding, Theme, mouse};
+use lesepult_kern::ort::Muster;
 use lesepult_kern::seite::{Seite, SeitenStand};
 use lesepult_kern::uebersicht::SeiteKurz;
 
 use crate::app::Message;
 use crate::bildspeicher::Bildspeicher;
 use crate::neu::NeuNachricht;
+use crate::ohne_foto;
 use crate::projekt::{NICHT_GELESEN, ProjektTab, seite_leer};
 use crate::zusaetze::SeitenZahl;
 use gestalt::{halbfett, hinweis, info, klein, mono, pfad, stil, symbol, t};
@@ -285,8 +287,16 @@ pub(crate) fn anzahl(n: usize, eins: &str, mehr: &str) -> String {
 
 /// Inhalt des Workspace „Seiten“.
 pub fn ansicht<'a>(tab: &'a ProjektTab, bilder: &'a Bildspeicher) -> Element<'a, Message> {
+    responsive(move |platz| ansicht_in(tab, bilder, platz.width)).into()
+}
+
+fn ansicht_in<'a>(
+    tab: &'a ProjektTab,
+    bilder: &'a Bildspeicher,
+    breite: f32,
+) -> Element<'a, Message> {
     let sichtbar = sichtbare(tab);
-    let mut links = Column::new().spacing(14).push(kopf(tab));
+    let mut links = Column::new().spacing(14).push(kopf(tab, breite < SCHMAL));
     if let Some((fertig, gesamt)) = tab.laedt {
         links = links.push(
             row![
@@ -353,6 +363,9 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, bilder: &'a Bildspeicher) -> Element<'a,
     })
     .width(Length::Fill)
     .height(Length::Fill);
+    if breite < OHNE_VORSCHAU {
+        return links.into();
+    }
     let rechts = container(vorschau_karte(tab, bilder))
         .width(340)
         .padding(Padding {
@@ -364,8 +377,13 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, bilder: &'a Bildspeicher) -> Element<'a,
     row![links, rechts].height(Length::Fill).into()
 }
 
+/// Unter dieser Breite stehen Titel, Filter, Suche und Knöpfe untereinander.
+const SCHMAL: f32 = 1080.0;
+/// Unter dieser Breite entfällt die Vorschau rechts; ein Doppelklick öffnet die Seite.
+pub(crate) const OHNE_VORSCHAU: f32 = 760.0;
+
 /// Titel, Zahl der Seiten, Filter-Chips, Legende (Tooltip), Suche, Kacheln/Karten.
-fn kopf(tab: &ProjektTab) -> Element<'_, Message> {
+fn kopf(tab: &ProjektTab, schmal: bool) -> Element<'_, Message> {
     let gesamt = tab
         .laedt
         .map_or(tab.seiten.len(), |(_, g)| g.max(tab.seiten.len()));
@@ -456,9 +474,35 @@ fn kopf(tab: &ProjektTab) -> Element<'_, Message> {
             tipp,
         )
     });
+    let ohne_foto = (tab.projekt.muster == Muster::Frei).then(|| {
+        hinweis(
+            button(t(ohne_foto::KNOPF.t()))
+                .padding([6, 14])
+                .style(stil::knopf)
+                .on_press(Message::OhneFoto(ohne_foto::OhneFotoNachricht::Zeigen)),
+            ohne_foto::KNOPF_TIPP.t(),
+        )
+    });
+    if schmal {
+        let knoepfe = row![]
+            .push(ohne_foto)
+            .push(fotos)
+            .push(umschalter)
+            .spacing(8)
+            .align_y(Alignment::Center);
+        return column![
+            titel,
+            chips.wrap().vertical_spacing(8),
+            suche,
+            knoepfe.wrap().vertical_spacing(8),
+        ]
+        .spacing(14)
+        .into();
+    }
     column![
         row![titel, chips].spacing(16).align_y(Alignment::End),
         row![suche, space().width(Length::Fill)]
+            .push(ohne_foto)
             .push(fotos)
             .push(umschalter)
             .spacing(12)

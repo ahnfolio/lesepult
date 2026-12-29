@@ -34,6 +34,7 @@ use serde_json::Value;
 use crate::app::{App, Message, Schliessen, Workspace};
 use crate::band::{kuerzen, wortbreite};
 use crate::inspektor_seite::SeitenFeld;
+use crate::ohne_foto::Angabe;
 use crate::projekt::ProjektTab;
 use crate::pruefen::OffeneSeite;
 use crate::zusaetze::kontext::Kontext;
@@ -146,6 +147,10 @@ pub enum InspektorNachricht {
     SeitenFeld(SeitenFeld, String),
     /// Spaltenanfänge als Text („0.40, 0.63“).
     StoppsGeaendert(String),
+    /// „Quelle angeben“ auf- und zuklappen (Seiten mit Foto).
+    QuelleUmschalten,
+    /// Archiv, Signatur oder Link der Seite.
+    Quelle(Angabe, String),
 }
 
 /// Ein Eingabefeld, dessen Text nicht eins zu eins in der Seite steht (Zahlen, Listen).
@@ -203,6 +208,8 @@ pub struct InspektorZustand {
     pub details: bool,
     /// „Lage“ offen.
     pub lage: bool,
+    /// „Quelle angeben“ offen.
+    pub quelle: bool,
     /// Eingabepuffer: Text und der Wert in der Seite, zu dem er gehört. Gezeigt wird der
     /// Text nur, solange die Seite noch diesen Wert hat (nach Rückgängig, einer anderen
     /// Zeile usw. gilt wieder die Seite).
@@ -241,6 +248,17 @@ pub fn gezogen(x: f32, fenster: f32) -> f32 {
 /// Gemerkte Breite in den Grenzen.
 pub fn breite_aus(gemerkt: Option<u16>) -> f32 {
     gemerkt.map_or(BREITE, |b| f32::from(b).clamp(BREITE_MIN, BREITE_MAX))
+}
+
+/// [`breite_aus`]; in einem schmalen Fenster weniger, damit für den Text genug bleibt. Die
+/// gemerkte Breite gilt wieder, sobald Platz ist.
+pub fn breite_im_fenster(gemerkt: Option<u16>, fenster: f32) -> f32 {
+    let breite = breite_aus(gemerkt);
+    if fenster < 800.0 {
+        breite.min(fenster * 0.45).max(BREITE_MIN)
+    } else {
+        breite
+    }
 }
 
 /// Breite, die der Inspektor samt Abständen rechts einnimmt (0, wenn er nicht dasteht).
@@ -381,6 +399,15 @@ pub fn reiter(tab: &ProjektTab) -> Vec<Reiter> {
                 r.symbol,
             ));
         }
+    }
+    // Ohne Foto gehören Quelle und „Foto ergänzen …“ zur Seite; beim Schreiben ist immer eine
+    // Zeile gewählt.
+    if o.ohne_foto() {
+        aus.push(Reiter::neu(
+            InspektorReiter::Seite,
+            tr!("Seite", "Page"),
+            pfad::DOKUMENT,
+        ));
     }
     aus.extend(nachschlagen);
     aus
@@ -633,7 +660,9 @@ impl App {
             | N::LageUmschalten
             | N::ZeileY(_)
             | N::StelleX(..) => self.notiz_nachricht(n),
-            N::SeitenFeld(..) | N::StoppsGeaendert(_) => self.seite_nachricht(n),
+            N::SeitenFeld(..) | N::StoppsGeaendert(_) | N::QuelleUmschalten | N::Quelle(..) => {
+                self.seite_nachricht(n)
+            }
         }
     }
 

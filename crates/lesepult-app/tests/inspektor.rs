@@ -276,8 +276,12 @@ fn reiter_der_zusaetze() {
     assert_eq!(offen(&app).inspektor, kurz);
 
     // Freies Projekt ohne Zusätze: nur die Reiter des Kerns.
+    // Ohne Foto dazu „Seite“ (Quelle, „Foto ergänzen …“).
+    let (_d3, mut ohne) = frei(&json!({"zeilen": [{"n": 1, "text": "Anna"}]}));
+    senden(&mut ohne, Message::ZeileWaehlen(Some(0)));
+    assert_eq!(titel(&ohne), ["Unsicher", "Notiz", "Seite"]);
     let (_d2, mut frei) = frei(
-        &json!({"zeilen": [{"n": 1, "y": 0.1, "text": "Anna [?Muster]",
+        &json!({"bild": "a.jpg", "zeilen": [{"n": 1, "y": 0.1, "text": "Anna [?Muster]",
         "unsicher": [{"stelle": "[?Muster]", "x": 0.3, "lesarten": ["Muster"], "zeichen": null, "grund": ""}]}]}),
     );
     senden(&mut frei, Message::ZeileWaehlen(Some(0)));

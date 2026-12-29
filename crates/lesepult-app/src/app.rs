@@ -231,6 +231,8 @@ pub enum Dialog {
     Lauf,
     /// Was dabei herauskam.
     Bericht(Box<crate::neu::Bericht>),
+    /// „Seite ohne Foto“ (siehe [`crate::ohne_foto`]).
+    SeiteOhneFoto(Box<crate::ohne_foto::SeiteDialog>),
     /// „Projekt weitergeben“ (siehe [`crate::weitergabe`]).
     Weitergeben(crate::weitergabe::WeitergebenDialog),
     /// „Projektdatei einlesen“.
@@ -270,6 +272,8 @@ pub type Geoeffnet = (Projekt, Vec<(String, PathBuf)>, Vec<String>);
 pub enum Message {
     /// Neues Projekt, neue Fotos, Fotoordner (siehe [`crate::neu`]).
     Neu(crate::neu::NeuNachricht),
+    /// Seite ohne Foto, ihre Quelle, Foto ergänzen (siehe [`crate::ohne_foto`]).
+    OhneFoto(crate::ohne_foto::OhneFotoNachricht),
     /// Projekt als eine Datei (siehe [`crate::weitergabe`]).
     Weitergabe(crate::weitergabe::WeitergabeNachricht),
     /// Bereich „Aufbereiten“.
@@ -993,6 +997,8 @@ pub struct App {
     pub lauf: Option<crate::neu::Lauf>,
     /// Laufende Nummer für Prüfungen und Läufe: Ergebnisse zu einer anderen gelten nicht.
     pub(crate) lauf_nr: u64,
+    /// Neu angelegte Seite (Datenordner, `rel`), die aufgeht, sobald sie gelesen ist.
+    pub(crate) oeffnen_sobald: Option<(PathBuf, String)>,
     /// Die letzte Prüfung eines Fotoordners.
     pub(crate) ordner_nr: u64,
 }
@@ -1134,6 +1140,7 @@ impl App {
             projekt_liest: Default::default(),
             lauf: None,
             lauf_nr: 0,
+            oeffnen_sobald: None,
             ordner_nr: 0,
         }
     }
@@ -1393,6 +1400,7 @@ impl App {
                 )
         ) || match &m {
             Message::Neu(n) => n.hintergrund(),
+            Message::OhneFoto(n) => n.hintergrund(),
             Message::Aktualisierung(n) => n.hintergrund(),
             Message::Weitergabe(n) => n.hintergrund(),
             Message::Aufbereiten(n) => n.hintergrund(),
@@ -1519,6 +1527,7 @@ impl App {
             Message::Aktualisierung(n) => return self.aktualisierung_nachricht(n),
             Message::Eintragsarten(n) => return self.arten_nachricht(n),
             Message::Neu(n) => return self.neu_nachricht(n),
+            Message::OhneFoto(n) => return self.ohne_foto_nachricht(n),
             Message::Weitergabe(n) => return self.weitergabe_nachricht(n),
             Message::Aufbereiten(n) => return self.aufbereiten_nachricht(n),
             Message::Leiste(n) => return self.leiste_nachricht(n),
@@ -2415,7 +2424,12 @@ impl App {
     fn fenster_geaendert(&mut self, groesse: Size) -> Task<Message> {
         self.fenster = Some(groesse);
         let (hoehe, breite) = karten_ausschnitt(groesse);
+        let spalte =
+            crate::inspektor::breite_im_fenster(self.einstellungen.rechte_spalte, groesse.width);
         for t in &mut self.tabs {
+            if let Tab::Projekt(p) = t {
+                p.rechte_spalte = spalte;
+            }
             if let Tab::Projekt(p) = t
                 && let Some((oben, _, _)) = p.karten_fenster
             {
@@ -2455,10 +2469,12 @@ impl App {
             return Task::none();
         }
         let weiter = t.lesen_starten();
-        if t.laedt.is_some() {
+        let laedt = t.laedt.is_some();
+        let gewaehlt = t.gewaehlt.clone();
+        let weiter = Task::batch([weiter, self.seite_zeigen_weiter()]);
+        if laedt {
             return weiter;
         }
-        let gewaehlt = t.gewaehlt.clone();
         let mut tasks = vec![weiter, self.karten_vorschauen(tab)];
         if let Some(rel) = gewaehlt {
             tasks.push(self.vorschau_anfordern(tab, rel));
@@ -3351,8 +3367,10 @@ impl App {
                     if let Some(p) = gemerkt.and_then(|a| a.foto_promille) {
                         tab.foto_anteil = pruefen::teiler_anteil_aus(p);
                     }
-                    tab.rechte_spalte =
-                        crate::inspektor::breite_aus(self.einstellungen.rechte_spalte);
+                    tab.rechte_spalte = crate::inspektor::breite_im_fenster(
+                        self.einstellungen.rechte_spalte,
+                        self.fenster_breite(),
+                    );
                     if !self.im_vordergrund {
                         lesen = tab.lesen_starten();
                     }
@@ -3982,7 +4000,11 @@ const VORSCHAU_SPALTE: f32 = 340.0;
 fn karten_ausschnitt(fenster: Size) -> (f32, f32) {
     (
         (fenster.height - LEISTEN_HOEHE).max(0.0),
-        (fenster.width - VORSCHAU_SPALTE).max(0.0),
+        if fenster.width < seiten::OHNE_VORSCHAU {
+            fenster.width
+        } else {
+            (fenster.width - VORSCHAU_SPALTE).max(0.0)
+        },
     )
 }
 

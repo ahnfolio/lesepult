@@ -326,12 +326,13 @@ pub fn alle() -> Vec<Box<dyn Zusatz>> {
     ]
 }
 
-/// Die eingeschalteten Zusätze eines Projekts, in der Reihenfolge von [`alle`].
+/// Die eingeschalteten Zusätze eines Projekts, in der Reihenfolge von [`alle`]. Das Diktat ist
+/// immer dabei, auch wenn „diktat“ nicht in `projekt.json` steht.
 /// Bildausschnitte bekommen die Arten aus `projekt.json` „zusatz“ › „bildausschnitte“.
 pub fn fuer_projekt(p: &ProjektZusaetze) -> Vec<Box<dyn Zusatz>> {
     alle()
         .into_iter()
-        .filter(|z| p.ein.contains(&z.id()))
+        .filter(|z| z.id() == ZusatzId::Diktat || p.ein.contains(&z.id()))
         .map(|z| -> Box<dyn Zusatz> {
             if z.id() == ZusatzId::Bildausschnitte {
                 Box::new(bildausschnitte::Bildausschnitte::mit_konfig(&p.konfig))

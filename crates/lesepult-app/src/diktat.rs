@@ -1,4 +1,4 @@
-//! Diktat (Etappe B): sprechen statt tippen, in „Abschreiben“ und nur mit dem Zusatz „diktat“.
+//! Diktat (Etappe B): sprechen statt tippen, in „Abschreiben“, in jedem Projekt.
 //!
 //! * **Mikrofon** im Band (Gruppe „Zusätze“) und Taste F2 schalten um. Aufnahme und Erkennung
 //!   laufen im Faden von [`lesepult_diktat::dienst`]; hier kommen nur Texte an. Der Ton wird nie
@@ -42,10 +42,6 @@ use crate::zusaetze::{Zusatz, ZusatzNachricht};
 
 /// Beschreibung eines gesprochenen Stücks in „Rückgängig: …“.
 pub const SCHRITT: sprache::Wort = sprache::Wort::neu("Diktat", "Dictation");
-pub const KEIN_ZUSATZ: sprache::Wort = sprache::Wort::neu(
-    "In diesem Projekt ist das Diktat nicht eingeschaltet (projekt.json, „zusaetze“: „diktat“).",
-    "Dictation is not turned on in this project (projekt.json, “zusaetze”: “diktat”).",
-);
 pub const NUR_ABSCHREIBEN: sprache::Wort = sprache::Wort::neu(
     "Diktiert wird im Modus „Abschreiben“.",
     "Dictation works in “Transcribe” mode.",
@@ -179,9 +175,7 @@ enum Platz {
 
 /// Warum in diesem Tab gerade nicht diktiert werden kann.
 pub fn grund(tab: &ProjektTab) -> Option<&'static str> {
-    if !eingeschaltet(tab) {
-        Some(KEIN_ZUSATZ.t())
-    } else if tab.workspace != Workspace::Abschreiben {
+    if tab.workspace != Workspace::Abschreiben {
         Some(NUR_ABSCHREIBEN.t())
     } else if tab.offen.is_none() {
         Some(ERST_SEITE.t())
@@ -190,11 +184,6 @@ pub fn grund(tab: &ProjektTab) -> Option<&'static str> {
     } else {
         sperrgrund(tab)
     }
-}
-
-/// Hat das Projekt den Zusatz „diktat“?
-pub fn eingeschaltet(tab: &ProjektTab) -> bool {
-    tab.zusaetze.iter().any(|z| z.id() == ZusatzId::Diktat)
 }
 
 fn tippfehler(e: impl std::fmt::Display) -> String {

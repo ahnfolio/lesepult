@@ -38,8 +38,9 @@ fn main() -> iced::Result {
         .default_font(stil::SANS)
         .window(iced::window::Settings {
             size: iced::Size::new(1440.0, 900.0),
-            // Schmaler wird es nicht: Band und Fußleiste zeigen dann noch jeden Knopf.
-            min_size: Some(iced::Size::new(800.0, 560.0)),
+            // Schmaler wird es nicht: Band und Fußleiste zeigen dann noch jeden Knopf. So passt
+            // auf einem Laptop der Browser daneben (Seiten ohne Foto).
+            min_size: Some(iced::Size::new(640.0, 560.0)),
             icon: iced::window::icon::from_file_data(SYMBOL, None).ok(),
             // Gleicher Name wie die `.desktop`-Datei: So findet der Schreibtisch das Symbol.
             #[cfg(target_os = "linux")]

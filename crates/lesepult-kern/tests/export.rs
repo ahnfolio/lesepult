@@ -570,3 +570,27 @@ fn kurzschrift_lesung_nie_im_export() {
     let t = String::from_utf8(t).unwrap();
     assert!(!t.contains("Geheim") && t.contains('…'), "{t}");
 }
+
+/// Die Quelle steht im Seitenkopf, abschaltbar; Seiten ohne Quelle bleiben wie bisher.
+#[test]
+fn quelle_im_seitenkopf() {
+    let s = seite(json!({
+        "seite_kopf": "Taufen", "zeilen": [{"n": 1, "text": "Anna"}],
+        "fundort": {"archiv": "Archiv Musterdorf", "signatur": "KB <4>", "link": "https://example.org/?a=1&b=2"}
+    }));
+    let seiten = [("013.json".to_string(), &s)];
+    let quelle = "Quelle: Archiv Musterdorf, KB <4>, https://example.org/?a=1&b=2";
+    let text = |o: &ExportOptionen| {
+        let mut aus = Vec::new();
+        Text.schreiben(&seiten, o, &mut aus).unwrap();
+        String::from_utf8(aus).unwrap()
+    };
+    let mut o = ExportOptionen::default();
+    assert_eq!(text(&o), format!("Taufen\n013\n{quelle}\n\nAnna\n"));
+    let (doc, _) = docx_teile(&seiten, &o);
+    assert!(doc.contains("Quelle: Archiv Musterdorf, KB &lt;4&gt;"));
+    o.quelle = false;
+    assert_eq!(text(&o), "Taufen\n013\n\nAnna\n");
+    o = opt();
+    assert_eq!(text(&o), "Anna\n");
+}
