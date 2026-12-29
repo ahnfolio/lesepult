@@ -58,7 +58,7 @@ fn entwurf(app: &App) -> String {
 fn fremd(daten: &Path, z: &Zettel) {
     let g = laden(daten, std::time::Duration::from_secs(5)).unwrap();
     let stand = g.staende.get(&z.id).map(String::as_str);
-    speichern(daten, z, stand, "2026-01-01T00:00:00Z").unwrap();
+    speichern(daten, z, stand, "20260101-000000").unwrap();
 }
 
 #[test]

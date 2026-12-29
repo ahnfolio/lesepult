@@ -4,6 +4,7 @@
 extern crate sprache;
 
 pub mod anlegen;
+pub mod anordnung;
 pub mod aufbereiten;
 pub mod auszeichnung;
 pub mod bilder;

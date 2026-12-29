@@ -1296,13 +1296,9 @@ fn eintraege() {
     senden(&mut app, Message::SucheWort);
     foto(&mut app, "67-suche-wort");
     senden(&mut app, Message::SucheSchliessen);
-    senden(&mut app, Message::SpalteGreifen);
-    senden(&mut app, Message::TeilerZiehen(928.0));
-    senden(&mut app, Message::TeilerLos);
+    app.projekt_mut().unwrap().rechte_spalte = 500.0;
     foto(&mut app, "68-spalte-breit");
-    senden(&mut app, Message::SpalteGreifen);
-    senden(&mut app, Message::TeilerZiehen(1088.0));
-    senden(&mut app, Message::TeilerLos);
+    app.projekt_mut().unwrap().rechte_spalte = 340.0;
 
     use lesepult_app::eintragsarten::{ArtenNachricht as A, Teil};
     let mut a = |n| senden(&mut app, Message::Eintragsarten(n));
@@ -1477,4 +1473,57 @@ fn merkzettel() {
     foto_bei(&mut app, "49-merkzettel", (1626.0, 1068.0));
     senden(&mut app, Message::Merkzettel(N::Alle(true)));
     foto_bei(&mut app, "50-alle-merkzettel", (1626.0, 1068.0));
+}
+
+/// Foto, Text und Reiter umgestellt, das Menü am Namen und ein eigenes Fenster.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn anordnen() {
+    use lesepult_app::anordnung::AnordnungNachricht as N;
+    use lesepult_kern::anordnung::{Bereich, Seite};
+    let d = tempfile::tempdir().unwrap();
+    let (daten, arbeit) = musterdorf(d.path());
+    let (_a, mut app) = leere_app();
+    oeffnen(&mut app, &daten, &arbeit);
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+    senden(&mut app, Message::SeiteOeffnen("V/SAM_9002.json".into()));
+    senden(&mut app, Message::ZeileWaehlen(Some(0)));
+    let groesse = (1626.0, 1068.0);
+    foto_bei(&mut app, "80-anordnung-standard", groesse);
+    // Der Testzeichner schneidet das Foto oben nicht ab, es deckte sonst den Griff zu.
+    let runter = iced::Vector::new(0.0, 40.0);
+    senden(&mut app, Message::FotoVerschieben(runter));
+    foto_bei(&mut app, "80-anordnung-standard", groesse);
+    let a = |app: &mut App, n| senden(app, Message::Anordnung(n));
+    a(&mut app, N::Menue(Some(Bereich::Text)));
+    foto_bei(&mut app, "81-anordnung-menue", groesse);
+    a(
+        &mut app,
+        N::Stellen {
+            bereich: Bereich::Reiter,
+            an: Bereich::Text,
+            seite: Seite::Unten,
+        },
+    );
+    foto_bei(&mut app, "82-anordnung-unten", groesse);
+    a(
+        &mut app,
+        N::Loesen {
+            bereich: Bereich::Foto,
+            punkt: None,
+            groesse: None,
+        },
+    );
+    foto_bei(&mut app, "83-anordnung-ohne-foto", groesse);
+    let settings = iced::Settings {
+        fonts: stil::SCHRIFTEN.iter().map(|f| Cow::Borrowed(*f)).collect(),
+        default_font: stil::SANS,
+        antialiasing: true,
+        ..Default::default()
+    };
+    let inhalt = app.fenster_ansicht(Bereich::Foto, 1.0);
+    let mut ui = Simulator::with_size(settings, (900.0, 800.0), inhalt);
+    let _ = ui.snapshot(&Theme::Light);
+    let bild = ui.snapshot(&Theme::Light).unwrap();
+    let _ = bild.matches_image(ordner().join("84-eigenes-fenster"));
 }

@@ -261,15 +261,6 @@ pub fn breite_im_fenster(gemerkt: Option<u16>, fenster: f32) -> f32 {
     }
 }
 
-/// Breite, die der Inspektor samt Abständen rechts einnimmt (0, wenn er nicht dasteht).
-pub fn platz(tab: &ProjektTab) -> f32 {
-    if sichtbar(tab) {
-        tab.rechte_spalte + crate::pruefen::INSPEKTOR_ABSTAND
-    } else {
-        0.0
-    }
-}
-
 /// Die gewählte Zeile, wenn es sie gibt.
 pub fn gewaehlte_zeile(o: &OffeneSeite) -> Option<usize> {
     o.auswahl.filter(|&i| i < o.seite.zeilen_anzahl())
@@ -592,7 +583,7 @@ fn reiter_leiste<'a>(
 }
 
 /// Die Spalte des Inspektors.
-pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Message> {
+pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite, breite: f32) -> Element<'a, Message> {
     let aktiv = aktiver(tab);
     let inhalt: Element<'a, Message> = match aktiv {
         Some(InspektorReiter::Unsicher) => crate::inspektor_unsicher::ansicht(tab, o),
@@ -611,7 +602,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         None => space().into(),
     };
     container(column![
-        reiter_leiste(reiter(tab), aktiv, tab.rechte_spalte),
+        reiter_leiste(reiter(tab), aktiv, breite),
         // Der Balken steht neben dem Inhalt, nicht darüber (sonst verdeckt er rechte
         // Knöpfe wie „+ Eintrag“; Task 35, Bildschirmfoto „Nachschlagen“).
         container(
@@ -624,7 +615,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         .padding([8, 12]),
     ])
     .padding(1)
-    .width(tab.rechte_spalte)
+    .width(Length::Fill)
     .height(Length::Fill)
     .style(stil::karte)
     .into()

@@ -697,10 +697,8 @@ pub fn bleibt_offen(m: &Message) -> bool {
             | Message::MarkenUmschalten
             | Message::KontrastUmschalten
             | Message::KopplungUmschalten
-            | Message::TeilerGreifen
-            | Message::SpalteGreifen
-            | Message::TeilerZiehen(_)
-            | Message::TeilerLos
+            | Message::Anordnung(_)
+            | Message::Fenster(..)
             | Message::FensterGroesse(_)
             | Message::Skalierung(_)
             | Message::TabWaehlen(_)

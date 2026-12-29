@@ -10,13 +10,12 @@
 //! (siehe [`crate::speicherdienst`]). Eine Seite wird hier nie als geprüft markiert; das
 //! tut nur der Nutzer (`g`, [`OffeneSeite::stand_aendern`]).
 
-use iced::widget::{
-    button, canvas, center, column, container, mouse_area, responsive, row, space, stack,
-};
+use iced::widget::{button, canvas, center, column, container, responsive, stack};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use iced::{Alignment, Element, Length, Point, Size};
+use lesepult_kern::anordnung::Bereich;
 use lesepult_kern::seite::{Seite, SeitenStand};
 use lesepult_kern::unsicher::js_fest;
 use serde_json::Value;
@@ -29,7 +28,7 @@ use crate::layout_vorschau::Vorschau;
 use crate::projekt::ProjektTab;
 use crate::speicherdienst::{SPEICHER_PAUSE, SpeicherStatus};
 use crate::verlauf::Verlauf;
-use gestalt::{halbfett, hinweis, stil, symbol, t};
+use gestalt::{halbfett, stil, symbol, t};
 
 /// Spaltenanfang entfernen, wenn der Klick näher als das liegt (pruefen.html:1934).
 pub const STOPP_ENTFERNEN: f64 = 0.012;
@@ -48,8 +47,6 @@ pub const FOTO_ANTEIL_MIN: f32 = 0.25;
 pub const FOTO_ANTEIL_MAX: f32 = 0.75;
 /// Rand der Ansicht rundum.
 const RAND: f32 = 12.0;
-/// Breite des Trenners samt Abstand zu Foto und Abschrift (2 + 8 + 2).
-const TEILER_BREITE: f32 = 12.0;
 /// Der Trenner (für Tests).
 pub const TEILER: iced::widget::Id = iced::widget::Id::new("teiler");
 /// Abstand zwischen Abschrift und Inspektor (Task 27).
@@ -783,90 +780,46 @@ pub enum RahmenErgebnis {
     OhneZiel(String),
 }
 
-/// Inhalt der Workspaces Prüfen und Abschreiben: links das Foto (Canvas), rechts die
-/// Abschrift (Spiegelseite oder Liste), darunter die Fußleiste ([`crate::fussleiste`]).
-/// `skalierung` ist der Skalierungsfaktor des Fensters (für das Mausrad im Foto).
-pub fn ansicht(tab: &ProjektTab, skalierung: f32) -> Element<'_, Message> {
-    let Some(o) = &tab.offen else {
-        return keine_seite(tab);
-    };
-    // Task 25g: Spiegelseite oder Liste (eine im Feld bearbeitete Zeile steht bis
-    // Task 25h in der Liste).
-    let rechts = move || -> Element<'_, Message> {
-        if crate::abschreiben::spiegel_aktiv(tab) && o.editor.is_none() {
-            container(crate::spiegelseite::ansicht(tab, o))
-                .style(stil::foto_feld)
-                .clip(true)
-                .into()
-        } else {
-            crate::abschrift::ansicht(tab, o, skalierung)
-        }
-    };
-    let inhalt = if o.ohne_foto() {
-        row![responsive(move |platz| {
+/// Inhalt eines Bereichs der offenen Seite: das Foto (Canvas), die Abschrift (Spiegelseite oder
+/// Liste) oder der Inspektor. Wo sie stehen, sagt [`crate::anordnung`]. `skalierung` ist der
+/// Skalierungsfaktor des Fensters (für das Mausrad im Foto).
+pub fn bereich<'a>(
+    tab: &'a ProjektTab,
+    o: &'a OffeneSeite,
+    b: Bereich,
+    skalierung: f32,
+) -> Element<'a, Message> {
+    match b {
+        Bereich::Foto => foto_flaeche(tab, o, skalierung),
+        Bereich::Text if o.ohne_foto() => responsive(move |platz| {
             column![
                 crate::ohne_foto::quellenzeile(tab, o, platz.width),
-                container(rechts()).width(Length::Fill).height(Length::Fill),
+                container(abschrift(tab, o, skalierung))
+                    .width(Length::Fill)
+                    .height(Length::Fill),
             ]
             .spacing(RAND)
             .into()
-        })]
-    } else {
-        let promille = foto_promille(tab);
-        let abschrift = container(rechts())
-            .width(Length::FillPortion(1000 - promille))
-            .height(Length::Fill);
-        let teiler = griff(
-            TEILER,
-            TEILER_BREITE,
-            Message::TeilerGreifen,
-            tr!(
-                "Ziehen: mehr Platz für Foto oder Abschrift",
-                "Drag: more room for photo or transcription"
-            ),
-        );
-        row![foto_flaeche(tab, o, skalierung), teiler, abschrift]
-    };
-    // Task 25o: die Fußleiste liegt als obere Schicht unter beiden (ein Klick darauf nimmt der
-    // Spiegelseite den Fokus nicht).
-    let links = stack![
-        container(inhalt.height(Length::Fill))
-            .padding(iced::Padding::new(RAND).bottom(RAND + crate::fussleiste::HOEHE)),
-        column![
-            space().height(Length::Fill),
-            crate::fussleiste::ansicht(tab, o)
-        ],
-    ]
-    .width(Length::Fill)
-    .height(Length::Fill);
-    // Task 27: der Inspektor rechts (in Prüfen immer, in Abschreiben mit Ansicht › Inspektor).
-    let inspektor: Element<'_, Message> = if crate::inspektor::sichtbar(tab) {
-        // Der Griff liegt auf dem Rand der Karte und nimmt keinen Platz weg.
-        let griff = griff(
-            crate::inspektor::GRIFF,
-            8.0,
-            Message::SpalteGreifen,
-            tr!(
-                "Ziehen: rechte Spalte breiter oder schmaler",
-                "Drag: make the right column wider or narrower"
-            ),
-        );
-        container(stack![crate::inspektor::ansicht(tab, o), griff])
-            .padding(
-                iced::Padding::ZERO
-                    .top(RAND)
-                    .bottom(RAND)
-                    .right(INSPEKTOR_ABSTAND),
-            )
-            .into()
-    } else {
-        space().into()
-    };
-    row![links, inspektor].height(Length::Fill).into()
+        })
+        .into(),
+        Bereich::Text => abschrift(tab, o, skalierung),
+        Bereich::Reiter => {
+            responsive(move |platz| crate::inspektor::ansicht(tab, o, platz.width)).into()
+        }
+    }
 }
 
-fn foto_promille(tab: &ProjektTab) -> u16 {
-    (tab.foto_anteil * 1000.0).round() as u16
+/// Task 25g: Spiegelseite oder Liste (eine im Feld bearbeitete Zeile steht bis Task 25h in der
+/// Liste).
+fn abschrift<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite, skalierung: f32) -> Element<'a, Message> {
+    if crate::abschreiben::spiegel_aktiv(tab) && o.editor.is_none() {
+        container(crate::spiegelseite::ansicht(tab, o))
+            .style(stil::foto_feld)
+            .clip(true)
+            .into()
+    } else {
+        crate::abschrift::ansicht(tab, o, skalierung)
+    }
 }
 
 /// Das Foto mit seinen Markierungen, Meldungen und Werkzeugen.
@@ -933,30 +886,10 @@ fn foto_flaeche<'a>(
     }
     container(stack(ebenen))
         .style(stil::foto_feld)
-        .width(Length::FillPortion(foto_promille(tab)))
+        .width(Length::Fill)
         .height(Length::Fill)
         .clip(true)
         .into()
-}
-
-/// Mitte der Fuge zwischen Foto und Abschrift, wenn beide (samt Rändern) `breite` Punkte
-/// breit sind; darunter steht das Blättern.
-pub fn fuge_x(breite: f32, anteil: f32) -> f32 {
-    let promille = (anteil * 1000.0).round();
-    let nutzbar = (breite - 2.0 * RAND - TEILER_BREITE).max(0.0);
-    RAND + nutzbar * promille / 1000.0 + TEILER_BREITE / 2.0
-}
-
-/// Anteil des Fotos, wenn der Zeiger beim Ziehen des Trenners bei `x` im Fenster der
-/// Breite `fenster` steht: zwischen [`FOTO_ANTEIL_MIN`] und [`FOTO_ANTEIL_MAX`]; bei
-/// unsinnigen Werten [`FOTO_ANTEIL`].
-pub fn teiler_anteil(x: f32, fenster: f32) -> f32 {
-    let nutzbar = fenster - 2.0 * RAND - TEILER_BREITE;
-    let a = (x - RAND) / nutzbar;
-    if nutzbar <= 0.0 || !a.is_finite() {
-        return FOTO_ANTEIL;
-    }
-    a.clamp(FOTO_ANTEIL_MIN, FOTO_ANTEIL_MAX)
 }
 
 /// Gemerkter Anteil (Promille, `ProjektAnsicht::foto_promille`) in den Grenzen.
@@ -964,44 +897,8 @@ pub fn teiler_anteil_aus(promille: u16) -> f32 {
     (f32::from(promille) / 1000.0).clamp(FOTO_ANTEIL_MIN, FOTO_ANTEIL_MAX)
 }
 
-/// Ein senkrechter Griff zum Ziehen (Ziehen und Loslassen meldet das Abo der App), etwa der
-/// Trenner zwischen Foto und Abschrift. Das Foto behält dabei seine Ansicht; eingepasst wird
-/// nur auf Wunsch.
-fn griff<'a>(
-    id: iced::widget::Id,
-    breite: f32,
-    greifen: Message,
-    tipp: &'static str,
-) -> Element<'a, Message> {
-    let griff = container(
-        container(space())
-            .width(2)
-            .height(36)
-            .style(|_| container::Style {
-                background: Some(stil::LINIE.into()),
-                border: iced::Border {
-                    radius: 1.0.into(),
-                    ..iced::Border::default()
-                },
-                ..container::Style::default()
-            }),
-    )
-    .width(breite)
-    .height(Length::Fill)
-    .center_x(breite)
-    .center_y(Length::Fill);
-    container(hinweis(
-        mouse_area(griff)
-            .on_press(greifen)
-            .interaction(iced::mouse::Interaction::ResizingHorizontally),
-        tipp,
-    ))
-    .id(id)
-    .into()
-}
-
 /// Ohne offene Seite: „Seite wird geladen …“ oder der Weg zur Seitenübersicht.
-fn keine_seite(tab: &ProjektTab) -> Element<'_, Message> {
+pub(crate) fn keine_seite(tab: &ProjektTab) -> Element<'_, Message> {
     let inhalt: Element<'_, Message> = if tab.oeffnet.is_some() {
         t(tr!("Seite wird geladen …", "Loading page …"))
             .style(stil::text2)

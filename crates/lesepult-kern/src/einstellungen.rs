@@ -1,6 +1,7 @@
 //! Die eigenen Einstellungen der Rust-App (nicht die `einstellungen.json`
 //! der Python-App, die nur gelesen wird, siehe `ort::python_projekte`).
 
+use crate::anordnung::Anordnung;
 use crate::speichern::{sperre_benennen, umbenennen_wiederholt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -107,6 +108,8 @@ pub struct AppEinstellungen {
     pub gekoppelt: bool,
     /// Breite der rechten Spalte in Punkten, wenn sie jemand gezogen hat.
     pub rechte_spalte: Option<u16>,
+    /// Wo Foto, Text und Reiter stehen; `None`: Standardanordnung.
+    pub anordnung: Option<Anordnung>,
     /// Ordner des Nachschlagewerks für alle Projekte.
     pub nachschlagewerk: Option<PathBuf>,
     pub export: BTreeMap<String, Value>,
@@ -136,6 +139,7 @@ impl Default for AppEinstellungen {
             marken: true,
             gekoppelt: true,
             rechte_spalte: None,
+            anordnung: None,
             nachschlagewerk: None,
             export: BTreeMap::new(),
             ansicht: BTreeMap::new(),

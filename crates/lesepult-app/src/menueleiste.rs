@@ -21,7 +21,7 @@ use crate::weitergabe::WeitergabeNachricht;
 /// Kennungen aller eigenen Einträge (Standardeinträge wie „Dienste“ kommen von macOS).
 /// „Beenden“ ist ein eigener Eintrag, damit es wie das Schließen des Fensters erst
 /// speichert und auf das Ergebnis wartet (R38, R41).
-pub const IDS: [&str; 35] = [
+pub const IDS: [&str; 36] = [
     "beenden",
     "einstellungen",
     "oeffnen",
@@ -43,6 +43,7 @@ pub const IDS: [&str; 35] = [
     "markierungen",
     "gekoppelt",
     "einpassen",
+    "standardanordnung",
     "spiegelseite",
     "durchscheinen",
     "unterlage",
@@ -105,6 +106,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "markierungen" => Message::MarkenUmschalten,
         "gekoppelt" => Message::KopplungUmschalten,
         "einpassen" => Message::FotoEinpassen,
+        "standardanordnung" => Message::Anordnung(crate::anordnung::AnordnungNachricht::Standard),
         "spiegelseite" => Message::Spiegel(SpiegelNachricht::Umschalten),
         "durchscheinen" => Message::Spiegel(SpiegelNachricht::Durchscheinen),
         "unterlage" => Message::UnterlageUmschalten,
@@ -404,6 +406,7 @@ mod macos {
             eintrag("markierungen", tr!("Markierungen", "Markers"), None),
             eintrag("gekoppelt", tr!("Gekoppelt", "Linked"), None),
             eintrag("einpassen", tr!("Einpassen", "Fit"), None),
+            eintrag("standardanordnung", crate::anordnung::STANDARD.t(), None),
             // Task 25g: Spiegelseite ↔ Liste, Foto hinter der Spiegelseite.
             eintrag(
                 "spiegelseite",

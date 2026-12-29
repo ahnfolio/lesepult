@@ -6,9 +6,6 @@
 use gestalt::stil;
 use lesepult_app::app::App;
 
-/// Symbol des Fensters (Windows, Linux); unter macOS kommt es aus der App.
-const SYMBOL: &[u8] = include_bytes!("../../../packaging/linux/lesepult.png");
-
 fn main() -> iced::Result {
     // Nur die Fassung nennen, ohne Fenster (die CI prüft damit die Installationsdateien).
     if std::env::args().nth(1).as_deref() == Some("--version") {
@@ -32,30 +29,14 @@ fn main() -> iced::Result {
     }
     #[cfg(windows)]
     laeuft_anzeigen("Lesepult-laeuft\0");
-    let mut programm = iced::application(App::neu, App::update, App::view)
-        .title(App::titel)
+    // Kein `application`: Foto, Text und Reiter können eigene Fenster haben (siehe `anordnung`).
+    let mut programm = iced::daemon(App::starten, App::update, App::ansicht_von)
+        .title(App::titel_von)
         .subscription(App::abo)
         .default_font(stil::SANS)
-        .window(iced::window::Settings {
-            size: iced::Size::new(1440.0, 900.0),
-            // Schmaler wird es nicht: Band und Fußleiste zeigen dann noch jeden Knopf. So passt
-            // auf einem Laptop der Browser daneben (Seiten ohne Foto).
-            min_size: Some(iced::Size::new(640.0, 560.0)),
-            icon: iced::window::icon::from_file_data(SYMBOL, None).ok(),
-            // Gleicher Name wie die `.desktop`-Datei: So findet der Schreibtisch das Symbol.
-            #[cfg(target_os = "linux")]
-            platform_specific: iced::window::settings::PlatformSpecific {
-                application_id: "io.github.joberndo.lesepult".into(),
-                ..Default::default()
-            },
-            ..Default::default()
-        })
         // Die Spiegelseite zeichnet gedrehte und gestauchte Schrift als Umrisse
         // (Task 25g); ohne Kantenglättung wären sie gezackt.
-        .antialiasing(true)
-        // Schließen fragt erst die App (`Message::FensterSchliessen`): sie speichert vorher
-        // und wartet auf das Ergebnis.
-        .exit_on_close_request(false);
+        .antialiasing(true);
     for schrift in stil::SCHRIFTEN {
         programm = programm.font(schrift);
     }

@@ -118,6 +118,8 @@ pub struct ProjektTab {
     pub foto_anteil: f32,
     /// Breite der rechten Spalte ([`crate::inspektor`]).
     pub rechte_spalte: f32,
+    /// Wo Foto, Text und Reiter stehen (gilt für alle Projekte).
+    pub anordnung: lesepult_kern::anordnung::Anordnung,
     /// Foto und Text gekoppelt (Task 23).
     pub gekoppelt: bool,
     /// Felder und Zeilen sind im Foto zu sehen, anfassen lassen sich die Zeilen (Task 25a):
@@ -243,6 +245,7 @@ impl ProjektTab {
             oeffnet: None,
             foto_anteil: crate::pruefen::FOTO_ANTEIL,
             rechte_spalte: crate::inspektor::BREITE,
+            anordnung: Default::default(),
             gekoppelt: true,
             lage: false,
             felder: false,

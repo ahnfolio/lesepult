@@ -24,6 +24,7 @@ macro_rules! kuerzel {
 pub mod abschreiben;
 pub mod abschrift;
 pub mod aktualisierung;
+pub mod anordnung;
 pub mod app;
 pub mod aufbereiten;
 pub mod band;
