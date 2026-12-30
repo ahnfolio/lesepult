@@ -105,6 +105,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "ansicht-abschreiben" => Message::WorkspaceWaehlen(Workspace::Abschreiben),
         "ansicht-pruefen" => Message::WorkspaceWaehlen(Workspace::Pruefen),
         "ansicht-aufbereiten" => Message::WorkspaceWaehlen(Workspace::Aufbereiten),
+        "ansicht-eintragen" => Message::WorkspaceWaehlen(Workspace::Eintragen),
         "markierungen" => Message::MarkenUmschalten,
         "gekoppelt" => Message::KopplungUmschalten,
         "einpassen" => Message::FotoEinpassen,
@@ -401,8 +402,13 @@ mod macos {
             ),
             eintrag(
                 "ansicht-aufbereiten",
-                tr!("Aufbereiten", "Prepare entries"),
+                Workspace::Aufbereiten.name(),
                 Some("CmdOrCtrl+4"),
+            ),
+            eintrag(
+                "ansicht-eintragen",
+                Workspace::Eintragen.name(),
+                Some("CmdOrCtrl+5"),
             ),
         ];
         let schalter = [

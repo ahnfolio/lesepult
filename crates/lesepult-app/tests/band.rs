@@ -46,12 +46,7 @@ const KNOEPFE: &[(&str, &[&str])] = &[
     ),
     (
         "Zusätze",
-        &[
-            "Kurzschrift",
-            "aus Kurzschrift",
-            "Nächste Maschinen-Stelle",
-            "Eintrag hinzufügen",
-        ],
+        &["Kurzschrift", "aus Kurzschrift", "Nächste Maschinen-Stelle"],
     ),
     (
         "Felder und Zeilen",
@@ -968,14 +963,14 @@ fn schmales_fenster_alle_knoepfe_erreichbar() {
 fn stufen_rechnen() {
     let (_d, _a, app) = app_offen();
     let t = app.projekt().unwrap();
-    // Mit allen Zusätzen zugleich verliert bei 1440 px nur eine Gruppe ihre Wörter.
+    // Mit allen Zusätzen zugleich verliert bei 1360 px nur eine Gruppe ihre Wörter.
     let ohne_wort = |breite| -> Vec<_> {
         let mut v = band::stufen_bei(t, breite);
         v.retain(|(_, s)| *s != Stufe::Voll);
         v
     };
-    assert_eq!(ohne_wort(1520.0), []);
-    assert_eq!(ohne_wort(1440.0), [(GruppeArt::Lage, Stufe::Symbole)]);
+    assert_eq!(ohne_wort(1440.0), []);
+    assert_eq!(ohne_wort(1300.0), [(GruppeArt::Lage, Stufe::Symbole)]);
     for breite in [1400.0, 1280.0, 1150.0, 1024.0, 900.0, 800.0, 600.0] {
         assert!(band::breite_bei(t, breite) <= breite, "{breite}");
     }

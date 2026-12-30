@@ -16,7 +16,6 @@ use lesepult_app::zusaetze::ZusatzNachricht;
 use lesepult_app::zusaetze::eintraege::{
     self as ein, Nachricht as E, Ort, Vorgabe, personen_nachziehen, summe_stimmt, zeilen_aus_text,
 };
-use lesepult_app::zusaetze::kontext::Kontext;
 use lesepult_app::zusaetze::uebernehmen::{Teil, Ziel, feldtext};
 use lesepult_kern::schreibmarke::Marke;
 use lesepult_kern::seite::Seite;
@@ -51,6 +50,7 @@ fn e(app: &mut App, n: E) {
 }
 
 fn reiter(app: &mut App) {
+    senden(app, Message::WorkspaceWaehlen(Workspace::Eintragen));
     senden(
         app,
         Message::Inspektor(N::Reiter(InspektorReiter::Zusatz(ZusatzId::Eintraege))),
@@ -198,23 +198,6 @@ fn person_leeres_feld_entfernt_schluessel() {
 fn eintrag_neu_einsortiert() {
     let (_d, _a, mut app, _, _) = app_mit_dickert();
     oeffnen(&mut app, SAM_9001);
-    // Das Werkzeug schickt `Neu`.
-    let t = app.projekt().unwrap();
-    let k = Kontext {
-        projekt: &t.projekt,
-        seite: t.offen.as_ref(),
-        workspace: t.workspace,
-    };
-    let w = t
-        .zusaetze
-        .iter()
-        .find(|z| z.id() == ZusatzId::Eintraege)
-        .unwrap()
-        .werkzeuge(&k);
-    assert!(matches!(
-        w[0].nachricht,
-        Some(Message::Zusatz(ZusatzNachricht::Eintraege(E::Neu)))
-    ));
     // Ohne gewählte Zeile: Meldung, nichts geändert.
     senden(&mut app, Message::ZeileWaehlen(None));
     let vorher = offen(&app).seite.clone();
@@ -285,6 +268,8 @@ fn summen_markiert_abweichung() {
         {"bezug": "1878", "art": "Jahr", "zeile": null, "angegeben": 5, "gezaehlt": 3}
     ]}));
     senden(&mut app, Message::ZeileWaehlen(None));
+    assert!(ui(&app).find("Summen").is_err(), "nur in „Eintragen“");
+    reiter(&mut app);
     let mut u = ui(&app);
     assert!(u.find("Summen").is_ok());
     assert!(u.find("2 ✓").is_ok());
@@ -610,7 +595,7 @@ fn markierten_text_uebernehmen() {
         {"n": 2, "y": 0.2, "text": "tauft, Pathe Hans Probe, Müller"},
     ], "eintraege": []});
     let (_d, mut app) = frei(&seite);
-    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Eintragen));
     let vorher = offen(&app).seite.doc()["zeilen"].clone();
 
     // Ohne Eintrag entsteht einer; der Text steht schon in der Auswahl.
@@ -712,7 +697,7 @@ fn uebernehmen_nur_mit_tasten() {
         {"n": 1, "y": 0.1, "text": "Eva Muster und Hans Probe, Müller"},
     ], "eintraege": []});
     let (_d, mut app) = frei(&seite);
-    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Eintragen));
     let vorher = offen(&app).seite.doc()["zeilen"].clone();
     let k = |app: &mut App| druck(app, Key::Character("k".into()), Modifiers::COMMAND);
 

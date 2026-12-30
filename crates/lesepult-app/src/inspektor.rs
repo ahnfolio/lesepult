@@ -232,9 +232,9 @@ impl InspektorZustand {
 pub fn sichtbar(tab: &ProjektTab) -> bool {
     tab.offen.is_some()
         && match tab.workspace {
-            Workspace::Pruefen => true,
+            Workspace::Pruefen | Workspace::Eintragen => true,
             Workspace::Abschreiben => tab.inspektor_an,
-            Workspace::Seiten | Workspace::Aufbereiten => false,
+            Workspace::Seiten | Workspace::Aufbereiten | Workspace::Fehlt => false,
         }
 }
 
@@ -374,6 +374,14 @@ pub fn reiter(tab: &ProjektTab) -> Vec<Reiter> {
             symbole::ZETTEL,
         )
     };
+    let k = kontext(tab, o);
+    if tab.workspace == Workspace::Eintragen {
+        let eintraege = (tab.zusaetze.iter())
+            .filter(|z| z.id() == ZusatzId::Eintraege)
+            .filter_map(|z| Some((z.id(), z.inspektor(&k)?)))
+            .map(|(id, r)| Reiter::neu(InspektorReiter::Zusatz(id), r.titel, r.symbol));
+        return eintraege.chain([merkzettel]).chain(nachschlagen).collect();
+    }
     let Some(i) = gewaehlte_zeile(o) else {
         let seite = Reiter::neu(InspektorReiter::Seite, tr!("Seite", "Page"), pfad::DOKUMENT);
         return [Some(seite), Some(merkzettel), nachschlagen]
@@ -392,7 +400,6 @@ pub fn reiter(tab: &ProjektTab) -> Vec<Reiter> {
         },
         merkzettel,
     ];
-    let k = kontext(tab, o);
     for z in &tab.zusaetze {
         if let Some(r) = z.inspektor(&k) {
             aus.push(Reiter::neu(
@@ -597,7 +604,12 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite, breite: f32) -> Elem
                 .iter()
                 .find(|z| z.id() == id)
                 .and_then(|z| z.inspektor(&k))
-                .map_or_else(|| space().into(), |r| r.inhalt)
+                .map_or_else(
+                    || space().into(),
+                    |r| {
+                        column![crate::aufbereiten::kurz_in_zeile::ansicht(tab, o), r.inhalt].into()
+                    },
+                )
         }
         None => space().into(),
     };

@@ -725,12 +725,7 @@ fn modus<'a>(ws: Workspace) -> Element<'a, Message> {
         .align_y(Alignment::Center),
     )
     .padding([0, 9])
-    // Nur „Prepare entries“ ist länger; dort steht rechts daneben genug Platz.
-    .width(if ws == Workspace::Aufbereiten && sprache::englisch() {
-        MODUS_BREITE + 34.0
-    } else {
-        MODUS_BREITE
-    })
+    .width(MODUS_BREITE)
     .height(MODUS_HOEHE)
     .style(stil::knopf)
     .on_press(Message::MenueUmschalten(Menue::Workspace));
@@ -745,7 +740,7 @@ pub fn auswahl_ort(ws: Workspace) -> (f32, f32) {
     } else {
         rand + crate::seitenleiste::KNOPF_BREITE + MODUS_ABSTAND
     };
-    let mitte = if ws.mit_seite() {
+    let mitte = if mit_band(ws) {
         GRUPPE_OBEN + ZEILE * REIHEN as f32 / 2.0
     } else {
         HOEHE_SEITEN / 2.0
@@ -753,7 +748,7 @@ pub fn auswahl_ort(ws: Workspace) -> (f32, f32) {
     (x, mitte + MODUS_HOEHE / 2.0 + 3.0)
 }
 
-/// Rückgängig oder Wiederholen in „Aufbereiten“; der Tooltip nennt den Schritt.
+/// Rückgängig oder Wiederholen in der schmalen Leiste; der Tooltip nennt den Schritt.
 fn schritt<'a>(
     zeichen: &'static str,
     name: &'static str,
@@ -772,43 +767,126 @@ fn schritt<'a>(
     hinweis_mit_titel(
         knopf,
         crate::hilfe::mit_taste(name, name),
-        was.unwrap_or(tr!("Noch keine Antwort", "No answer yet")),
+        was.unwrap_or(tr!("Noch nichts geändert", "Nothing changed yet")),
     )
 }
 
-/// Das Band des Tabs; in „Seiten“ eine schmale Leiste nur mit dem Modus.
+/// Hat der Bereich das hohe Band mit den Werkzeugen für den Text?
+fn mit_band(ws: Workspace) -> bool {
+    matches!(ws, Workspace::Abschreiben | Workspace::Pruefen)
+}
+
+/// Ab dieser Breite haben die Knöpfe in „Eintragen“ ein Wort, darunter nur ihr Symbol.
+const EINTRAGEN_WORT_AB: f32 = 1320.0;
+/// Darunter zählt „Fehlende Angaben“ nicht mehr mit, und „Übergeben“ ist kurz.
+const EINTRAGEN_KNAPP: f32 = 1000.0;
+
+/// Knöpfe in der Leiste von „Eintragen“: Eintrag hinzufügen, Übernehmen als.
+fn eintragen_knoepfe<'a>(tab: &ProjektTab, mit_wort: bool) -> Row<'a, Message> {
+    let sperre = if tab.offen.is_none() {
+        Some(ERST_SEITE.t())
+    } else {
+        sperrgrund(tab)
+    };
+    let knopf = |sym, wort: &'static str, tipp: &str, m: Option<Message>| {
+        let farbe = if m.is_some() { stil::TINTE } else { stil::RAND };
+        let mut inhalt = Row::new()
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .push(symbol(sym, 17.0, farbe));
+        if mit_wort {
+            inhalt = inhalt.push(text(wort).size(13).wrapping(text::Wrapping::None));
+        }
+        let b = button(inhalt)
+            .padding([7, 9])
+            .style(stil::flach)
+            .on_press_maybe(m);
+        hinweis_mit_titel(container(b).id(knopf_id(wort)), wort, tipp.to_owned())
+    };
+    let neu = crate::zusaetze::eintraege::nachricht(crate::zusaetze::eintraege::Nachricht::Neu);
+    let als = (tab.offen.as_ref())
+        .and_then(|o| crate::spiegelseite::bearbeiten::menue_uebernehmen(tab, o));
+    let als_tipp = als.as_ref().map_or(ERST_SEITE.t(), |m| m.tipp);
+    let als_m = als.and_then(|m| m.nachricht).map(|_| {
+        Message::Spiegel(SpiegelNachricht::UebernehmenBei(iced::Point::new(
+            24.0, 24.0,
+        )))
+    });
+    Row::new()
+        .spacing(2)
+        .align_y(Alignment::Center)
+        .push(knopf(
+            symbole::EINTRAG_NEU,
+            tr!("Eintrag hinzufügen", "Add entry"),
+            sperre.unwrap_or(crate::zusaetze::eintraege::NEU_TIPP.t()),
+            sperre.is_none().then_some(neu),
+        ))
+        .push(knopf(
+            pfad::STIFT,
+            tr!("Übernehmen als …", "Use as …"),
+            als_tipp,
+            als_m,
+        ))
+}
+
+/// Leiste von „Eintragen“ (und „Fehlende Angaben“) rechts vom Modus.
+fn eintragen_leiste<'a>(tab: &'a ProjektTab, breite: f32) -> Row<'a, Message> {
+    let mut reihe = Row::new()
+        .spacing(MODUS_ABSTAND)
+        .align_y(Alignment::Center)
+        .push(crate::aufbereiten::liste::reiter(
+            tab,
+            breite >= EINTRAGEN_KNAPP,
+        ));
+    if tab.workspace == Workspace::Eintragen {
+        reihe = reihe.push(eintragen_knoepfe(tab, breite >= EINTRAGEN_WORT_AB));
+    }
+    reihe
+}
+
+/// Das Band des Tabs; außer beim Abschreiben und Prüfen eine schmale Leiste.
 pub fn ansicht(tab: &ProjektTab, leiste: bool) -> Element<'_, Message> {
     let ws = tab.workspace;
-    let innen: Element<'_, Message> = if !ws.mit_seite() {
-        let mut reihe = Row::new().spacing(MODUS_ABSTAND).align_y(Alignment::Center);
-        if ws != Workspace::Seiten {
-            reihe = reihe.push(crate::seitenleiste::knopf(leiste));
-        }
-        reihe = reihe.push(modus(ws));
-        if ws == Workspace::Aufbereiten {
-            reihe = reihe
-                .push(space().width(Length::Fill))
-                .push(schritt(
-                    pfad::RUECKGAENGIG,
-                    crate::hilfe::RUECKGAENGIG.t(),
-                    tab.rueckgaengig_text(),
-                    Message::Rueckgaengig,
-                ))
-                .push(schritt(
-                    pfad::WIEDERHOLEN,
-                    crate::hilfe::WIEDERHOLEN.t(),
-                    tab.wiederholen_text(),
-                    Message::Wiederholen,
-                ))
-                .push(crate::aufbereiten::uebergeben::knopf());
-        }
-        container(reihe)
-            .padding([0.0, BAND_RAND + GRUPPE_RAND])
-            .height(HOEHE_SEITEN)
-            .width(Length::Fill)
-            .align_y(Alignment::Center)
-            .style(stil::grund_hell)
-            .into()
+    let innen: Element<'_, Message> = if !mit_band(ws) {
+        container(responsive(move |platz| {
+            let mut reihe = Row::new().spacing(MODUS_ABSTAND).align_y(Alignment::Center);
+            if ws != Workspace::Seiten {
+                reihe = reihe.push(crate::seitenleiste::knopf(leiste));
+            }
+            reihe = reihe.push(modus(ws));
+            let eintragen = ws.punkt() == Workspace::Eintragen;
+            if eintragen {
+                reihe = reihe.push(eintragen_leiste(tab, platz.width));
+            }
+            if eintragen || ws == Workspace::Aufbereiten {
+                reihe = reihe
+                    .push(space().width(Length::Fill))
+                    .push(schritt(
+                        pfad::RUECKGAENGIG,
+                        crate::hilfe::RUECKGAENGIG.t(),
+                        tab.rueckgaengig_text(),
+                        Message::Rueckgaengig,
+                    ))
+                    .push(schritt(
+                        pfad::WIEDERHOLEN,
+                        crate::hilfe::WIEDERHOLEN.t(),
+                        tab.wiederholen_text(),
+                        Message::Wiederholen,
+                    ));
+            }
+            if eintragen {
+                reihe = reihe.push(crate::aufbereiten::uebergeben::knopf(
+                    platz.width < EINTRAGEN_WORT_AB,
+                ));
+            }
+            container(reihe).center_y(Length::Fill).into()
+        }))
+        .padding([0.0, BAND_RAND + GRUPPE_RAND])
+        .height(HOEHE_SEITEN)
+        .width(Length::Fill)
+        .align_y(Alignment::Center)
+        .style(stil::grund_hell)
+        .into()
     } else {
         let inhalt = responsive(move |platz| {
             let gruppen = gruppen(tab);

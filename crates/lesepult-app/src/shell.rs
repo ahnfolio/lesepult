@@ -76,11 +76,13 @@ pub fn workspace<'a>(app: &'a App, p: &'a ProjektTab) -> Element<'a, Message> {
     let skalierung = app.skalierung;
     match p.workspace {
         Workspace::Seiten => seiten::ansicht(p, &app.bilder),
-        Workspace::Pruefen | Workspace::Abschreiben => {
+        Workspace::Pruefen | Workspace::Abschreiben | Workspace::Eintragen => {
             let fenster = app.fenster.unwrap_or(iced::Size::new(1440.0, 900.0));
             crate::anordnung::ansicht(p, &app.lage, fenster, skalierung)
         }
-        Workspace::Aufbereiten => crate::aufbereiten::liste::ansicht(p, skalierung),
+        Workspace::Aufbereiten | Workspace::Fehlt => {
+            crate::aufbereiten::liste::ansicht(p, skalierung)
+        }
     }
 }
 
@@ -211,7 +213,7 @@ pub fn menue_overlay(app: &App, menue: Menue) -> Element<'_, Message> {
                     ws.kuerzel(),
                     offen.then_some(Message::WorkspaceWaehlen(ws)),
                     Some(ws.pfad()),
-                    als_auswahl && projekt.map(|p| p.workspace) == Some(ws),
+                    als_auswahl && projekt.is_some_and(|p| p.workspace.punkt() == ws),
                 ))
             })
     };
@@ -449,10 +451,6 @@ pub fn dialog<'a>(app: &'a App, d: &'a Dialog) -> Element<'a, Message> {
         Dialog::Uebergabe => app
             .projekt()
             .map_or_else(|| space().into(), crate::aufbereiten::uebergeben::dialog),
-        Dialog::Vorauswahl => app.projekt().map_or_else(
-            || space().into(),
-            |t| crate::aufbereiten::regeln::dialog(&t.aufbereiten),
-        ),
         Dialog::Konflikt { tab, bestaetigen } => konflikt::dialog(app, *tab, *bestaetigen),
         Dialog::NichtGespeichert { was, fehler } => {
             speicherdienst::nicht_gespeichert_dialog(app, was, fehler)
@@ -462,6 +460,9 @@ pub fn dialog<'a>(app: &'a App, d: &'a Dialog) -> Element<'a, Message> {
         Dialog::FeldLoeschen { .. } => crate::felder_werkzeug::loesch_dialog(),
         Dialog::Ersetzen { frage, .. } => crate::suche::rueckfrage(frage),
         Dialog::Export(e) => crate::export::dialog(app, e),
+        Dialog::KiListe => app
+            .projekt()
+            .map_or_else(|| space().into(), crate::ki_liste::dialog),
         Dialog::Merkzettel => app
             .projekt()
             .map_or_else(|| space().into(), crate::merkzettel::dialog),

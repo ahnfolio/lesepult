@@ -258,11 +258,10 @@ fn reiter_der_zusaetze() {
     senden(&mut app, Message::ZeileWaehlen(Some(2)));
     let t = titel(&app);
     assert_eq!(&t[..2], ["Unsicher", "Merkzettel"]);
-    assert!(t.contains(&"Einträge".to_string()), "{t:?}");
+    assert!(!t.contains(&"Einträge".to_string()), "{t:?}");
     assert!(t.contains(&"Kurzschrift".to_string()), "{t:?}");
     {
         let mut u = ui(&app);
-        assert!(u.find("Einträge").is_ok());
         assert!(u.find("Kurzschrift").is_ok());
     }
     // Ein Reiter eines Zusatzes lässt sich wählen.

@@ -589,10 +589,10 @@ fn eintraege_lassen_sich_je_projekt_einschalten() {
     );
     assert_eq!(gelesen()["eigenes"], 1);
 
-    // Ausgeschaltet verschwindet auch „Aufbereiten“, wenn man gerade dort ist.
+    // Ausgeschaltet verschwindet auch „Eintragen“, wenn man gerade dort ist.
     senden(
         &mut app,
-        Message::WorkspaceWaehlen(app::Workspace::Aufbereiten),
+        Message::WorkspaceWaehlen(app::Workspace::Eintragen),
     );
     senden(&mut app, Message::EintraegeSchalten(false));
     assert!(!da(&app));

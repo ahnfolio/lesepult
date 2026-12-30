@@ -21,6 +21,7 @@ fn main() -> iced::Result {
             einstellungen,
             heim: dirs::home_dir(),
             arbeit_wurzel,
+            programm: Default::default(),
         };
         if let Err(e) = lesepult_app::mcp::dienen(&q, std::io::stdin().lock(), std::io::stdout()) {
             eprintln!("Lesepult: {e}");

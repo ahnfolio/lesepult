@@ -24,7 +24,7 @@ use lesepult_kern::schreibmarke::{self as kern, Auswahl, Marke, zeilen_laenge};
 use lesepult_kern::zeilen_bearbeiten::{Lage, zeilenhoehe};
 use lesepult_kern::zeilenmodell::FormatArt;
 
-use crate::app::{App, Message, Workspace};
+use crate::app::{App, Message};
 use crate::projekt::ProjektTab;
 use crate::pruefen::OffeneSeite;
 use crate::spiegelseite::Schreibmarke;
@@ -44,9 +44,9 @@ pub enum AbschreibenNachricht {
     Unsicher,
 }
 
-/// Zeigt dieser Tab die Spiegelseite? In Abschreiben immer, in Prüfen nach Wahl.
+/// Zeigt dieser Tab die Spiegelseite? In Prüfen nach Wahl, sonst immer.
 pub fn spiegel_aktiv(tab: &ProjektTab) -> bool {
-    tab.workspace == Workspace::Abschreiben || tab.spiegel
+    tab.workspace.mit_marke() || tab.spiegel
 }
 
 /// Die Schreibmarke beim Öffnen: am Ende der ersten Zeile mit Text, sonst auf der ersten
@@ -167,11 +167,11 @@ impl App {
         task
     }
 
-    /// Die Zeile der Marke (für „Foto folgt“): nur in Abschreiben.
+    /// Die Zeile der Marke (für „Foto folgt“): nicht in Prüfen.
     pub(crate) fn abschreiben_stand(&self) -> Option<(String, Option<usize>)> {
         let t = self.projekt()?;
         let o = t.offen.as_ref()?;
-        (t.workspace == Workspace::Abschreiben).then(|| (o.rel.clone(), o.auswahl))
+        t.workspace.mit_marke().then(|| (o.rel.clone(), o.auswahl))
     }
 
     /// Setzt die Startmarke der offenen Seite des Tabs `tab`, wenn dort Abschreiben ist und
@@ -180,7 +180,7 @@ impl App {
         let Some(t) = self.tab_mit_id(tab) else {
             return Task::none();
         };
-        if t.workspace != Workspace::Abschreiben {
+        if !t.workspace.mit_marke() {
             return Task::none();
         }
         let Some(o) = t.offen.as_mut() else {

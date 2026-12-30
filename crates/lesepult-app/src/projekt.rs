@@ -142,6 +142,8 @@ pub struct ProjektTab {
     pub unterlage_ausblenden: bool,
     /// Task 27: Werkzeug „Inspektor“ in Abschreiben (in Prüfen steht er immer da).
     pub inspektor_an: bool,
+    /// Steht in „Eintragen“ das Foto neben dem Text?
+    pub eintragen_foto: bool,
     /// Task 27: „Quelltext“ im Reiter Notiz offen (je Projekt gemerkt).
     pub quelltext_offen: bool,
     /// Task 27: „n zu prüfen“ öffnet diese Seite; nach dem Laden die erste Stelle wählen.
@@ -156,6 +158,7 @@ pub struct ProjektTab {
     /// Task 32: Nachschlagewerk (Ebenen, Karte, Schreiber).
     pub nachschlagen: crate::nachschlagen::Nachschlagen,
     pub merkzettel: crate::merkzettel::Merkzettel,
+    pub ki_liste: crate::ki_liste::KiListe,
     /// Die Erkennung „Felder und Zeilen aus dem Foto“ (austauschbar für Tests).
     pub erkenner: Erkenner,
     /// Seiten als Karten mit Vorschaubild statt als Kacheln.
@@ -255,11 +258,13 @@ impl ProjektTab {
             durchscheinen: false,
             unterlage_ausblenden: true,
             inspektor_an: false,
+            eintragen_foto: true,
             quelltext_offen: false,
             stelle_nach_oeffnen: None,
             suche: crate::suche::Suche::default(),
             nachschlagen: Default::default(),
             merkzettel: Default::default(),
+            ki_liste: Default::default(),
             zeile_nach_oeffnen: None,
             eintrag_nach_oeffnen: None,
             erkenner: standard_erkenner(),
@@ -326,7 +331,7 @@ impl ProjektTab {
                 }
             }
         }
-        if !Workspace::fuer(self).contains(&self.workspace) {
+        if !Workspace::gibt_es(self, self.workspace) {
             self.workspace = Workspace::Seiten;
         }
         Task::batch(starten)
@@ -588,7 +593,9 @@ impl ProjektTab {
         };
         // Task 26: Wer in Abschreiben ist (Bild↑/↓), bleibt dort, auch über den
         // aufgeschobenen Wechsel nach dem Speichern hinweg.
-        self.workspace = if seite_leer(seite) || self.workspace == Workspace::Abschreiben {
+        self.workspace = if self.workspace == Workspace::Eintragen {
+            Workspace::Eintragen
+        } else if seite_leer(seite) || self.workspace == Workspace::Abschreiben {
             Workspace::Abschreiben
         } else {
             Workspace::Pruefen
@@ -737,7 +744,7 @@ impl ProjektTab {
 
     /// Text für „Rückgängig: …“ der offenen Seite; `None` = nichts rückgängig zu machen.
     pub fn rueckgaengig_text(&self) -> Option<&str> {
-        if self.workspace == Workspace::Aufbereiten {
+        if self.workspace.ist_liste() {
             return self.aufbereiten.rueckgaengig_text();
         }
         self.offen.as_ref()?.verlauf.rueckgaengig_text()
@@ -745,7 +752,7 @@ impl ProjektTab {
 
     /// Text für „Wiederholen: …“; `None` = nichts zu wiederholen.
     pub fn wiederholen_text(&self) -> Option<&str> {
-        if self.workspace == Workspace::Aufbereiten {
+        if self.workspace.ist_liste() {
             return self.aufbereiten.wiederholen_text();
         }
         self.offen.as_ref()?.verlauf.wiederholen_text()

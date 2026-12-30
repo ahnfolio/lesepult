@@ -2,12 +2,16 @@
 //! eine Bedeutung an allen Stellen; eine einzelne Stelle kann davon abweichen.
 
 use super::PersonOrt;
+use super::antworten::GemeintFeld;
 use super::fassung::Aufbereitet;
 use super::gemeint::{Gemeint, Grund, Sicherheit, wie_geschrieben};
 use super::geschrieben::{Angabe, Herkunft};
-use super::regelwerk::{KurzArt, Regelwerk, mitgeliefert};
+use super::regelwerk::{KurzArt, Regelwerk};
+use crate::auszeichnung::ohne_auszeichnung;
+use crate::kurzschrift::text_verdeckt;
+use crate::seite::Seite;
 use regex::Regex;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
 /// Ein Wort, mit dem Punkt dahinter. „Joh.Gg.“ sind zwei.
@@ -48,9 +52,9 @@ pub fn ausschreiben<'a>(text: &str, bedeutung: impl Fn(&str) -> Option<&'a str>)
 
 /// Die Bedeutung, wenn es genau eine gibt.
 fn eindeutig<'a>(regeln: &'a Regelwerk, art: KurzArt, wort: &str) -> Option<&'a str> {
-    match regeln.kurz(art).get(wort)?.as_slice() {
-        [eine] => Some(eine),
-        _ => None,
+    match regeln.bedeutungen(art, wort).map(Vec::as_slice) {
+        Some([eine]) => Some(eine),
+        _ => regeln.ki_gilt(art, wort).map(|k| k.wert.as_str()),
     }
 }
 
@@ -96,8 +100,8 @@ pub fn bedeutung_aus(
 /// unbekannt).
 pub fn mehrdeutig(text: &str, art: KurzArt, regeln: &Regelwerk) -> Vec<(String, Vec<String>)> {
     woerter(text)
-        .filter_map(|w| match regeln.kurz(art).get(w) {
-            Some(b) if b.len() == 1 => None,
+        .filter(|w| eindeutig(regeln, art, w).is_none())
+        .filter_map(|w| match regeln.bedeutungen(art, w) {
             Some(b) => Some((w.to_owned(), b.clone())),
             None => ist_abgekuerzt(w).then(|| (w.to_owned(), Vec::new())),
         })
@@ -113,9 +117,17 @@ fn voll(a: &Angabe, art: KurzArt, regeln: &Regelwerk, g: Gemeint) -> Gemeint {
     if voll == a.text {
         return g;
     }
+    let ki = woerter(&a.text).find_map(|w| regeln.ki_gilt(art, w));
+    let grund = match ki {
+        Some(k) => Grund::Ki {
+            text: k.grund.clone(),
+            statt: Box::new(Grund::Offen(format!("Abkürzung „{}“ offen", k.kurz))),
+        },
+        None => Grund::Abkuerzung,
+    };
     Gemeint {
         wert: Some(voll),
-        grund: Grund::Abkuerzung,
+        grund,
         ..g
     }
 }
@@ -173,10 +185,21 @@ pub enum Festgelegt {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KurzStelle {
     pub ort: PersonOrt,
+    /// Welche Angabe es ist.
+    pub feld: GemeintFeld,
     /// Die ganze Angabe („Joh. Gg.“).
     pub geschrieben: String,
     /// Nur an dieser Stelle festgelegt: was hier gemeint ist.
     pub hier: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KurzZeilenstelle {
+    pub rel: String,
+    /// Nummer der Zeile.
+    pub zeile: i64,
+    /// Die Zeile, bei Spalten nur die mit der Abkürzung.
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,7 +209,10 @@ pub struct Abkuerzung {
     /// Was sie heißt; mehrere oder keine: noch nicht festgelegt.
     pub heisst: Vec<String>,
     pub festgelegt: Festgelegt,
+    /// Angaben in Einträgen.
     pub stellen: Vec<KurzStelle>,
+    /// Zeilen der Abschrift, deren Einträge sie nicht enthalten.
+    pub zeilen: Vec<KurzZeilenstelle>,
 }
 
 /// Alle Angaben, in denen Abkürzungen gelten, mit dem, was gemeint ist. Was unsicher gelesen ist,
@@ -214,9 +240,10 @@ fn angaben<'a>(
         })
 }
 
-fn stelle(ort: &PersonOrt, a: &Angabe, g: &Gemeint) -> KurzStelle {
+fn stelle(ort: &PersonOrt, art: KurzArt, a: &Angabe, g: &Gemeint) -> KurzStelle {
     KurzStelle {
         ort: ort.clone(),
+        feld: art.feld(),
         geschrieben: a.text.clone(),
         hier: (g.grund == Grund::Nutzer).then(|| g.wert.clone().unwrap_or_else(|| a.text.clone())),
     }
@@ -225,58 +252,171 @@ fn stelle(ort: &PersonOrt, a: &Angabe, g: &Gemeint) -> KurzStelle {
 /// Alle Stellen mit `kurz`, auch wenn es noch keine Abkürzung ist.
 pub fn stellen_mit(eintraege: &[Aufbereitet], art: KurzArt, kurz: &str) -> Vec<KurzStelle> {
     angaben(eintraege.iter())
-        .filter(|(x, _, a, _)| *x == art && enthaelt(&a.text, kurz))
-        .map(|(_, ort, a, g)| stelle(ort, a, g))
+        .filter(|(x, _, a, _)| (*x == art || art == KurzArt::Text) && enthaelt(&a.text, kurz))
+        .map(|(art, ort, a, g)| stelle(ort, art, a, g))
         .collect()
 }
 
-/// Alle Abkürzungen, die vorkommen, und alle im Projekt festgelegten.
+/// Die Abschrift aller Seiten in Stücken: je Zeile und Spalte eines, ohne Auszeichnung,
+/// Kurzschrift und unsichere Stellen.
+fn stuecke<'a>(
+    bestand: impl Iterator<Item = (&'a String, &'a Seite)>,
+) -> Vec<(&'a str, i64, String)> {
+    static OFFEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[\?[^\]]*\]|⟨[^⟩]*⟩").unwrap());
+    let mut aus = Vec::new();
+    for (rel, s) in bestand {
+        for z in (0..s.zeilen_anzahl()).filter_map(|i| s.zeile(i)) {
+            let Some(n) = z.get("n").and_then(serde_json::Value::as_i64) else {
+                continue;
+            };
+            let text = text_verdeckt(z);
+            for spalte in OFFEN.replace_all(&text, "…").split('\t') {
+                let t = ohne_auszeichnung(spalte);
+                if !t.is_empty() {
+                    aus.push((rel.as_str(), n, t));
+                }
+            }
+        }
+    }
+    aus
+}
+
+/// Sieht das Wort `m` in `text` nach einer Abkürzung aus und nicht nach einem Satzende?
+fn mitten_im_satz(text: &str, m: &regex::Match<'_>) -> bool {
+    if !ist_abgekuerzt(m.as_str()) || m.as_str().starts_with(|c: char| c.is_numeric()) {
+        return false;
+    }
+    match text[m.end()..].trim_start().chars().next() {
+        None => false,
+        Some(c) if c.is_uppercase() => m.as_str().chars().count() <= 7,
+        Some(c) => c.is_alphanumeric() || ",;:)&".contains(c),
+    }
+}
+
+/// Alle Zeilen der Abschrift, in denen `kurz` steht.
+pub fn zeilen_mit(bestand: &BTreeMap<String, Seite>, kurz: &str) -> Vec<KurzZeilenstelle> {
+    let mut aus: Vec<KurzZeilenstelle> = Vec::new();
+    for (rel, zeile, text) in stuecke(bestand.iter()) {
+        let schon = aus.last().is_some_and(|z| z.rel == rel && z.zeile == zeile);
+        if !schon && enthaelt(&text, kurz) {
+            aus.push(KurzZeilenstelle {
+                rel: rel.to_owned(),
+                zeile,
+                text,
+            });
+        }
+    }
+    aus
+}
+
+/// Alle Abkürzungen, die in Einträgen oder in der Abschrift `bestand` vorkommen, und alle im
+/// Projekt festgelegten.
 pub fn sammeln<'a>(
-    eintraege: impl Iterator<Item = &'a Aufbereitet>,
+    eintraege: impl Iterator<Item = &'a Aufbereitet> + Clone,
+    bestand: impl Iterator<Item = (&'a String, &'a Seite)>,
     regeln: &Regelwerk,
 ) -> Vec<Abkuerzung> {
-    let mut stellen: BTreeMap<(KurzArt, &str), Vec<KurzStelle>> = BTreeMap::new();
+    type Orte = (Vec<KurzStelle>, Vec<KurzZeilenstelle>);
+    let mut funde: BTreeMap<(KurzArt, String), Orte> = BTreeMap::new();
+    let zeilen: HashMap<_, _> = (eintraege.clone())
+        .map(|e| (&e.geschrieben.ort, &e.geschrieben.zeilen))
+        .collect();
+    // Zeilen, zu denen es das Wort schon in einem Eintrag gibt.
+    let mut belegt: HashSet<(&str, i64, &str)> = HashSet::new();
     for (art, ort, a, g) in angaben(eintraege) {
         for w in woerter(&a.text) {
-            if !regeln.kurz(art).contains_key(w) && !ist_abgekuerzt(w) {
+            if regeln.bedeutungen(art, w).is_none() && !ist_abgekuerzt(w) {
                 continue;
             }
-            let v = stellen.entry((art, w)).or_default();
+            for n in zeilen.get(&ort.eintrag).into_iter().copied().flatten() {
+                belegt.insert((&ort.eintrag.rel, *n, w));
+            }
+            let v = &mut funde
+                .entry((regeln.quelle(art, w), w.to_owned()))
+                .or_default()
+                .0;
             // „Joh. Joh.“ ist eine Stelle.
-            if v.last().is_none_or(|s| s.ort != *ort) {
-                v.push(stelle(ort, a, g));
+            if v.last()
+                .is_none_or(|s| s.ort != *ort || s.feld != art.feld())
+            {
+                v.push(stelle(ort, art, a, g));
             }
         }
     }
-    let eigen = |art, kurz: &str, b: &[String]| b.len() == 1 && !mitgeliefert(art, kurz).eq(b);
+
+    let stuecke = stuecke(bestand);
+    // Was auch ohne Punkt vorkommt, ist ein ganzes Wort am Ende eines Satzes.
+    let ganz: HashSet<String> = (stuecke.iter())
+        .flat_map(|(_, _, t)| woerter(t))
+        .filter(|w| !w.ends_with('.'))
+        .map(str::to_lowercase)
+        .collect();
+    let unbekannt: HashSet<&str> = (stuecke.iter())
+        .flat_map(|(_, _, t)| {
+            WORT.find_iter(t)
+                .filter(|m| mitten_im_satz(t, m))
+                .map(|m| m.as_str())
+        })
+        .filter(|w| !ganz.contains(&w.trim_end_matches('.').to_lowercase()))
+        .collect();
+    let art_im_text = |w: &str, funde: &BTreeMap<(KurzArt, String), Orte>| {
+        let geregelt = |a: &KurzArt| regeln.eigene(*a, w);
+        let bekannt = |a: &KurzArt| regeln.kurz(*a).contains_key(w);
+        let gefunden = |a: &KurzArt| funde.contains_key(&(*a, w.to_owned()));
+        let alle = || KurzArt::ALLE.into_iter();
+        (alle().find(geregelt))
+            .or_else(|| alle().find(bekannt))
+            .or_else(|| alle().find(gefunden))
+            .or_else(|| unbekannt.contains(w).then_some(KurzArt::Text))
+    };
+    for (rel, n, text) in &stuecke {
+        for w in woerter(text) {
+            if belegt.contains(&(*rel, *n, w)) {
+                continue;
+            }
+            let Some(art) = art_im_text(w, &funde) else {
+                continue;
+            };
+            let v = &mut funde.entry((art, w.to_owned())).or_default().1;
+            if v.last().is_none_or(|z| z.rel != *rel || z.zeile != *n) {
+                v.push(KurzZeilenstelle {
+                    rel: (*rel).to_owned(),
+                    zeile: *n,
+                    text: text.clone(),
+                });
+            }
+        }
+    }
+
     for art in KurzArt::ALLE {
-        for (kurz, b) in regeln.kurz(art) {
-            if eigen(art, kurz, b) {
-                stellen.entry((art, kurz)).or_default();
+        for kurz in regeln.kurz(art).keys() {
+            if regeln.eigene(art, kurz) {
+                funde.entry((art, kurz.clone())).or_default();
             }
         }
     }
-    stellen
+    funde
         .into_iter()
-        .map(|((art, kurz), stellen)| {
-            let heisst = regeln.kurz(art).get(kurz).cloned().unwrap_or_default();
+        .map(|((art, kurz), (stellen, zeilen))| {
+            let heisst = regeln.kurz(art).get(&kurz).cloned().unwrap_or_default();
             let festgelegt = if heisst.len() != 1 {
-                if stellen.iter().all(|s| s.hier.is_some()) {
+                if zeilen.is_empty() && stellen.iter().all(|s| s.hier.is_some()) {
                     Festgelegt::Einzeln
                 } else {
                     Festgelegt::Offen
                 }
-            } else if eigen(art, kurz, &heisst) {
+            } else if regeln.eigene(art, &kurz) {
                 Festgelegt::Projekt
             } else {
                 Festgelegt::Mitgeliefert
             };
             Abkuerzung {
                 art,
-                kurz: kurz.to_owned(),
+                kurz,
                 heisst,
                 festgelegt,
                 stellen,
+                zeilen,
             }
         })
         .collect()

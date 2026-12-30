@@ -3,6 +3,7 @@
 use super::EintragOrt;
 use super::antworten::{Antwort, AntwortArt};
 use super::geschrieben::{Angabe, Herkunft, ist_wiederholung};
+use super::vorschlaege::Vorschlag;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sicherheit {
@@ -28,6 +29,11 @@ pub enum Grund {
     },
     /// Ein Mensch hat entschieden.
     Nutzer,
+    /// Die KI war sicher; es gilt, bis ein Mensch es prüft. `statt`: was die Regeln sagten.
+    Ki {
+        text: String,
+        statt: Box<Grund>,
+    },
     /// Noch offen, mit dem, was fehlt.
     Offen(String),
     /// Kurzschrift, die noch kein Mensch gelesen hat.
@@ -35,6 +41,18 @@ pub enum Grund {
 }
 
 impl Grund {
+    pub fn von_ki(&self) -> bool {
+        matches!(self, Grund::Ki { .. })
+    }
+
+    /// Was ohne die KI gälte.
+    pub fn der_regeln(&self) -> &Grund {
+        match self {
+            Grund::Ki { statt, .. } => statt,
+            g => g,
+        }
+    }
+
     pub fn als_text(&self) -> String {
         match self {
             Grund::WieGeschrieben => "wie geschrieben".into(),
@@ -47,6 +65,7 @@ impl Grund {
             Grund::WeiblicheForm => "weibliche Form".into(),
             Grund::VomVater => "Nachname des Vaters".into(),
             Grund::Vermutung { text, .. } | Grund::Offen(text) => text.clone(),
+            Grund::Ki { text, .. } => format!("KI, ungeprüft: {text}"),
             Grund::Nutzer => "von euch entschieden".into(),
             Grund::Ungelesen => "Kurzschrift, noch nicht gelesen".into(),
         }
@@ -145,5 +164,29 @@ pub fn antwort_anwenden(g: Gemeint, geschrieben: &Angabe, a: Option<&Antwort>) -
         vermutet,
         namenshilfe: a.namenshilfe || g.namenshilfe,
         ..Gemeint::klar(wert, Grund::Nutzer)
+    }
+}
+
+/// Lässt gelten, was die KI sicher eingetragen hat, wo sonst jemand gefragt würde. Was ein Mensch
+/// gesagt hat, bleibt, auch wenn sich die Abschrift seither geändert hat; Kurzschrift liest nur er.
+pub fn ki_anwenden(g: Gemeint, v: Option<&Vorschlag>) -> Gemeint {
+    let Some(v) = v.filter(|v| v.sicher) else {
+        return g;
+    };
+    let offen = g.sicherheit == Sicherheit::Fragen || g.wert.is_none();
+    if !offen || g.alte_antwort.is_some() || matches!(g.grund, Grund::Nutzer | Grund::Ungelesen) {
+        return g;
+    }
+    Gemeint {
+        unsicher: g.unsicher,
+        vermutet: g.vermutet,
+        namenshilfe: g.namenshilfe,
+        ..Gemeint::klar(
+            &v.wert,
+            Grund::Ki {
+                text: v.grund.clone(),
+                statt: Box::new(g.grund),
+            },
+        )
     }
 }

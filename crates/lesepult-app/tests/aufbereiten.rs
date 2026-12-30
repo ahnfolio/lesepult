@@ -10,6 +10,7 @@ use lesepult_app::app::{App, Message, Workspace};
 use lesepult_app::aufbereiten::abkuerzungen::{Eigenes, Filter, KurzNachricht as K, KurzZeile};
 use lesepult_app::aufbereiten::fragen::{Wahl, Zeile};
 use lesepult_app::aufbereiten::{Ansicht, AufbereitenNachricht as N, Taste, Umfang};
+use lesepult_app::ki_liste::KiNachricht;
 use lesepult_kern::aufbereiten::EintragOrt;
 use lesepult_kern::aufbereiten::abkuerzungen::Festgelegt;
 use lesepult_kern::aufbereiten::regelwerk::KurzArt;
@@ -192,13 +193,15 @@ fn meldung(app: &App) -> String {
 }
 
 #[test]
-fn bereich_nur_mit_zusatz_eintraege() {
+fn eintragen_nur_mit_zusatz_eintraege() {
     let p = oeffnen_mit(&[]);
-    assert_eq!(p.app.projekt().unwrap().workspace, Workspace::Seiten);
-    assert!(!Workspace::fuer(p.app.projekt().unwrap()).contains(&Workspace::Aufbereiten));
+    // Abkürzungen gibt es auch ohne Einträge.
+    let fuer = |p: &Probe| Workspace::fuer(p.app.projekt().unwrap());
+    assert!(fuer(&p).contains(&Workspace::Aufbereiten));
+    assert!(!fuer(&p).contains(&Workspace::Eintragen));
     let p = oeffnen();
     assert_eq!(p.app.projekt().unwrap().workspace, Workspace::Aufbereiten);
-    assert!(Workspace::fuer(p.app.projekt().unwrap()).contains(&Workspace::Aufbereiten));
+    assert!(fuer(&p).contains(&Workspace::Eintragen));
 }
 
 #[test]
@@ -626,7 +629,7 @@ fn tabelle_beantwortet_per_klick() {
         "Haus 114?",
         "Eine Taufe der Familie nennt 114",
         "Was die Hausgeschichte braucht, aber nicht in der Quelle steht.",
-        "Unsicher Gelesenes klärst du in „Prüfen“, hier kommt es nicht vor.",
+        "Unsicher Gelesenes klärst du in „Prüfen“, wer dieselbe Person ist, in der Hausgeschichte.",
     ] {
         assert!(sichtbar(&p.app, text), "„{text}“ fehlt");
     }
@@ -651,7 +654,7 @@ fn rechts_steht_warum() {
         assert!(sichtbar(&p.app, text), "„{text}“ fehlt");
     }
     klick(&mut p.app, "Seite öffnen");
-    assert_eq!(p.app.projekt().unwrap().workspace, Workspace::Pruefen);
+    assert_eq!(p.app.projekt().unwrap().workspace, Workspace::Eintragen);
 }
 
 #[test]
@@ -1205,4 +1208,100 @@ fn eigene_art_mit_gebaeuden() {
     let n = ArtenNachricht::Gespeichert(tab, Ok(Box::new(arten)));
     senden(&mut p.app, Message::Eintragsarten(n));
     assert_eq!(zahl(&p), 5);
+}
+
+// ---------- Fenster „Von der KI“ ----------
+
+fn ki_posten(p: &Probe) -> Vec<(bool, String)> {
+    lesepult_app::ki_liste::posten(p.app.projekt().unwrap())
+        .into_iter()
+        .map(|x| (x.unsicher, x.text))
+        .collect()
+}
+
+fn ki_waehlen(p: &mut Probe, teil: &str, n: fn(String) -> KiNachricht) {
+    let alle = lesepult_app::ki_liste::posten(p.app.projekt().unwrap());
+    let x = alle.into_iter().find(|x| x.text.contains(teil));
+    let s = x.unwrap_or_else(|| panic!("„{teil}“ fehlt")).schluessel;
+    senden(&mut p.app, Message::KiListe(n(s)));
+}
+
+/// Eine sichere und eine unsichere Antwort und zwei Einträge der KI auf verschiedenen Seiten.
+fn mit_ki_liste() -> Probe {
+    let mut sicher = ki_johannes("Joh.");
+    sicher["sicher"] = json!(true);
+    let haus = json!({"eintrag": "e-1", "feld": "hausnummer", "wert": "115",
+        "grund": "Nachbar von 114.", "geschrieben": ""});
+    let mut p = mit_ki(json!([haus, sicher]));
+    let rel = "VI/SAM_9003.json";
+    let mut s = p.datei(rel);
+    s["eintraege"][0]["ki"] = json!({"programm": "Claude"});
+    s["eintraege"][0]["personen"][0]["von_ki"] = json!(["vorname", "name"]);
+    schreiben(&p.daten, rel, &s);
+    p.neu_oeffnen();
+    p
+}
+
+#[test]
+fn liste_der_ki_unsicheres_zuerst() {
+    let mut p = mit_ki_liste();
+    let soll = [
+        (true, "Hausnummer: 115"),
+        (false, "Vorname: Joh. → Johannes"),
+        (false, "Vater: Gg. Ahorner"),
+    ];
+    assert_eq!(ki_posten(&p), soll.map(|(u, t)| (u, t.to_owned())));
+    // Was gilt, fehlt nicht mehr; das Unsichere schon.
+    p.fehlt();
+    assert_eq!(p.zeilen()[0].punkte[0].text, "Haus 115?");
+    senden(&mut p.app, Message::KiListe(KiNachricht::Zeigen(true)));
+    for t in [
+        "KI, unsicher",
+        "KI, ungeprüft",
+        "Nachbar von 114.",
+        "Stimmt nicht",
+    ] {
+        assert!(sichtbar(&p.app, t), "„{t}“ fehlt");
+    }
+}
+
+#[test]
+fn liste_der_ki_bestaetigen_und_ablehnen() {
+    let mut p = mit_ki_liste();
+    ki_waehlen(&mut p, "Johannes", KiNachricht::Ja);
+    let a = p.datei("_aufbereitung/seiten/V/SAM_9002.json");
+    assert_eq!(a["antworten"][0]["art"], "bestaetigt");
+    assert_eq!(a["antworten"][0]["wert"], "Johannes");
+
+    ki_waehlen(&mut p, "115", KiNachricht::Nein);
+    let a = p.datei("_aufbereitung/seiten/V/SAM_9002.json");
+    assert_eq!(a["vorschlaege_abgelehnt"][0]["wert"], "115");
+
+    // Ein Eintrag auf einer Seite, die nicht offen ist.
+    ki_waehlen(&mut p, "Ahorner", KiNachricht::Ja);
+    let e = p.datei("VI/SAM_9003.json")["eintraege"][0].clone();
+    assert!(e["personen"][0].get("von_ki").is_none(), "{e}");
+    assert_eq!(
+        e["ki"],
+        json!({"programm": "Claude"}),
+        "die Herkunft bleibt"
+    );
+    assert_eq!(ki_posten(&p), []);
+}
+
+/// Ändern in der Liste gilt nur an dieser Stelle, auch bei einer Abkürzung.
+#[test]
+fn liste_der_ki_aendern() {
+    let mut p = mit_ki_liste();
+    ki_waehlen(&mut p, "Johannes", KiNachricht::Aendern);
+    senden(
+        &mut p.app,
+        Message::KiListe(KiNachricht::Tippen("Johann".into())),
+    );
+    senden(&mut p.app, Message::KiListe(KiNachricht::Uebernehmen));
+    let a = p.datei("_aufbereitung/seiten/V/SAM_9002.json");
+    assert_eq!(a["antworten"][0]["art"], "ueberschrieben");
+    assert_eq!(a["antworten"][0]["wert"], "Johann");
+    assert!(!p.daten.join("_aufbereitung/regeln.json").exists());
+    assert_eq!(ki_posten(&p).len(), 2);
 }

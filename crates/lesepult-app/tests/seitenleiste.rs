@@ -111,7 +111,7 @@ fn band_und_seite_waehlen_den_umfang() {
     assert_eq!(p.umfang(), Umfang::Seite("V/SAM_9001.json".into()));
     assert_eq!(
         p.app.projekt().unwrap().workspace,
-        Workspace::Aufbereiten,
+        Workspace::Fehlt,
         "bleibt im Bereich"
     );
     // Noch ein Klick auf das gewählte Band klappt es zu.

@@ -123,6 +123,7 @@ Seiten anderer Projekte haben dasselbe Format; die Dickert-Felder (`band`, `eint
 - `werte` (optional, am Eintrag, an der Person und an Listenzeilen): eigene Felder des Projekts, `{"<Schlüssel>": "Text"}`, Schlüssel `f-…` aus `_eintraege/arten.json`. Leere fehlen.
 - `listen` (optional, am Eintrag): `{"<Schlüssel>": [{"id": "l-…", "werte": {…}}]}`, etwa die Gebäude eines Hauses; Schlüssel `l-…` aus `_eintraege/arten.json`.
 - `von_ki` (optional, am Eintrag, an der Person und an Listenzeilen): Schlüssel der Felder, die eine KI ausgefüllt und noch kein Mensch bestätigt oder geändert hat, z. B. `["vorname", "beruf"]`.
+- `ki` (optional, am Eintrag): `{"programm": "Claude"}`, wenn eine KI darin geschrieben hat; `programm` ist `null`, wenn es nicht bekannt ist. Bleibt nach dem Bestätigen stehen. Geprüft ist der Eintrag, wenn nirgends darin mehr `von_ki` steht.
 
 **Eigene Eintragsarten:** `_eintraege/arten.json` im Abschriftordner, `{"schema": 1, "arten": [{"schluessel", "name", "aufbereiten", "rollen": [{"schluessel", "name", "bedeutet", "wohnt"}], "felder": [{"schluessel", "name", "form", "wo", "bedeutet"}], "listen": [{"schluessel", "name"}]}]}`. Fehlt die Datei, gelten die mitgelieferten Arten. Die Seiten nennen Schlüssel, nie Namen; umbenennen lässt sich deshalb alles. `form`: `text`, `zahl`, `betrag`, `datum`. `wo`: `eintrag`, `person` oder der Schlüssel einer Liste. `ausgeblendet: true` steht nicht mehr zur Wahl, vorhandene Angaben bleiben. Unbekanntes bleibt erhalten; Agenten ändern die Datei nicht.
 
@@ -219,6 +220,7 @@ Antworten aus dem Bereich „Aufbereiten“ (Zusatz `eintraege`), unter `<daten>
 
 - `seiten/<Ordner>/<Seite>.json`: Antworten zu den Einträgen einer Seite.
 - `vorschlaege/<Ordner>/<Seite>.json`: Vorschläge der KI zu offenen Fragen dieser Seite.
+- `abkuerzungen_ki.json`: was die KI zu Abkürzungen sagt, projektweit. `abkuerzungen` ist eine Liste aus `kurz`, `wert`, `grund`, `sicher` (gilt, bis ein Mensch es prüft; fehlt es, zählt die Antwort erst nach der Prüfung) und `programm`.
 - `regeln.json`: Projektweites. Fehlt ein Feld, gilt die Vorgabe der App.
 - `kennungen.json`: dauerhafte Kennungen für die Übergabe an die Hausgeschichte.
 - `uebergabe.json`: `nummer` und `pruefsumme` der letzten Übergabe.
@@ -237,9 +239,9 @@ Antworten aus dem Bereich „Aufbereiten“ (Zusatz `eintraege`), unter `<daten>
 
 Vorschläge der KI sind keine Antworten: `{"vorschlaege": [{"eintrag", "person", "feld", "wert", "grund", "geschrieben"}]}`, Felder wie oben, höchstens einer je Stelle. Steht dort inzwischen anderes als `geschrieben`, verfällt er.
 
-`regeln.json`: `abkuerzungen` (Abkürzung eines Vornamens → Bedeutungen; mehrere: noch offen), `abkuerzungen_beruf` (dasselbe für Berufe), `abkuerzungen_gebaeude` (dasselbe für Gebäude, nur wenn es welche gibt), `familiennamen` (geschrieben → gemeint), `berufe_gleich`, `zaehlungen` (`name`, `von`, `bis`), `gleich_bis`, `abstand_jahre`, `zaehlung_je_gruppe`, `gruppen`, `vorauswahl`.
+`regeln.json`: `abkuerzungen` (Abkürzung eines Vornamens → Bedeutungen; mehrere: noch offen), `abkuerzungen_beruf` (dasselbe für Berufe), `abkuerzungen_gebaeude` (dasselbe für Gebäude, nur wenn es welche gibt), `abkuerzungen_text` (dasselbe für alles andere in der Abschrift; gilt auch in Einträgen, wo es für das Feld nichts Eigenes gibt; steht eine Abkürzung für sich selbst, ist sie keine), `abkuerzungen_ki_nein` (Abkürzung → Bedeutungen der KI, die ein Mensch abgelehnt hat), `familiennamen` (geschrieben → gemeint), `berufe_gleich`, `zaehlungen` (`name`, `von`, `bis`), `gleich_bis`, `abstand_jahre`, `zaehlung_je_gruppe`, `gruppen`, `vorauswahl`.
 
-`vorauswahl` sagt, wer in „Personen“ vorab angehakt ist: `abschrift` für Einträge, `hausgeschichte` für Personen von dort. Beide haben `regeln` und `zutreffen` (so viele Regeln müssen zutreffen). Eine Regel hat `name`, `an`, je `haus`, `beruf`, `partner` und `kind` eine Bedingung (`passt`, `kein_widerspruch` oder `egal`), `mindestens` (so viele der vier Angaben müssen passen) und `jahre` (Abstand, der noch passt). Eine Vorauswahl ist keine Antwort: Sie wird nicht gespeichert und ändert sich mit den Regeln.
+`vorauswahl` stammt aus der Ansicht „Personen“, die es bis 0.8 gab. Neuere Fassungen lesen es nicht und lassen es stehen.
 
 `gruppen` hält fest, wer dieselbe Person ist. Eine Nennung ist `{"eintrag": {"rel", "id"}, "platz", "rolle", "geschrieben"}`; steht im Eintrag inzwischen ein anderer Name als in `geschrieben`, gilt die Antwort für sie nicht mehr.
 

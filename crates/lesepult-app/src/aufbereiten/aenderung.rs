@@ -6,15 +6,12 @@ use lesepult_kern::aufbereiten::antworten::{
     Ablage, Antwort, AntwortArt, GemeintFeld, SeitenAntworten,
 };
 use lesepult_kern::aufbereiten::hausnummer::normalisieren;
-use lesepult_kern::aufbereiten::regelwerk::{
-    Genannt, Gruppenantwort, KurzArt, Regelwerk, Vorauswahl,
-};
+use lesepult_kern::aufbereiten::regelwerk::{KurzArt, Regelwerk};
 use lesepult_kern::aufbereiten::vorschlaege::Abgelehnt;
 use lesepult_kern::seite::Seite;
 use serde_json::Value;
 
 use super::fragen::{Ki, PunktArt, Stelle, Wahl, datum_lesen};
-use super::personen::ort_umbenennen;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wirkung {
@@ -54,74 +51,24 @@ pub enum Aenderung {
         vorher: Option<String>,
         nachher: Option<String>,
     },
-    /// Wer dieselbe Person ist.
-    Gruppen {
-        weg: Vec<Gruppenantwort>,
-        dazu: Vec<Gruppenantwort>,
-    },
-    /// Regeln für die Vorauswahl in „Personen“.
-    Vorauswahl {
-        vorher: Box<Vorauswahl>,
-        nachher: Box<Vorauswahl>,
-    },
     /// Nein zu einem Vorschlag der KI (oder zurückgenommen).
     KiNein {
         rel: String,
         vorschlag: Abgelehnt,
         nein: bool,
     },
-    /// Ein Eintrag braucht eine id, bevor ihn [`Aenderung::Gruppen`] nennen kann.
+    /// Nein zu dem, was eine Abkürzung nach Ansicht der KI heißt (oder zurückgenommen).
+    KurzNein {
+        kurz: String,
+        wert: String,
+        nein: bool,
+    },
+    /// Ein Eintrag braucht eine id, bevor er übergeben werden kann.
     Id {
         rel: String,
         eintrag: String,
         abdruck: Value,
     },
-}
-
-/// Die Nennungen einer Antwort.
-fn genannte(g: &Gruppenantwort) -> Vec<&Genannt> {
-    match g {
-        Gruppenantwort::Zusammen { wer, .. }
-        | Gruppenantwort::Zugeordnet { wer, .. }
-        | Gruppenantwort::NichtZugeordnet { wer, .. } => wer.iter().collect(),
-        Gruppenantwort::Getrennt(l) => l.iter().flatten().collect(),
-    }
-}
-
-fn genannte_mut(g: &mut Gruppenantwort) -> Vec<&mut Genannt> {
-    match g {
-        Gruppenantwort::Zusammen { wer, .. }
-        | Gruppenantwort::Zugeordnet { wer, .. }
-        | Gruppenantwort::NichtZugeordnet { wer, .. } => wer.iter_mut().collect(),
-        Gruppenantwort::Getrennt(l) => l.iter_mut().flatten().collect(),
-    }
-}
-
-/// Können beide Antworten nicht zugleich gelten?
-fn widersprechen(a: &Gruppenantwort, b: &Gruppenantwort) -> bool {
-    use Gruppenantwort::{Getrennt, NichtZugeordnet, Zugeordnet, Zusammen};
-    let gemeinsam =
-        |a: &[Genannt], b: &[Genannt]| a.iter().any(|x| b.iter().any(|y| x.ort == y.ort));
-    match (a, b) {
-        (Zusammen { wer, .. }, Getrennt(l)) | (Getrennt(l), Zusammen { wer, .. }) => {
-            l.iter().filter(|l| gemeinsam(l, wer)).count() > 1
-        }
-        (Zugeordnet { wer: a, person: p }, Zugeordnet { wer: b, person: q }) => {
-            !p.gleich(q) && gemeinsam(a, b)
-        }
-        (Zugeordnet { wer: a, person: p }, NichtZugeordnet { wer: b, person: q })
-        | (NichtZugeordnet { wer: a, person: p }, Zugeordnet { wer: b, person: q }) => {
-            p.gleich(q) && gemeinsam(a, b)
-        }
-        _ => false,
-    }
-}
-
-/// Setzt neue ids in Antworten über Personen ein.
-pub fn gruppen_umbenennen(gruppen: &mut [Gruppenantwort], rel: &str, ids: &[(String, String)]) {
-    for g in gruppen.iter_mut().flat_map(genannte_mut) {
-        ort_umbenennen(&mut g.ort, rel, ids);
-    }
 }
 
 fn tauschen<T: PartialEq + Clone>(
@@ -162,9 +109,7 @@ impl Aenderung {
             Aenderung::Zaehlung {
                 vorher, nachher, ..
             } => std::mem::swap(vorher, nachher),
-            Aenderung::Gruppen { weg, dazu } => std::mem::swap(weg, dazu),
-            Aenderung::Vorauswahl { vorher, nachher } => std::mem::swap(vorher, nachher),
-            Aenderung::KiNein { nein, .. } => *nein = !*nein,
+            Aenderung::KiNein { nein, .. } | Aenderung::KurzNein { nein, .. } => *nein = !*nein,
             Aenderung::Id { .. } => {}
         }
         neu
@@ -183,32 +128,6 @@ impl Aenderung {
             } => Some((eintrag, abdruck)),
             _ => None,
         }
-    }
-
-    /// Nennt die Antwort über Personen Einträge der Seite `rel` mit einer der `ids`?
-    pub fn nennt(&self, rel: &str, ids: &[String]) -> bool {
-        let Aenderung::Gruppen { weg, dazu } = self else {
-            return false;
-        };
-        weg.iter()
-            .chain(dazu)
-            .flat_map(genannte)
-            .any(|g| g.ort.eintrag.rel == rel && ids.contains(&g.ort.eintrag.id))
-    }
-
-    /// Einträge ohne id, die eine Antwort über Personen nennt.
-    pub fn ohne_ids(&self) -> Vec<EintragOrt> {
-        let Aenderung::Gruppen { weg, dazu } = self else {
-            return Vec::new();
-        };
-        let mut aus = Vec::new();
-        for g in weg.iter().chain(dazu).flat_map(genannte) {
-            let o = &g.ort.eintrag;
-            if vorlaeufig(&o.id).is_some() && !aus.contains(o) {
-                aus.push(o.clone());
-            }
-        }
-        aus
     }
 
     /// Wendet einen Schritt an, der die Antworten einer Seite betrifft.
@@ -257,34 +176,6 @@ impl Aenderung {
             Aenderung::Antwort { .. } | Aenderung::Id { .. } | Aenderung::KiNein { .. } => {
                 Wirkung::SchonSo
             }
-            Aenderung::Gruppen { weg, dazu } => {
-                let da = |g: &Gruppenantwort| r.gruppen.contains(g);
-                if dazu.iter().all(da) && !weg.iter().any(da) {
-                    return Wirkung::SchonSo;
-                }
-                let bleibt = || r.gruppen.iter().filter(|g| !weg.contains(g));
-                let fremd = |g: &Gruppenantwort| bleibt().any(|b| widersprechen(g, b));
-                if !weg.iter().all(da) || dazu.iter().any(fremd) {
-                    return Wirkung::Widerspruch;
-                }
-                r.gruppen.retain(|g| !weg.contains(g));
-                for g in dazu {
-                    if !r.gruppen.contains(g) {
-                        r.gruppen.push(g.clone());
-                    }
-                }
-                Wirkung::Getan
-            }
-            Aenderung::Vorauswahl { vorher, nachher } => {
-                if r.vorauswahl == **nachher {
-                    Wirkung::SchonSo
-                } else if r.vorauswahl == **vorher {
-                    r.vorauswahl = (**nachher).clone();
-                    Wirkung::Getan
-                } else {
-                    Wirkung::Widerspruch
-                }
-            }
             Aenderung::Abkuerzung {
                 art,
                 kurz,
@@ -297,6 +188,25 @@ impl Aenderung {
                     Some(n) => drop(liste.insert(kurz.clone(), n)),
                     None => drop(liste.remove(kurz)),
                 })
+            }
+            Aenderung::KurzNein { kurz, wert, nein } => {
+                let alle = &mut r.abkuerzungen_ki_nein;
+                let liste = alle.entry(kurz.clone()).or_default();
+                let schon = liste.contains(wert) == *nein;
+                if !schon {
+                    liste.retain(|w| w != wert);
+                    if *nein {
+                        liste.push(wert.clone());
+                    }
+                }
+                if liste.is_empty() {
+                    alle.remove(kurz);
+                }
+                if schon {
+                    Wirkung::SchonSo
+                } else {
+                    Wirkung::Getan
+                }
             }
             Aenderung::Zaehlung {
                 gruppe,
@@ -329,10 +239,6 @@ impl Aenderung {
     /// Setzt die inzwischen vergebene id ein.
     pub fn umbenennen(&mut self, seite: &str, ids: &[(String, String)]) {
         match self {
-            Aenderung::Gruppen { weg, dazu } => {
-                gruppen_umbenennen(weg, seite, ids);
-                gruppen_umbenennen(dazu, seite, ids);
-            }
             Aenderung::Id { rel, eintrag, .. } if rel == seite => {
                 if let Some((_, neu)) = ids.iter().find(|(alt, _)| alt == eintrag) {
                     *eintrag = neu.clone();
@@ -385,6 +291,14 @@ pub fn abdruck(s: &Seite, stelle: usize) -> Option<Value> {
     Some(e)
 }
 
+/// Die KI antwortet je Stelle, auch bei Abkürzungen: Ihre Antwort legt sie nicht überall fest.
+pub fn einzeln(art: &PunktArt, s: &Stelle) -> PunktArt {
+    match (art, &s.person) {
+        (PunktArt::Abkuerzung { art, .. }, Some(p)) => PunktArt::Angabe(p.clone(), art.feld()),
+        (art, _) => art.clone(),
+    }
+}
+
 /// Ja zum Vorschlag der KI, als Antwort auf die Frage `art` an der Stelle `s`.
 pub fn ki_uebernehmen(
     ki: &Ki,
@@ -397,7 +311,7 @@ pub fn ki_uebernehmen(
         (PunktArt::Rolle(_), _) => Wahl::Ja,
         (_, w) => Wahl::Wert(w.to_owned()),
     };
-    let mut v = aus_antwort(art, &[s], false, &wahl, ablage, &|_| None)?;
+    let mut v = aus_antwort(&einzeln(art, s), &[s], false, &wahl, ablage, &|_| None)?;
     for a in &mut v {
         if let Aenderung::Antwort {
             nachher: Some(n), ..

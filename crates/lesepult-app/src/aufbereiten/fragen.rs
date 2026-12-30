@@ -138,6 +138,8 @@ impl Punkt {
 /// Was die KI zu einer Frage vorschlägt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ki {
+    /// Die KI war sicher: Es gilt schon und ist nur noch zu prüfen.
+    pub gilt: bool,
     pub vorschlag: Abgelehnt,
     pub grund: String,
     /// Die Frage der Regeln; sie gilt, wenn jemand nein sagt.
@@ -187,7 +189,6 @@ pub struct Tabelle {
     pub abkuerzungen: Vec<super::abkuerzungen::KurzZeile>,
     /// Frage → alle Stellen im Projekt.
     pub stellen: BTreeMap<String, Vec<Stelle>>,
-    pub karten: Vec<super::personen::Karte>,
 }
 
 const MONATE: [Wort; 12] = [
@@ -367,7 +368,8 @@ fn oder(teile: &[String]) -> String {
 }
 
 fn haus_offen(e: &Aufbereitet) -> bool {
-    !e.hausfunde.is_empty() && e.hausnummer.grund != Grund::Nutzer
+    let entschieden = e.hausnummer.grund == Grund::Nutzer || e.hausnummer.grund.von_ki();
+    !e.hausfunde.is_empty() && !entschieden
 }
 
 pub(super) fn zahlwort(n: usize) -> String {
@@ -475,8 +477,27 @@ pub fn ki_feld(art: &PunktArt) -> Option<GemeintFeld> {
     }
 }
 
+/// Gilt an der Stelle, was die KI eingetragen hat?
+fn ki_gilt(e: &Aufbereitet, person: Option<&PersonOrt>, feld: GemeintFeld) -> bool {
+    let p = || e.personen.iter().find(|p| Some(&p.ort) == person);
+    match feld {
+        GemeintFeld::Hausnummer => e.hausnummer.grund.von_ki(),
+        GemeintFeld::Datum => e.datum.grund.von_ki(),
+        GemeintFeld::Wohnt => p().is_some_and(|p| p.wohnt_ki),
+        GemeintFeld::Gebaeude => (e.geschrieben.gebaeude.iter().zip(&e.gebaeude))
+            .any(|((o, _), g)| Some(o) == person && g.grund.von_ki()),
+        _ => p().is_some_and(|p| angabe(p, feld).0.grund.von_ki()),
+    }
+}
+
 /// Die Frage `sonst` an der Stelle `s` als Vorschlag der KI, wenn es dort einen gibt.
-fn ki_punkt(s: &Stelle, feld: GemeintFeld, sonst: &Punkt, ablage: &Ablage) -> Option<Punkt> {
+fn ki_punkt(
+    s: &Stelle,
+    e: Option<&Aufbereitet>,
+    feld: GemeintFeld,
+    sonst: &Punkt,
+    ablage: &Ablage,
+) -> Option<Punkt> {
     let v = ablage.vorschlag(&s.eintrag, s.person.as_ref(), feld, &s.geschrieben)?;
     let art = match &sonst.art {
         PunktArt::Haus { .. } => PunktArt::Haus {
@@ -495,6 +516,7 @@ fn ki_punkt(s: &Stelle, feld: GemeintFeld, sonst: &Punkt, ablage: &Ablage) -> Op
         }
         _ => format!("{}?", v.wert),
     };
+    let gilt = e.is_some_and(|e| ki_gilt(e, s.person.as_ref(), feld));
     let platz = s
         .person
         .as_ref()
@@ -507,8 +529,9 @@ fn ki_punkt(s: &Stelle, feld: GemeintFeld, sonst: &Punkt, ablage: &Ablage) -> Op
             knopf(tr!("ja", "yes"), Wahl::Ja),
             knopf(tr!("nein", "no"), Wahl::Nein),
         ],
-        offen: true,
+        offen: !gilt,
         ki: Some(Ki {
+            gilt,
             vorschlag: Abgelehnt::zu(v),
             grund: v.grund.clone(),
             sonst: Box::new(sonst.clone()),
@@ -744,7 +767,7 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                                 "The transcription has changed; it used to say “{alt}” here"
                             )
                         }
-                        None => anzeige::grund(&g.grund),
+                        None => anzeige::grund(g.grund.der_regeln()),
                     };
                     if g.alte_antwort.is_none() && !a.text.is_empty() && !mit_wiederholung(&a.text)
                     {
@@ -837,7 +860,11 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
                                 )
                                 .into()
                             }
-                            None => trf!("Haus: {}", "House: {}", anzeige::grund(&h.grund)),
+                            None => trf!(
+                                "Haus: {}",
+                                "House: {}",
+                                anzeige::grund(h.grund.der_regeln())
+                            ),
                         };
                         let vorschlag = e.geschrieben.hausnummer.vorschlag.as_ref();
                         let vorschlag = vorschlag.filter(|v| h.alte_antwort.as_ref() != Some(v));
@@ -1015,7 +1042,10 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
         let orte: Vec<Stelle> = orte.into_iter().flatten().collect();
         let mut schon = HashSet::new();
         for s in &orte {
-            if let Some(k) = feld.and_then(|f| ki_punkt(s, f, &punkt, ablage)) {
+            if let Some(k) = feld.and_then(|f| {
+                let e = nach_ort.get(&s.eintrag).copied();
+                ki_punkt(s, e, f, &punkt, ablage)
+            }) {
                 stellen.insert(k.schluessel.clone(), vec![s.clone()]);
                 punkte.entry(s.eintrag.clone()).or_default().push(k);
             } else if schon.insert(&s.eintrag) {
@@ -1088,9 +1118,7 @@ pub fn tabelle(fassung: Fassung, ablage: &Ablage, ungeklaert: &[Ungeklaert]) -> 
         .collect();
     drop((nach_ort, arten));
     let abkuerzungen = super::abkuerzungen::zeilen(&fassung, ablage);
-    let karten = super::personen::karten(&fassung);
     Tabelle {
-        karten,
         fassung,
         zeilen,
         abkuerzungen,

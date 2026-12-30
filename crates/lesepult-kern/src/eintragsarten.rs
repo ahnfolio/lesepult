@@ -555,6 +555,39 @@ pub fn etwas_von_ki(e: &Map<String, Value>) -> bool {
         || listen.filter_map(Value::as_array).flatten().any(hier)
 }
 
+/// Woher ein Eintrag der KI kommt und ob ein Mensch ihn geprüft hat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VonKi {
+    /// `None`: nicht bekannt.
+    pub programm: Option<String>,
+    /// Alles, was die KI eingetragen hat, hat ein Mensch bestätigt oder geändert.
+    pub geprueft: bool,
+}
+
+/// Merkt am Eintrag, dass die KI darin geschrieben hat. Anders als `von_ki` bleibt das nach dem
+/// Bestätigen stehen.
+pub fn ki_vermerken(e: &mut Map<String, Value>, programm: Option<&str>) {
+    let alt = e.get("ki").and_then(|k| k.get("programm")?.as_str());
+    let programm = programm.or(alt).map(str::to_owned);
+    if !e.get("ki").is_some_and(Value::is_object) {
+        e.insert("ki".into(), Value::Object(Map::new()));
+    }
+    if let Some(k) = e.get_mut("ki").and_then(Value::as_object_mut) {
+        k.insert("programm".into(), programm.into());
+    }
+}
+
+/// `None`: Der Eintrag ist ganz von einem Menschen. Einträge aus älteren Fassungen haben nur
+/// `von_ki`.
+pub fn ki_stand(e: &Map<String, Value>) -> Option<VonKi> {
+    let ki = e.get("ki").and_then(Value::as_object);
+    let offen = etwas_von_ki(e);
+    (ki.is_some() || offen).then(|| VonKi {
+        programm: ki.and_then(|k| k.get("programm")?.as_str().map(str::to_owned)),
+        geprueft: !offen,
+    })
+}
+
 /// Die Zeilen einer Liste im Eintrag.
 pub fn listenzeilen<'a>(
     e: &'a Map<String, Value>,

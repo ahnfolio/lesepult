@@ -1,6 +1,6 @@
 //! `eintraege_lesen` und `eintraege_schreiben`: Einträge einer Seite (Zusatz „Einträge“) lesen,
-//! anlegen und ergänzen. Regeln wie in [`super::schreiben`]: Vorhandenes nur auf Wunsch, geprüfte
-//! Seiten und Kurzschrift nie, alles oder nichts. Gelöscht wird nichts.
+//! anlegen und ergänzen. Regeln wie in [`super::schreiben`]: Vorhandenes nur auf Wunsch,
+//! Kurzschrift nie, alles oder nichts. Auch auf geprüften Seiten; ihr Text und ihr Stand bleiben. Gelöscht wird nichts.
 //!
 //! Hat das Projekt eigene Eintragsarten, nennt `eintraege_lesen` sie; ihre Felder und Listen stehen
 //! unter ihrem Namen in `werte` und `listen`. Was die KI einträgt, ist gekennzeichnet (`von_ki`), bis
@@ -11,14 +11,15 @@ use std::sync::LazyLock;
 
 use lesepult_kern::aufbereiten::geschrieben::ist_kurzschrift;
 use lesepult_kern::eintragsarten::{
-    Art, Arten, Form, Wo, eigenen_wert_setzen, ist_fest, listenzeilen, von_ki_merken, wert,
+    Art, Arten, Form, Wo, eigenen_wert_setzen, ist_fest, ki_vermerken, listenzeilen, von_ki_merken,
+    wert,
 };
 use lesepult_kern::seite::Seite;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use super::aufbereiten::satz;
-use super::{Inhalt, Quellen, als_text, oeffnen, seite_schreiben, ueberschreiben};
+use super::{Geprueft, Inhalt, Quellen, als_text, oeffnen, seite_schreiben, ueberschreiben};
 use crate::aufbereiten::fragen::datum_lesen;
 use crate::zusaetze::eintraege::{Vorgabe, eintrag_neu, liste_neu};
 
@@ -737,7 +738,7 @@ pub fn schreiben(q: &Quellen, a: &Value) -> Inhalt {
     let ueberschreiben = ueberschreiben(a);
     let o = oeffnen(q, a)?;
     let arten = o.projekt.arten.clone();
-    seite_schreiben(&o, a, &mut |s| {
+    seite_schreiben(&o, a, Geprueft::NurEintraege, &mut |s| {
         let mut schon = BTreeSet::new();
         let mut neu = Vec::new();
         for (v, n) in liste.iter().zip(1..) {
@@ -749,6 +750,13 @@ pub fn schreiben(q: &Quellen, a: &Value) -> Inhalt {
             neu.push(e);
         }
         let b = eintragen(s, &neu, ueberschreiben)?;
+        let mut l = s.doc_mut().get_mut("eintraege");
+        for platz in b.neu.iter().chain(&b.geaendert) {
+            let e = l.as_mut().and_then(|l| l.get_mut(*platz)?.as_object_mut());
+            if let Some(e) = e {
+                ki_vermerken(e, q.programm.get().map(String::as_str));
+            }
+        }
         Ok((!b.neu.is_empty() || !b.geaendert.is_empty(), b.text()))
     })
 }

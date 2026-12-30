@@ -39,6 +39,7 @@ fn projekt(dir: &Path) -> Quellen {
         einstellungen: Some(einstellungen),
         heim: None,
         arbeit_wurzel: dir.join("arbeit"),
+        programm: Default::default(),
     }
 }
 
@@ -191,7 +192,7 @@ fn programm_antwortet_und_endet() {
     let aus = p.wait_with_output().unwrap();
     assert!(aus.status.success());
     let a: Value = serde_json::from_slice(&aus.stdout).unwrap();
-    assert_eq!(a["result"]["tools"].as_array().unwrap().len(), 25);
+    assert_eq!(a["result"]["tools"].as_array().unwrap().len(), 27);
 }
 
 const S01: &str = "Heft/S01.json";

@@ -58,6 +58,7 @@ fn projekt(muster: &str) -> Probe {
         einstellungen: Some(einstellungen),
         heim: None,
         arbeit_wurzel: wurzel.join("arbeit"),
+        programm: Default::default(),
     };
     Probe { dir, q }
 }

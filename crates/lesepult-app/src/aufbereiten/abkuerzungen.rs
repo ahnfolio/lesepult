@@ -4,16 +4,15 @@
 use std::collections::HashMap;
 
 use lesepult_kern::aufbereiten::abkuerzungen::{
-    Festgelegt, ausgeschrieben, bedeutung_aus, ist_wort, stellen_mit,
+    Festgelegt, KurzZeilenstelle, ausgeschrieben, bedeutung_aus, ist_wort, stellen_mit, zeilen_mit,
 };
-use lesepult_kern::aufbereiten::antworten::{Ablage, AntwortArt};
+use lesepult_kern::aufbereiten::antworten::{Ablage, AntwortArt, GemeintFeld};
 use lesepult_kern::aufbereiten::fassung::Fassung;
 use lesepult_kern::aufbereiten::regelwerk::{KurzArt, mitgeliefert};
 use lesepult_kern::aufbereiten::{EintragOrt, PersonOrt};
 
 use super::aenderung::{Aenderung, abdruck, stelle_antworten, vorlaeufig};
 use super::fragen::{Stelle, titel};
-use super::personen::ort_umbenennen;
 use super::{Aufbereiten, NOCH_NICHT_GELADEN, Taste, Umfang};
 use crate::app::{App, Message};
 use iced::Task;
@@ -23,6 +22,8 @@ use iced::Task;
 pub struct KiBedeutung {
     pub wert: String,
     pub grund: String,
+    /// Gilt schon, ist nur noch zu prüfen.
+    pub gilt: bool,
 }
 
 /// Eine Stelle, an der die Abkürzung steht.
@@ -30,6 +31,7 @@ pub struct KiBedeutung {
 pub struct KurzOrt {
     pub stelle: Stelle,
     pub person: PersonOrt,
+    pub feld: GemeintFeld,
     /// Nur hier festgelegt.
     pub hier: Option<String>,
     /// Die ganze Angabe, wie die KI sie hier versteht.
@@ -48,8 +50,12 @@ pub struct KurzZeile {
     pub festgelegt: Festgelegt,
     /// Abweichende zuerst.
     pub stellen: Vec<KurzOrt>,
+    /// Zeilen der Abschrift, zu denen es keinen Eintrag damit gibt.
+    pub zeilen: Vec<KurzZeilenstelle>,
     /// Vorschlag für alle Stellen.
     pub ki: Option<KiBedeutung>,
+    /// Die KI hat das für das ganze Projekt gesagt, nicht nur für einzelne Einträge.
+    pub ki_ueberall: bool,
 }
 
 impl KurzZeile {
@@ -65,13 +71,25 @@ impl KurzZeile {
         }
     }
 
+    /// Festgelegt, dass das Wort so gemeint ist, wie es dasteht.
+    pub fn keine_abkuerzung(&self) -> bool {
+        self.bedeutung() == Some(&self.kurz)
+    }
+
+    /// An wie vielen Stellen sie steht.
+    pub fn anzahl(&self) -> usize {
+        self.stellen.len() + self.zeilen.len()
+    }
+
     pub fn abweichend(&self) -> usize {
         self.stellen.iter().filter(|s| s.hier.is_some()).count()
     }
 
-    /// Ist sie an einer Stelle im `umfang` noch offen?
+    /// Ist sie in einem Eintrag im `umfang` noch offen?
     pub(super) fn offen_in(&self, umfang: &Umfang) -> bool {
+        let gilt = self.ki_ueberall && self.ki.as_ref().is_some_and(|k| k.gilt);
         self.festgelegt == Festgelegt::Offen
+            && !gilt
             && (self.stellen.iter())
                 .any(|s| s.hier.is_none() && umfang.dabei(&s.stelle.eintrag.rel))
     }
@@ -157,6 +175,8 @@ pub enum KurzNachricht {
     Stelle(PersonOrt, Option<String>),
     /// Das im Projekt Festgelegte zurücknehmen.
     Loeschen,
+    /// Nein zu dem, was die KI für das ganze Projekt gesagt hat.
+    KiNein(Schluessel),
     Neu,
     NeuKurz(String),
     NeuHeisst(String),
@@ -276,11 +296,12 @@ pub fn zeilen(fassung: &Fassung, ablage: &Ablage) -> Vec<KurzZeile> {
                 .filter_map(|s| {
                     let e = eintraege.get(&s.ort.eintrag)?;
                     let ki = ablage
-                        .vorschlag(&s.ort.eintrag, Some(&s.ort), a.art.feld(), &s.geschrieben)
+                        .vorschlag(&s.ort.eintrag, Some(&s.ort), s.feld, &s.geschrieben)
                         .filter(|_| offen && s.hier.is_none())
                         .map(|v| KiBedeutung {
                             wert: v.wert.clone(),
                             grund: v.grund.clone(),
+                            gilt: v.sicher,
                         });
                     Some(KurzOrt {
                         stelle: Stelle {
@@ -291,6 +312,7 @@ pub fn zeilen(fassung: &Fassung, ablage: &Ablage) -> Vec<KurzZeile> {
                             titel: titel(e),
                         },
                         person: s.ort.clone(),
+                        feld: s.feld,
                         hier: s.hier.clone(),
                         ki,
                     })
@@ -306,21 +328,31 @@ pub fn zeilen(fassung: &Fassung, ablage: &Ablage) -> Vec<KurzZeile> {
                     moeglich.push(w.clone());
                 }
             }
+            let ueberall = ablage.regeln.von_ki(&a.kurz).filter(|_| offen);
             KurzZeile {
                 art: a.art,
                 kurz: a.kurz.clone(),
                 heisst: a.heisst.clone(),
-                ki: ki_fuer_alle(a.art, &a.kurz, &moeglich, &stellen, ablage),
+                ki_ueberall: ueberall.is_some(),
+                ki: match ueberall {
+                    Some(k) => Some(KiBedeutung {
+                        wert: k.wert.clone(),
+                        grund: k.grund.clone(),
+                        gilt: k.sicher,
+                    }),
+                    None => ki_fuer_alle(a.art, &a.kurz, &moeglich, &stellen, ablage),
+                },
                 moeglich,
                 festgelegt: a.festgelegt,
                 stellen,
+                zeilen: a.zeilen.clone(),
             }
         })
         .collect();
     // Offene und eigene nach Häufigkeit, mitgelieferte nach dem Alphabet.
     aus.sort_by_key(|z| match z.festgelegt {
-        Festgelegt::Offen => (0, usize::MAX - z.stellen.len()),
-        Festgelegt::Projekt | Festgelegt::Einzeln => (1, usize::MAX - z.stellen.len()),
+        Festgelegt::Offen => (0, usize::MAX - z.anzahl()),
+        Festgelegt::Projekt | Festgelegt::Einzeln => (1, usize::MAX - z.anzahl()),
         Festgelegt::Mitgeliefert => (2, 0),
     });
     aus
@@ -344,6 +376,7 @@ fn ki_fuer_alle(
         Some(KiBedeutung {
             wert,
             grund: ki.grund.clone(),
+            gilt: ki.gilt,
         })
     });
     let erste = alle.next()?;
@@ -360,6 +393,10 @@ impl Aufbereiten {
             return;
         }
         let text = match heisst.as_slice() {
+            [eine] if *eine == kurz => trf!(
+                "„{kurz}“ ist keine Abkürzung",
+                "“{kurz}” is not an abbreviation"
+            ),
             [eine] => trf!("„{kurz}“ heißt {eine}", "“{kurz}” means {eine}"),
             _ => trf!("„{kurz}“ gelöscht", "“{kurz}” deleted"),
         };
@@ -393,10 +430,28 @@ impl Aufbereiten {
         }
         let inhalt = |o: &EintragOrt| abdruck(bestand.get(&o.rel)?, vorlaeufig(&o.id)?);
         let antwort = wert.clone().map(|w| (w, AntwortArt::Bestaetigt));
-        let a = stelle_antworten(&o.stelle, g.0.feld(), antwort, ablage, &inhalt);
+        let a = stelle_antworten(&o.stelle, o.feld, antwort, ablage, &inhalt);
         o.hier = wert;
         let text = trf!("„{}“ an einer Stelle", "“{}” in one place", g.1);
         self.schritt(text, vec![a]);
+    }
+
+    /// Nein zur KI: Was die Abkürzung heißt, ist wieder offen.
+    fn kurz_ki_nein(&mut self, s: &Schluessel) {
+        let zeile = self.kurz.zeilen.iter_mut().find(|z| z.schluessel() == *s);
+        let Some(z) = zeile.filter(|z| z.ki_ueberall) else {
+            return;
+        };
+        let Some(ki) = z.ki.take() else { return };
+        z.ki_ueberall = false;
+        self.schritt(
+            trf!("„{}“ heißt nicht {}", "“{}” does not mean {}", s.1, ki.wert),
+            vec![Aenderung::KurzNein {
+                kurz: s.1.clone(),
+                wert: ki.wert,
+                nein: true,
+            }],
+        );
     }
 
     fn neu_zaehlen(&mut self) {
@@ -404,12 +459,10 @@ impl Aufbereiten {
             return;
         };
         let kurz = n.kurz.trim();
-        let zahl = |k: &str| {
-            if ist_wort(k) {
-                stellen_mit(&f.eintraege, n.art, k).len()
-            } else {
-                0
-            }
+        let zahl = |k: &str| match (ist_wort(k), n.art) {
+            (false, _) => 0,
+            (_, KurzArt::Text) => zeilen_mit(&self.bestand, k).len(),
+            _ => stellen_mit(&f.eintraege, n.art, k).len(),
         };
         n.stellen = zahl(kurz);
         n.mit_punkt = if n.stellen == 0 && !kurz.ends_with('.') {
@@ -445,7 +498,7 @@ impl App {
                 a.kurz.neu = Some(Neu {
                     kurz: String::new(),
                     heisst: String::new(),
-                    art: KurzArt::Vorname,
+                    art: KurzArt::Text,
                     stellen: 0,
                     mit_punkt: 0,
                 });
@@ -491,6 +544,7 @@ impl App {
                 }
             }
             K::Stelle(ort, wert) => a.kurz_stelle_setzen(&ort, wert),
+            K::KiNein(s) => a.kurz_ki_nein(&s),
             K::Loeschen => {
                 if let Some((art, kurz)) = a.kurz.gewaehlt.clone() {
                     let vorgabe = mitgeliefert(art, &kurz);
@@ -553,7 +607,15 @@ impl App {
                     return self.kurz_nachricht(KurzNachricht::Festlegen(s, ki.wert));
                 }
             }
-            Taste::Nein => {}
+            Taste::Nein => {
+                if let Some(s) = k
+                    .auswahl()
+                    .filter(|z| z.ki_ueberall)
+                    .map(KurzZeile::schluessel)
+                {
+                    return self.kurz_nachricht(KurzNachricht::KiNein(s));
+                }
+            }
         }
         if k.gewaehlt == vorher {
             return Task::none();
@@ -576,4 +638,12 @@ impl App {
 /// Die ganze Angabe an dieser Stelle, wenn die Abkürzung `wert` heißt.
 pub(super) fn an_der_stelle(z: &KurzZeile, o: &KurzOrt, wert: &str, a: &Ablage) -> String {
     ausgeschrieben(&o.stelle.geschrieben, z.art, &z.kurz, wert, &a.regeln)
+}
+
+fn ort_umbenennen(o: &mut PersonOrt, rel: &str, ids: &[(String, String)]) {
+    if o.eintrag.rel == rel
+        && let Some((_, neu)) = ids.iter().find(|(alt, _)| *alt == o.eintrag.id)
+    {
+        o.eintrag.id = neu.clone();
+    }
 }

@@ -220,7 +220,7 @@ impl App {
         let Some(t) = self.tab_mit_id(tab) else {
             return Task::none();
         };
-        if !Workspace::fuer(t).contains(&Workspace::Aufbereiten)
+        if !Workspace::fuer(t).contains(&Workspace::Eintragen)
             || (t.offen.is_none() && !t.aufbereiten.aktiv && !t.aufbereiten.uebergabe.automatisch())
         {
             return Task::none();
@@ -266,4 +266,24 @@ impl App {
             ergebnis,
         })
     }
+}
+
+/// Wer laut Hausgeschichte in einem Haus genannt ist: „Michael Günter, Müller, 1801–1817“.
+pub(super) fn im_haus(b: &Besitzerbestand, nummer: &str) -> Vec<String> {
+    b.personen()
+        .filter_map(|p| {
+            let hier = || p.nennungen.iter().filter(|n| n.nummer == nummer);
+            hier().next()?;
+            let jahre = || hier().flat_map(|n| [n.von, n.bis]).flatten();
+            let zeit = jahre().min().zip(jahre().max()).map(|(von, bis)| {
+                if von == bis {
+                    von.to_string()
+                } else {
+                    format!("{von}–{bis}")
+                }
+            });
+            let teile = [Some(p.name()), p.beruf.clone(), p.zusatz.clone(), zeit];
+            Some(teile.into_iter().flatten().collect::<Vec<_>>().join(", "))
+        })
+        .collect()
 }

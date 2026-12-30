@@ -8,7 +8,7 @@
 //! Alles hier liest und schreibt Dateien: nie im Oberflächen-Thread aufrufen.
 
 use super::regelwerk::Regelwerk;
-use super::vorschlaege::{self, Abgelehnt, SeitenVorschlaege};
+use super::vorschlaege::{self, Abgelehnt, KiAbkuerzungen, SeitenVorschlaege};
 use crate::datei::{FristFehler, Lesefehler, lesen, mit_frist_ergebnis};
 use crate::eintragsarten::Arten;
 use crate::format::{formatieren, stand};
@@ -133,7 +133,7 @@ fn regeldatei(p: &Projekt) -> PathBuf {
 /// Alle Dateien unter `ordner` als Pfad mit `/`, sortiert; fehlt der Ordner, keine.
 /// Alles, was [`laden`] liest: Regelwerk, Antworten und Vorschläge.
 pub fn antwortdateien(p: &Projekt) -> std::io::Result<Vec<PathBuf>> {
-    let mut alle = vec![regeldatei(p)];
+    let mut alle = vec![regeldatei(p), ordner(p, vorschlaege::KURZ_DATEI)];
     for name in ["seiten", vorschlaege::ORDNER] {
         let (o, mut v) = (ordner(p, name), Vec::new());
         dateien(&o, "", &mut v)?;
@@ -202,6 +202,14 @@ pub fn laden(p: &Projekt, vorgabe: Regelwerk, frist: Duration) -> Result<Ablage,
     if !a.fehler.iter().any(|e| matches!(e, Lesefehler::Frist(..))) {
         for (rel, s, _) in seiten_laden(p, vorschlaege::ORDNER, frist, &mut a.fehler)? {
             a.vorschlaege.insert(rel, s);
+        }
+        match lesen_als::<KiAbkuerzungen>(&ordner(p, vorschlaege::KURZ_DATEI), frist) {
+            Ok((k, _)) => {
+                let k = k.abkuerzungen.into_iter();
+                a.regeln.ki = k.map(|k| (k.kurz.clone(), k)).collect();
+            }
+            Err(Lesefehler::Fehlt(_)) => {}
+            Err(e) => a.fehler.push(e),
         }
     }
     Ok(a)

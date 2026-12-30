@@ -85,9 +85,11 @@ fn werkzeuge_nur_eingeschaltete() {
             .map(|w| w.name)
             .collect::<Vec<_>>()
     };
-    assert!(namen(&mit, Workspace::Abschreiben).contains(&"Eintrag hinzufügen"));
+    assert!(namen(&mit, Workspace::Abschreiben).contains(&"Nächste Maschinen-Stelle"));
     // nur in den Workspaces, für die das Werkzeug gilt
-    assert!(!namen(&mit, Workspace::Seiten).contains(&"Eintrag hinzufügen"));
+    assert!(!namen(&mit, Workspace::Seiten).contains(&"Nächste Maschinen-Stelle"));
+    // Einträge macht man in „Eintragen“, nicht beim Abschreiben.
+    assert!(!namen(&mit, Workspace::Abschreiben).contains(&"Eintrag hinzufügen"));
     assert!(namen(&ohne, Workspace::Abschreiben).is_empty());
     assert!(namen(&ohne, Workspace::Pruefen).is_empty());
 }

@@ -53,8 +53,12 @@ pub const PRUEFEN: Wort = Wort::neu(
     "Review: unclear passages one after another",
 );
 pub const AUFBEREITEN: Wort = Wort::neu(
-    "Aufbereiten: Einträge für die Hausgeschichte vorbereiten",
-    "Prepare entries: prepare entries for Hausgeschichte",
+    "Aufbereiten: Abkürzungen auflösen",
+    "Prepare: resolve abbreviations",
+);
+pub const EINTRAGEN: Wort = Wort::neu(
+    "Eintragen: Einträge zu den Zeilen",
+    "Add entries: entries for the lines",
 );
 pub const OEFFNEN: Wort = Wort::neu("Öffnen …", "Open …");
 pub const EXPORTIEREN: Wort = Wort::neu("Exportieren …", "Export …");
@@ -141,11 +145,17 @@ pub const DIKTAT: Wort = Wort::neu(
     "Diktat: Mikrofon ein/aus (in „Abschreiben“)",
     "Dictation: microphone on/off (in “Transcribe”)",
 );
-pub const ANTWORT_JA: Wort = Wort::neu("In „Aufbereiten“: ja", "In “Prepare entries”: yes");
-pub const ANTWORT_NEIN: Wort = Wort::neu("In „Aufbereiten“: nein", "In “Prepare entries”: no");
+pub const ANTWORT_JA: Wort = Wort::neu(
+    "In „Aufbereiten“ und „Fehlende Angaben“: ja",
+    "In “Prepare” and “Missing details”: yes",
+);
+pub const ANTWORT_NEIN: Wort = Wort::neu(
+    "In „Aufbereiten“ und „Fehlende Angaben“: nein",
+    "In “Prepare” and “Missing details”: no",
+);
 pub const UEBERSPRINGEN: Wort = Wort::neu(
-    "In „Aufbereiten“: Frage überspringen",
-    "In “Prepare entries”: skip question",
+    "In „Aufbereiten“ und „Fehlende Angaben“: überspringen",
+    "In “Prepare” and “Missing details”: skip",
 );
 pub const RAHMEN: Wort = Wort::neu(
     "Rahmen ziehen: ein Feld im Foto anlegen",
@@ -159,6 +169,7 @@ pub const KUERZEL: &[(Wort, Wort)] = &[
     (kuerzel!("2"), ABSCHREIBEN),
     (kuerzel!("3"), PRUEFEN),
     (kuerzel!("4"), AUFBEREITEN),
+    (kuerzel!("5"), EINTRAGEN),
     (kuerzel!("O"), OEFFNEN),
     (kuerzel!("E"), EXPORTIEREN),
     (kuerzel!("W"), SCHLIESSEN),

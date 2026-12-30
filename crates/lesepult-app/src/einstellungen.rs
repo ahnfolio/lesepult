@@ -509,7 +509,7 @@ fn projekt(app: &App) -> Element<'_, Message> {
             let schalter: Element<'_, Message> = if z.id() == ZusatzId::Eintraege {
                 hinweis(
                     schalter.on_toggle(Message::EintraegeSchalten),
-                    tr!("Personen, Daten und andere Angaben zu den Zeilen festhalten, dazu der Bereich „Aufbereiten“. Beim Ausschalten bleiben vorhandene Einträge erhalten.", "Record people, dates and other details for the lines, plus the “Prepare entries” area. Existing entries are kept when you switch this off."),
+                    tr!("Personen, Daten und andere Angaben zu den Zeilen festhalten, dazu der Bereich „Eintragen“. Beim Ausschalten bleiben vorhandene Einträge erhalten.", "Record people, dates and other details for the lines, plus the “Add entries” area. Existing entries are kept when you switch this off."),
                 )
             } else {
                 hinweis(schalter, tipp)
@@ -536,7 +536,7 @@ fn projekt(app: &App) -> Element<'_, Message> {
     ]
     .spacing(8);
     let hausgeschichte = Workspace::fuer(p)
-        .contains(&Workspace::Aufbereiten)
+        .contains(&Workspace::Eintragen)
         .then(|| {
             let datei = app.einstellungen.hausgeschichte(&p.projekt.daten);
             let m = |n| Message::Aufbereiten(n);

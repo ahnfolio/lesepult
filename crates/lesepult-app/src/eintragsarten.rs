@@ -901,8 +901,8 @@ fn bearbeiten<'a>(f: &'a Artenfenster) -> Element<'a, Message> {
         .style(stil::gedaempft),
         felder(f, a),
         container(t(tr!(
-            "Was etwas bedeutet, versteht auch „Aufbereiten“. Alles andere wird nur angezeigt.",
-            "“Prepare entries” also understands what something means. Everything else is only shown."
+            "Was etwas bedeutet, versteht auch „Eintragen“. Alles andere wird nur angezeigt.",
+            "“Add entries” also understands what something means. Everything else is only shown."
         )))
         .padding([9, 12])
         .width(Length::Fill)

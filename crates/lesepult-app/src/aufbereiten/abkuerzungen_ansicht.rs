@@ -10,12 +10,13 @@ use gestalt::{halbfett, linie, stil, t};
 use lesepult_kern::aufbereiten::abkuerzungen::Festgelegt;
 use lesepult_kern::aufbereiten::regelwerk::{KurzArt, mitgeliefert};
 use lesepult_kern::eintragsarten::Feldbedeutung;
+use lesepult_kern::zusatz::ZusatzId;
 
 use super::abkuerzungen::{
     Eigenes, Filter, KurzNachricht as K, KurzOrt, KurzZeile, Neu, an_der_stelle,
 };
 use super::liste::{
-    STELLE_HOEHE, gelb, ki_kasten, ki_marke, knopf_text, leer, reiter, seite_name, stelle_zeigen,
+    STELLE_HOEHE, gelb, ki_kasten, ki_marke, knopf_text, leer, seite_name, stelle_zeigen,
     tabellenkopf, zeile_im_foto,
 };
 use super::{Aufbereiten, AufbereitenNachricht as N, senden};
@@ -50,7 +51,13 @@ fn art_name(a: KurzArt) -> &'static str {
         KurzArt::Vorname => tr!("Vorname", "First name"),
         KurzArt::Beruf => tr!("Beruf", "Occupation"),
         KurzArt::Gebaeude => tr!("Gebäude", "Building"),
+        KurzArt::Text => tr!("überall", "everywhere"),
     }
+}
+
+/// Bedeutungen zum Anklicken; dass ein Wort keine Abkürzung ist, hat einen eigenen Knopf.
+fn zur_wahl(z: &KurzZeile) -> impl Iterator<Item = &String> {
+    z.moeglich.iter().filter(|w| **w != z.kurz)
 }
 
 fn hat_zusatz(z: &KurzZeile) -> bool {
@@ -117,23 +124,23 @@ fn links(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
     }
     let mut kopf = Column::new().spacing(12);
     if schmal {
-        kopf = kopf.push(reiter(a)).push(neu).push(filter.wrap());
+        kopf = kopf.push(row![filter.wrap(), space().width(Length::Fill), neu]);
     } else {
-        kopf = kopf
-            .push(row![reiter(a), space().width(Length::Fill), neu].align_y(Alignment::Center))
-            .push(
-                row![
-                    filter,
-                    space().width(Length::Fill),
-                    t(tr!(
-                        "gilt für das ganze Projekt",
-                        "applies to the whole project"
-                    ))
-                    .size(13)
-                    .style(stil::gedaempft)
-                ]
-                .align_y(Alignment::Center),
-            );
+        kopf = kopf.push(
+            row![
+                filter,
+                space().width(Length::Fill),
+                t(tr!(
+                    "gilt für das ganze Projekt",
+                    "applies to the whole project"
+                ))
+                .size(13)
+                .style(stil::gedaempft),
+                neu
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center),
+        );
     }
 
     let zeilen: Vec<&KurzZeile> = a.kurz.gezeigt().collect();
@@ -146,8 +153,8 @@ fn links(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
                 ),
                 Some(
                     tr!(
-                        "Sie erscheinen von selbst, sobald in einem Eintrag eine steht.",
-                        "They appear by themselves as soon as an entry contains one."
+                        "Sie erscheinen von selbst, sobald in der Abschrift eine steht.",
+                        "They appear by themselves as soon as the transcription contains one."
                     )
                     .into(),
                 ),
@@ -162,7 +169,7 @@ fn links(a: &Aufbereiten, schmal: bool) -> Element<'_, Message> {
     let titel = tabellenkopf(spalten(
         kopfwort(tr!("Abkürzung", "Abbreviation")).into(),
         kopfwort(tr!("heißt", "means")).into(),
-        kopfwort(tr!("steht bei", "used for")).into(),
+        kopfwort(tr!("gilt bei", "applies to")).into(),
         kopfwort(tr!("Stellen", "Places")).into(),
         (!schmal).then(|| kopfwort(tr!("festgelegt", "set")).into()),
     ));
@@ -198,7 +205,7 @@ fn spalten<'a>(
     let mut r = row![
         container(kurz).width(92),
         container(heisst).width(Length::Fill),
-        container(bei).width(70),
+        container(bei).width(78),
         container(stellen).align_right(56),
     ]
     .spacing(14);
@@ -218,16 +225,22 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a KurzZeile, schmal: bool) -> Element<'a, 
             .align_y(Alignment::Center)
             .wrap()
             .into(),
-        (None, Festgelegt::Offen) if z.moeglich.is_empty() => {
+        (None, Festgelegt::Offen) if zur_wahl(z).next().is_none() => {
             gelb(tr!("unbekannt", "unknown").into())
         }
-        (None, Festgelegt::Offen) => gelb(format!("{}?", oder(&z.moeglich))),
+        (None, Festgelegt::Offen) => gelb(format!(
+            "{}?",
+            oder(&zur_wahl(z).cloned().collect::<Vec<_>>())
+        )),
         (None, Festgelegt::Einzeln) => t(tr!(
             "an jeder Stelle einzeln festgelegt",
             "set separately in each place"
         ))
         .style(stil::text2)
         .into(),
+        _ if z.keine_abkuerzung() => t(tr!("keine Abkürzung", "not an abbreviation"))
+            .style(stil::text2)
+            .into(),
         _ => t(z.bedeutung().unwrap_or_default()).into(),
     });
     if hat_zusatz(z) {
@@ -255,7 +268,7 @@ fn zeile<'a>(a: &'a Aufbereiten, z: &'a KurzZeile, schmal: bool) -> Element<'a, 
         halbfett(z.kurz.as_str(), 14).into(),
         heisst.into(),
         klein(art_name(z.art).into()).into(),
-        t(z.stellen.len().to_string()).into(),
+        t(z.anzahl().to_string()).into(),
         (!schmal).then(|| klein(von.into()).into()),
     ))
     .padding([10, 14])
@@ -310,8 +323,11 @@ fn bedeutungen<'a>(z: &KurzZeile) -> Row<'a, Message> {
             false,
             K::Festlegen(z.schluessel(), ki.wert.clone()),
         ));
+        if z.ki_ueberall {
+            r = r.push(knopf(tr!("nein", "no"), false, K::KiNein(z.schluessel())));
+        }
     }
-    for w in &z.moeglich {
+    for w in zur_wahl(z) {
         let an = z.bedeutung() == Some(w);
         r = r.push(
             button(halbfett(w.clone(), 13).wrapping(text::Wrapping::None))
@@ -320,16 +336,29 @@ fn bedeutungen<'a>(z: &KurzZeile) -> Row<'a, Message> {
                 .on_press(m(K::Festlegen(z.schluessel(), w.clone()))),
         );
     }
-    let anderes = if z.moeglich.is_empty() && z.ki.is_none() {
+    let anderes = if zur_wahl(z).next().is_none() && z.ki.is_none() {
         tr!("eintragen …", "enter …")
     } else {
         tr!("anderes …", "something else …")
     };
-    r.push(knopf(
+    r = r.push(knopf(
         anderes,
         false,
         K::Eigenes(z.schluessel(), Eigenes::Alle),
-    ))
+    ));
+    if mitgeliefert(z.art, &z.kurz).is_empty() {
+        let an = z.keine_abkuerzung();
+        r = r.push(
+            button(
+                halbfett(tr!("keine Abkürzung", "not an abbreviation"), 13)
+                    .wrapping(text::Wrapping::None),
+            )
+            .padding([6, 12])
+            .style(stil::knopf_an(an))
+            .on_press(m(K::Festlegen(z.schluessel(), z.kurz.clone()))),
+        );
+    }
+    r
 }
 
 // ---------- Rechts ----------
@@ -348,7 +377,7 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
     if let Some(n) = &a.kurz.neu {
         let arten = a.ablage.as_ref().map(|x| &x.arten);
         let gebaeude = arten.is_some_and(|x| x.kennt(Feldbedeutung::Gebaeude));
-        return neu_ansicht(n, gebaeude);
+        return neu_ansicht(n, mit_eintraegen(tab), gebaeude);
     }
     let Some(z) = a.kurz.auswahl() else {
         return container(
@@ -362,6 +391,11 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
         .into();
     };
     let titel = match z.bedeutung() {
+        Some(_) if z.keine_abkuerzung() => trf!(
+            "„{}“ ist keine Abkürzung",
+            "“{}” is not an abbreviation",
+            z.kurz
+        ),
         Some(b) => trf!("„{}“ heißt {b}", "“{}” means {b}", z.kurz),
         None => trf!("Was heißt „{}“?", "What does “{}” mean?", z.kurz),
     };
@@ -374,13 +408,13 @@ fn rechts_ansicht<'a>(tab: &'a ProjektTab, a: &'a Aufbereiten) -> Element<'a, Me
     }
     let mut c = Column::new().spacing(12).push(kopf);
     if let Some(ki) = &z.ki {
-        c = c.push(ki_kasten(&ki.wert, &ki.grund));
+        c = c.push(ki_kasten(&ki.wert, &ki.grund, ki.gilt));
     }
     c = c.push(bedeutungen(z).wrap().vertical_spacing(6));
     if let Some(e) = &a.kurz.eigenes {
         c = c.push(eigenes_feld(a, z, e));
     }
-    let (n, anders) = (z.stellen.len(), z.abweichend());
+    let (n, anders) = (z.anzahl(), z.abweichend());
     let gilt = match (n, z.bedeutung()) {
         (0, _) => tr!(
             "Steht noch nirgends. Gilt, sobald sie vorkommt.",
@@ -543,10 +577,11 @@ fn stellen_liste<'a>(
     a: &'a Aufbereiten,
     z: &'a KurzZeile,
 ) -> Element<'a, Message> {
-    let n = z.stellen.len();
+    let n = z.anzahl();
     let (von, bis) = a.stellen_fenster(n);
+    let eintraege = z.stellen.len();
     let mut liste = Column::new().push(space().height(von as f32 * STELLE_HOEHE));
-    for o in &z.stellen[von..bis] {
+    for o in &z.stellen[von.min(eintraege)..bis.min(eintraege)] {
         let (wo, zeile, lage) = wo(tab, o);
         let rel = &o.stelle.eintrag.rel;
         let anders = o.hier.is_some();
@@ -580,6 +615,35 @@ fn stellen_liste<'a>(
             linie(),
         ]);
     }
+    for o in &z.zeilen[von.max(eintraege) - eintraege..bis.max(eintraege) - eintraege] {
+        let (_, lage) = zeile_im_foto(tab, &o.rel, &[o.zeile], None);
+        let wo = trf!("{}, Zeile {}", "{}, line {}", seite_name(&o.rel), o.zeile);
+        let inhalt = column![
+            mouse_area(
+                container(
+                    t(format!("{wo} · {}", o.text))
+                        .size(13)
+                        .wrapping(text::Wrapping::None)
+                )
+                .height(24)
+                .align_y(Alignment::Center)
+                .clip(true)
+                .width(Length::Fill)
+            )
+            .on_press(senden(N::ZeileOeffnen(o.rel.clone(), o.zeile)))
+            .interaction(mouse::Interaction::Pointer),
+            stelle_zeigen(tab, a, &o.rel, Some(o.zeile), lage, false),
+        ]
+        .spacing(7);
+        liste = liste.push(column![
+            container(inhalt)
+                .padding([7, 10])
+                .height(STELLE_HOEHE - 1.0)
+                .width(Length::Fill)
+                .clip(true),
+            linie(),
+        ]);
+    }
     liste = liste.push(space().height((n - bis) as f32 * STELLE_HOEHE));
     let rollen = scrollable(liste)
         .on_scroll(|v| {
@@ -610,11 +674,16 @@ fn stellen_liste<'a>(
         .into()
 }
 
-/// `gebaeude`: Die Eintragsarten kennen ein Feld dafür.
-fn neu_ansicht(n: &Neu, gebaeude: bool) -> Element<'_, Message> {
+fn mit_eintraegen(tab: &ProjektTab) -> bool {
+    let zusaetze = tab.projekt.zusaetze_ein();
+    zusaetze.ein.contains(&ZusatzId::Eintraege)
+}
+
+/// `eintraege`: Im Projekt gibt es welche. `gebaeude`: Die Eintragsarten kennen ein Feld dafür.
+fn neu_ansicht(n: &Neu, eintraege: bool, gebaeude: bool) -> Element<'_, Message> {
     let mut arten = Row::new().spacing(6);
     let gibt_es = |a: &KurzArt| gebaeude || *a != KurzArt::Gebaeude;
-    for art in KurzArt::ALLE.into_iter().filter(gibt_es) {
+    for art in KurzArt::ALLE.into_iter().rev().filter(gibt_es) {
         arten = arten.push(
             button(halbfett(art_name(art), 13))
                 .padding([6, 12])
@@ -658,11 +727,14 @@ fn neu_ansicht(n: &Neu, gebaeude: bool) -> Element<'_, Message> {
             K::NeuHeisst,
             K::NeuFertig
         ),
-        t(tr!("steht bei", "used for")).size(13).style(stil::text2),
-        arten,
-        t(hinweis).size(13).style(stil::text2),
     ]
     .spacing(8);
+    if eintraege {
+        c = c
+            .push(t(tr!("gilt bei", "applies to")).size(13).style(stil::text2))
+            .push(arten.wrap().vertical_spacing(6));
+    }
+    c = c.push(t(hinweis).size(13).style(stil::text2));
     let vorgabe = mitgeliefert(n.art, kurz);
     if !vorgabe.is_empty() {
         let satz = trf!(

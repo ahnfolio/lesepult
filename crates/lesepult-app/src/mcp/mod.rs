@@ -4,7 +4,8 @@
 //!
 //! * Text schreibt nur `zeilen_schreiben` nach den Regeln in [`schreiben`];
 //!   Einträge schreibt `eintraege_schreiben` nach denselben Regeln ([`eintraege`]);
-//!   `aufbereiten_vorschlagen` legt Vorschläge neben die Abschrift ([`aufbereiten`]).
+//!   `abkuerzungen_festlegen` ([`abkuerzungen`]) und `aufbereiten_vorschlagen` ([`aufbereiten`])
+//!   schreiben neben die Abschrift.
 //! * In der Hausgeschichte sieht die KI nur nach, wenn es für das Projekt eingeschaltet ist
 //!   ([`nachschlagen`]).
 //! * Fehlt die Arbeitskopie eines Fotos, entsteht sie wie in der App im Arbeitsordner auf diesem
@@ -12,6 +13,7 @@
 //! * Kurzschrift liest nur ein Mensch: Lesungen der Maschine erscheinen als `⟨?⟩` oder `∿`.
 //! * Protokoll: JSON-RPC, eine Nachricht je Zeile, mit `initialize` (bis Fassung 2025-11-25).
 
+mod abkuerzungen;
 mod aufbereiten;
 mod eintraege;
 mod ersetzen;
@@ -25,6 +27,7 @@ mod werkzeuge;
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use lesepult_kern::bilder;
@@ -36,7 +39,7 @@ use lesepult_kern::ort::{self, Projekt};
 use lesepult_kern::sammeln::{seite_aendern, suche_ohne_kurzschrift};
 use lesepult_kern::seite::{Seite, SeitenStand};
 use lesepult_kern::uebersicht::seite_kurz;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::app::{OeffnenFehler, kanonisch, projekt_pruefen};
 use crate::beispiel;
@@ -55,10 +58,14 @@ was nicht sicher zu lesen ist, als [?Wort] oder [?] schreiben. \
 Auszeichnung: [?Wort] ist eine unsichere Lesung, Tabulator trennt Spalten. ⟨?⟩ und ∿ stehen für \
 Kurzschrift, die ein Mensch noch lesen muss: keine Lesung dafür vorschlagen, auch nicht aus dem Foto. \
 Auch Gänsefüßchen und andere Zeichen für „wie oben“ genau so abschreiben, nie durch das Wort darüber ersetzen. \
-Einträge (Taufen, Todesfälle …) stehen in eintraege_lesen; eintraege_schreiben legt sie aus den Zeilen an, \
-Namen und Hausnummern so, wie sie geschrieben sind. Auch aus Fließtext: ein Eintrag kann über mehrere Zeilen gehen, \
+Die Schritte der Reihe nach: abschreiben, dann prüft der Mensch, dann Abkürzungen auflösen, zuletzt Einträge anlegen. \
+Beim Abschreiben keine Einträge anlegen, außer der Mensch verlangt es. \
+Aufbereiten: abkuerzungen_lesen nennt, welche Abkürzungen offen sind; abkuerzungen_festlegen sagt einmal für das ganze Projekt, was sie heißen. \
+Die Abschrift behält dabei die Abkürzung. Heißt sie nicht überall dasselbe, offen lassen. \
+Eintragen: Einträge (Taufen, Todesfälle …) stehen in eintraege_lesen; eintraege_schreiben legt sie aus den Zeilen an, \
+Namen und Hausnummern so, wie sie geschrieben sind, auch auf geprüften Seiten; deren Text ändert sich dabei nicht. Auch aus Fließtext: ein Eintrag kann über mehrere Zeilen gehen, \
 und zu einer Zeile können mehrere gehören. Was die KI einträgt, zeigt Lesepult als „KI“, bis ein Mensch es bestätigt. \
-Aufbereiten: aufbereiten_fragen nennt, was in den Einträgen offen ist; mit aufbereiten_vorschlagen etwas vorschlagen, \
+Fehlende Angaben: aufbereiten_fragen nennt, was in den Einträgen offen ist; mit aufbereiten_vorschlagen etwas vorschlagen, \
 aber nur mit einem Grund aus den Abschriften, sonst die Frage offen lassen. Entscheiden wird ein Mensch. \
 Namen: erst ohne Hilfe lesen und Unsicheres als [?Wort] eintragen. Danach nennt namen_nachschlagen, wer in dem Haus bekannt ist; \
 einen passenden Namen nur mit name_vorschlagen melden, nie selbst in Zeilen oder Einträge schreiben. \
@@ -78,6 +85,23 @@ pub struct Quellen {
     pub einstellungen: Option<PathBuf>,
     pub heim: Option<PathBuf>,
     pub arbeit_wurzel: PathBuf,
+    /// Wie sich das KI-Programm beim Verbinden genannt hat.
+    pub programm: OnceLock<String>,
+}
+
+/// Name des Programms für den Vermerk an den Einträgen.
+fn programmname(p: &Value) -> Option<String> {
+    let k = &p["clientInfo"];
+    let name = [&k["title"], &k["name"]]
+        .into_iter()
+        .filter_map(Value::as_str)
+        .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
+        .find(|t| !t.is_empty())?;
+    Some(match name.as_str() {
+        "claude-ai" => "Claude".into(),
+        "claude-code" => "Claude Code".into(),
+        _ => name.chars().filter(|c| !c.is_control()).take(60).collect(),
+    })
 }
 
 /// Beantwortet Zeilen von `ein`, bis es endet.
@@ -127,6 +151,9 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
     let p = &m["params"];
     let ergebnis = match methode {
         "initialize" => {
+            if let Some(n) = programmname(p) {
+                let _ = q.programm.set(n);
+            }
             let fassung = p["protocolVersion"]
                 .as_str()
                 .filter(|f| FASSUNGEN.contains(f))
@@ -155,6 +182,8 @@ pub fn antwort(q: &Quellen, zeile: &[u8]) -> Option<Value> {
                 "eintraege_schreiben" => eintraege::schreiben(q, a),
                 "namen_nachschlagen" => nachschlagen::nachschlagen(q, a),
                 "name_vorschlagen" => nachschlagen::vorschlagen(q, a),
+                "abkuerzungen_lesen" => abkuerzungen::lesen(q, a),
+                "abkuerzungen_festlegen" => abkuerzungen::festlegen(q, a),
                 "aufbereiten_fragen" => aufbereiten::fragen(q, a),
                 "aufbereiten_vorschlagen" => aufbereiten::vorschlagen(q, a),
                 "fotos_ohne_seite" => seiten::fotos_ohne_seite(q, a),
@@ -450,7 +479,7 @@ fn seite_zeigen(q: &Quellen, a: &Value) -> Inhalt {
 fn zeilen_schreiben(q: &Quellen, a: &Value) -> Inhalt {
     let neu = schreiben::angaben(&a["zeilen"])?;
     let ueberschreiben = ueberschreiben(a);
-    seite_schreiben(&oeffnen(q, a)?, a, &mut |s| {
+    seite_schreiben(&oeffnen(q, a)?, a, Geprueft::Nie, &mut |s| {
         let b = schreiben::eintragen(s, &neu, ueberschreiben)?;
         Ok((b.geaendert(), b.text()))
     })
@@ -463,12 +492,28 @@ fn ueberschreiben(a: &Value) -> bool {
 /// Hat sich etwas geändert, und der Bericht darüber.
 type Geschrieben = Result<(bool, String), String>;
 
-/// Der eine Weg, auf dem die KI eine Seite ändert: nur mit der gelesenen `fassung`, nie eine
-/// geprüfte Seite, alles oder nichts. `aendern` sagt, ob sich etwas geändert hat, und den
+/// Was auf einer geprüften Seite geht.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Geprueft {
+    Nie,
+    /// Nur die Einträge ändern sich, Text und Stand nie.
+    NurEintraege,
+}
+
+/// Alles außer den Einträgen.
+fn ohne_eintraege(s: &Seite) -> Map<String, Value> {
+    let mut d = s.doc().clone();
+    d.remove("eintraege");
+    d
+}
+
+/// Der eine Weg, auf dem die KI eine Seite ändert: nur mit der gelesenen `fassung`, eine
+/// geprüfte Seite nur so weit wie `geprueft` sagt, alles oder nichts. `aendern` sagt, ob sich etwas geändert hat, und den
 /// Bericht; bei `Err` wird nichts geschrieben.
 fn seite_schreiben(
     o: &Offen,
     a: &Value,
+    geprueft: Geprueft,
     aendern: &mut dyn FnMut(&mut Seite) -> Geschrieben,
 ) -> Inhalt {
     let fassung = angabe(a, "fassung")?;
@@ -477,7 +522,8 @@ fn seite_schreiben(
     if fassung != stand {
         return Err(GEAENDERT.into());
     }
-    if gelesen.stand_der_seite() == SeitenStand::Geprueft {
+    let ist_geprueft = gelesen.stand_der_seite() == SeitenStand::Geprueft;
+    if ist_geprueft && geprueft == Geprueft::Nie {
         return Err(GEPRUEFT.into());
     }
     let uhr = Uhr::default();
@@ -493,6 +539,9 @@ fn seite_schreiben(
                 return 0;
             }
             ergebnis = aendern(s);
+            if ist_geprueft && ohne_eintraege(s) != ohne_eintraege(&gelesen) {
+                ergebnis = Err(GEPRUEFT.into());
+            }
             let ja = ergebnis.as_ref().is_ok_and(|(ja, _)| *ja);
             if ja {
                 s.als_bearbeitet(&uhr.heute());
@@ -504,7 +553,7 @@ fn seite_schreiben(
     Ok(als_text(format!("{}Fassung {neue}\n", ergebnis?.1)))
 }
 
-const GEPRUEFT: &str = "Die Seite ist geprüft; die KI ändert sie nicht. Den Stand kann nur ein Mensch in Lesepult zurücksetzen. Nichts geschrieben.";
+const GEPRUEFT: &str = "Die Seite ist geprüft; die KI ändert ihren Text nicht. Den Stand kann nur ein Mensch in Lesepult zurücksetzen. Nichts geschrieben.";
 
 /// Sagt, dass etwas nur auf ausdrücklichen Wunsch geht.
 fn nur_auf_wunsch(was: &str) -> String {

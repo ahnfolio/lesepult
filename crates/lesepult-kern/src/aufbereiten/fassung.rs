@@ -5,7 +5,7 @@ use super::abkuerzungen::{Abkuerzung, Festgelegt, beruf, gebaeude, sammeln, vorn
 use super::antworten::{Ablage, Antwort, AntwortArt, GemeintFeld, gleiche_stelle};
 use super::besitzer::Besitzerbestand;
 use super::erschliessen::{Hausfund, hauptperson, haus_erschliessen, voller_name};
-use super::gemeint::{Gemeint, Grund, Sicherheit, antwort_anwenden, wie_geschrieben};
+use super::gemeint::{Gemeint, Grund, Sicherheit, antwort_anwenden, ki_anwenden, wie_geschrieben};
 use super::geschrieben::{
     Angabe, GeschriebenePerson, GeschriebenerEintrag, Herkunft, eintraege_lesen_mit,
 };
@@ -14,9 +14,9 @@ use super::hausnummer::hausnummer;
 use super::namen::{Namensgruppe, familienname, familiennamen, gleicher_name};
 use super::personen::{Mensch, zusammenfassen};
 use super::regelwerk::KurzArt;
-use super::vergleich::{Fall, vergleichen};
 use super::zaehlung::{Zaehlungsurteil, gruppe, urteil, zaehlung};
 use super::{EintragOrt, PersonOrt};
+use crate::eintragsarten::VonKi;
 use crate::seite::Seite;
 use regex::Regex;
 use std::collections::{BTreeMap, HashMap};
@@ -33,6 +33,8 @@ pub struct AufbereitetePerson {
     pub name: Gemeint,
     pub beruf: Gemeint,
     pub wohnt: Wohnt,
+    /// Ob die Person hier wohnt, sagt bisher nur die KI.
+    pub wohnt_ki: bool,
 }
 
 impl AufbereitetePerson {
@@ -64,6 +66,8 @@ pub struct Aufbereitet {
     pub gebaeude: Vec<Gemeint>,
     /// Häuser, die in Frage kommen, wenn keines dasteht.
     pub hausfunde: Vec<Hausfund>,
+    /// Was die KI beigetragen hat, im Eintrag selbst oder hier.
+    pub ki: Option<VonKi>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,8 +120,6 @@ pub struct Fassung {
     pub eintraege: Vec<Aufbereitet>,
     /// Immer aus dem ganzen Projekt.
     pub menschen: Vec<Mensch>,
-    /// Was unter „Personen“ zu vergleichen, zu bestätigen oder schon erledigt ist.
-    pub faelle: Vec<Fall>,
     /// Nach Art gruppiert.
     pub fragen: Vec<Frage>,
     /// Alle Abkürzungen, auch die festgelegten.
@@ -220,6 +222,7 @@ fn kind_ergaenzen(e: &mut Aufbereitet) {
             name: leer.clone(),
             beruf: leer,
             wohnt: Wohnt::Ja,
+            wohnt_ki: false,
         });
     }
     let vater = e
@@ -246,6 +249,42 @@ fn kind_ergaenzen(e: &mut Aufbereitet) {
     }
 }
 
+/// Was die KI beigetragen hat: Felder im Eintrag, Geltendes ohne Prüfung und Bestätigtes.
+fn von_ki(a: &Aufbereitet, ablage: &Ablage, antworten: &Antworten) -> Option<VonKi> {
+    let ort = &a.geschrieben.ort;
+    let personen = a.personen.iter();
+    let offen = personen
+        .flat_map(|p| [&p.vorname, &p.name, &p.beruf])
+        .chain([&a.hausnummer, &a.datum])
+        .chain(&a.gebaeude)
+        .any(|g| g.grund.von_ki())
+        || a.personen.iter().any(|p| p.wohnt_ki);
+    let vorschlaege = ablage.vorschlaege.get(&ort.rel);
+    let mut meine = vorschlaege
+        .into_iter()
+        .flat_map(|s| &s.vorschlaege)
+        .filter(|v| v.eintrag == ort.id)
+        .filter(|v| {
+            let person = v.person.as_ref().map(|(n, r)| (*n, r.as_str()));
+            let antwort = antworten.finden(ort, person, v.feld);
+            match antwort {
+                Some(x) => x.art == AntwortArt::Bestaetigt && x.wert == v.wert,
+                None => v.sicher && offen,
+            }
+        })
+        .peekable();
+    let im_eintrag = a.geschrieben.ki.as_ref();
+    if im_eintrag.is_none() && !offen && meine.peek().is_none() {
+        return None;
+    }
+    Some(VonKi {
+        programm: im_eintrag
+            .and_then(|k| k.programm.clone())
+            .or_else(|| meine.find_map(|v| v.programm.clone())),
+        geprueft: !offen && im_eintrag.is_none_or(|k| k.geprueft),
+    })
+}
+
 impl Fassung {
     /// Einträge der Seite `rel` haben statt vorläufiger jetzt eigene ids.
     pub fn umbenennen(&mut self, rel: &str, ids: &[(String, String)]) {
@@ -262,16 +301,10 @@ impl Fassung {
                 o.id = neu.clone();
             }
         }
-        for f in &mut self.faelle {
-            for (alt, neu) in ids {
-                let (a, n) = (format!(":{rel}#{alt}#"), format!(":{rel}#{neu}#"));
-                f.schluessel = f.schluessel.replace(&a, &n);
-            }
-        }
     }
 }
 
-/// Errechnet die Fassung. `umfang` ist ein Ordner und beschränkt nur Einträge, Fälle und
+/// Errechnet die Fassung. `umfang` ist ein Ordner und beschränkt nur Einträge und
 /// Fragen; Schreibweisen, Häuser und Personen vergleicht die Berechnung immer im ganzen Projekt.
 pub fn berechnen(
     bestand: &BTreeMap<String, Seite>,
@@ -302,7 +335,8 @@ pub fn berechnen(
                 .iter()
                 .map(|p| {
                     let fertig = |g: Gemeint, a: &Angabe, f: GemeintFeld| {
-                        antwort_anwenden(g, a, antworten.person(&p.ort, f))
+                        let g = antwort_anwenden(g, a, antworten.person(&p.ort, f));
+                        ki_anwenden(g, ablage.vorschlag(&e.ort, Some(&p.ort), f, &a.text))
                     };
                     let rolle = Angabe {
                         text: p.ort.rolle.clone(),
@@ -318,6 +352,17 @@ pub fn berechnen(
                                 Wohnt::Nein
                             }
                         });
+                    let mut wohnt = im_haus.unwrap_or_else(|| wohnt_nach(&ablage.arten, &e, p));
+                    let sagt_ki = ablage
+                        .vorschlag(&e.ort, Some(&p.ort), GemeintFeld::Wohnt, &rolle.text)
+                        .filter(|v| v.sicher && wohnt == Wohnt::Fragen);
+                    if let Some(v) = sagt_ki {
+                        wohnt = if v.wert == "ja" {
+                            Wohnt::Ja
+                        } else {
+                            Wohnt::Nein
+                        };
+                    }
                     AufbereitetePerson {
                         ort: p.ort.clone(),
                         vorname: fertig(
@@ -331,7 +376,8 @@ pub fn berechnen(
                             GemeintFeld::Name,
                         ),
                         beruf: fertig(beruf(&p.beruf, regeln), &p.beruf, GemeintFeld::Beruf),
-                        wohnt: im_haus.unwrap_or_else(|| wohnt_nach(&ablage.arten, &e, p)),
+                        wohnt,
+                        wohnt_ki: sagt_ki.is_some(),
                         geschrieben: p.clone(),
                     }
                 })
@@ -341,23 +387,32 @@ pub fn berechnen(
                 &e.hausnummer,
                 antworten.eintrag(&e.ort, GemeintFeld::Hausnummer),
             );
+            let vorschlag = |f, a: &Angabe| ablage.vorschlag(&e.ort, None, f, &a.text);
+            nummer = ki_anwenden(nummer, vorschlag(GemeintFeld::Hausnummer, &e.hausnummer));
             let gebaeude = (e.gebaeude.iter())
                 .map(|(o, a)| {
                     let antwort = antworten.person(o, GemeintFeld::Gebaeude);
-                    antwort_anwenden(gebaeude(a, regeln), a, antwort)
+                    let g = antwort_anwenden(gebaeude(a, regeln), a, antwort);
+                    let v = ablage.vorschlag(&e.ort, Some(o), GemeintFeld::Gebaeude, &a.text);
+                    ki_anwenden(g, v)
                 })
                 .collect();
             // Wo nichts dasteht, bleibt auch eine Antwort eine Vermutung.
             nummer.vermutet |= ohne_nummer(&e) && nummer.wert.is_some();
             let mut a = Aufbereitet {
-                datum: datum(&e, antworten.eintrag(&e.ort, GemeintFeld::Datum)),
+                datum: ki_anwenden(
+                    datum(&e, antworten.eintrag(&e.ort, GemeintFeld::Datum)),
+                    vorschlag(GemeintFeld::Datum, &e.datum),
+                ),
                 hausnummer: nummer,
                 zaehlung: Gemeint::klar("", Grund::WieGeschrieben),
                 personen,
                 gebaeude,
                 hausfunde: Vec::new(),
+                ki: None,
                 geschrieben: e,
             };
+            a.ki = von_ki(&a, ablage, &antworten);
             kind_ergaenzen(&mut a);
             a
         })
@@ -454,32 +509,33 @@ pub fn berechnen(
         a.hausfunde = f;
     }
 
-    let mut menschen = zusammenfassen(&alle, regeln, besitzer);
+    let menschen = zusammenfassen(&alle, regeln, besitzer);
     let dabei = |rel: &str| umfang.is_none_or(|u| rel.rsplit_once('/').map_or("", |(o, _)| o) == u);
-    let mut faelle = vergleichen(&alle, &mut menschen, regeln, besitzer);
-    faelle.retain(|f| {
-        let mut orte = f.menschen.iter().flat_map(|&m| &menschen[m].nennungen);
-        orte.any(|n| dabei(&n.eintrag.rel))
-    });
     alle.retain(|a| dabei(&a.geschrieben.ort.rel));
-    let abkuerzungen = sammeln(alle.iter(), regeln);
-    let fragen = fragen(&alle, &urteile, &abkuerzungen);
+    let seiten = bestand.iter().filter(|(rel, _)| dabei(rel));
+    let abkuerzungen = sammeln(alle.iter(), seiten, regeln);
+    // Was die KI für alle Stellen weiß, prüft ein Mensch bei den Abkürzungen, nicht je Eintrag.
+    let gefragt = (abkuerzungen.iter())
+        .filter(|a| a.festgelegt == Festgelegt::Offen && !a.stellen.is_empty())
+        .filter(|a| regeln.ki_gilt(a.art, &a.kurz).is_none());
+    let fragen = fragen(&alle, &urteile, gefragt);
     Fassung {
         eintraege: alle,
         menschen,
-        faelle,
         fragen,
         abkuerzungen,
         schreibweisen: gruppen,
     }
 }
 
-fn fragen(
+fn fragen<'a>(
     alle: &[Aufbereitet],
     urteile: &BTreeMap<String, Zaehlungsurteil>,
-    abkuerzungen: &[Abkuerzung],
+    abkuerzungen: impl Iterator<Item = &'a Abkuerzung>,
 ) -> Vec<Frage> {
-    let offen = |g: &Gemeint| g.sicherheit == Sicherheit::Fragen;
+    let gefragt = |g: &Gemeint| g.sicherheit == Sicherheit::Fragen;
+    // Auch was von der KI schon gilt, steht hier: Es ist noch zu prüfen.
+    let offen = |g: &Gemeint| gefragt(g) || g.grund.von_ki();
     let personen = (alle.iter()).flat_map(|a| a.personen.iter().map(move |p| (a, p)));
 
     let mut einzeln = Vec::new();
@@ -509,7 +565,7 @@ fn fragen(
                 _ => einzeln.push(Frage::Angabe(p.ort.clone(), feld)),
             }
         }
-        if p.wohnt == Wohnt::Fragen && a.hausnummer.wert.is_some() {
+        if (p.wohnt == Wohnt::Fragen || p.wohnt_ki) && a.hausnummer.wert.is_some() {
             rollen.push(Frage::Rolle(p.ort.clone()));
         }
     }
@@ -527,7 +583,10 @@ fn fragen(
             });
         } else if offen(&a.hausnummer) {
             haeuser.push(Frage::Hausnummer(ort.clone()));
-        } else if offen(&a.zaehlung) {
+        }
+        let haus_steht = !gefragt(&a.hausnummer)
+            && (a.hausfunde.is_empty() || entschieden || a.hausnummer.grund.von_ki());
+        if haus_steht && gefragt(&a.zaehlung) {
             let g = gruppe(&a.geschrieben);
             let u = urteile.get(&g).cloned().unwrap_or_default();
             zaehlungen.insert(g, u);
@@ -537,18 +596,18 @@ fn fragen(
         }
     }
 
-    let kurz = abkuerzungen
-        .iter()
-        .filter(|a| a.festgelegt == Festgelegt::Offen)
-        .map(|a| Frage::Abkuerzung {
+    let kurz = abkuerzungen.filter_map(|a| {
+        let orte: Vec<_> = (a.stellen.iter())
+            .filter(|s| s.hier.is_none())
+            .map(|s| s.ort.clone())
+            .collect();
+        (!orte.is_empty()).then(|| Frage::Abkuerzung {
             art: a.art,
             kurz: a.kurz.clone(),
             moeglich: a.heisst.clone(),
-            orte: (a.stellen.iter())
-                .filter(|s| s.hier.is_none())
-                .map(|s| s.ort.clone())
-                .collect(),
-        });
+            orte,
+        })
+    });
     kurz.chain(einzeln)
         .chain(
             zaehlungen
