@@ -503,6 +503,14 @@ fn suchen_ist_umschalt_f() {
     assert!(menueleiste::von_leiste("z", false));
     assert!(menueleiste::von_leiste("z", true));
     assert!(!menueleiste::von_leiste("l", false));
+    // Jeder Bereich hat Eintrag und Kürzel in der Leiste.
+    for n in 1..=Workspace::ALLE.len() {
+        assert!(menueleiste::von_leiste(&n.to_string(), false), "{n}");
+    }
+    let bereiche = menueleiste::IDS
+        .iter()
+        .filter(|i| i.starts_with("ansicht-"));
+    assert_eq!(bereiche.count(), Workspace::ALLE.len());
     // Seit Task 25: Cmd+F ist „falsch gelesen“ im Zeileneditor (auch ohne Fokus im Feld;
     // ohne offenes Feld wirkt es nicht), nie Suchen.
     assert!(
