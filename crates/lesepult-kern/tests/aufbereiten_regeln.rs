@@ -366,3 +366,16 @@ fn abkuerzung_im_ganzen_namen() {
         assert_eq!(ist_wort(t), gut, "{t}");
     }
 }
+
+/// Die Regeln der früheren Ansicht „Personen“ bleiben beim Speichern stehen: Ältere Fassungen auf
+/// einem anderen Rechner lesen sie noch.
+#[test]
+fn fruehere_vorauswahl_bleibt_in_der_datei() {
+    let alt =
+        json!({"vorauswahl": {"abschrift": {"zutreffen": 2, "regeln": [{"name": "Eigene"}]}}});
+    let r: Regelwerk = serde_json::from_value(alt.clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(&r).unwrap()["vorauswahl"],
+        alt["vorauswahl"]
+    );
+}

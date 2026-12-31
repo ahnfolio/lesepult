@@ -1,4 +1,4 @@
-//! Prüft den Vergleich der Personen, auch mit der Hausgeschichte. Erfundene Daten.
+//! Prüft, wer dieselbe Person ist: von selbst, nach früheren Antworten und in der Hausgeschichte. Erfundene Daten.
 
 mod aufbereiten_hilfe;
 
@@ -6,42 +6,11 @@ use aufbereiten_hilfe::*;
 use lesepult_kern::aufbereiten::antworten::Ablage;
 use lesepult_kern::aufbereiten::besitzer::{Besitzerbestand, aus_projektdatei};
 use lesepult_kern::aufbereiten::fassung::{Fassung, berechnen};
-use lesepult_kern::aufbereiten::namen::{Namensvergleich, personen_vergleichen};
 use lesepult_kern::aufbereiten::regelwerk::{Genannt, Gruppenantwort, Hausverweis};
-use lesepult_kern::aufbereiten::vergleich::FallArt;
 use lesepult_kern::aufbereiten::{EintragOrt, PersonOrt};
 use serde_json::{Value, json};
 
 const Z: &str = "Zählung 1796";
-
-#[test]
-fn namenspaare() {
-    let mut n = 0;
-    for z in include_str!("daten/namenspaare.tsv").lines() {
-        if z.starts_with('#') {
-            continue;
-        }
-        let t: Vec<&str> = z.split('\t').collect();
-        let soll = match t[4] {
-            "gleich" => Namensvergleich::Gleich,
-            "aehnlich" => Namensvergleich::Aehnlich,
-            "anders" => Namensvergleich::Anders,
-            x => panic!("{x}"),
-        };
-        assert_eq!(
-            personen_vergleichen((t[0], t[1]), (t[2], t[3])),
-            soll,
-            "{z}"
-        );
-        assert_eq!(
-            personen_vergleichen((t[2], t[3]), (t[0], t[1])),
-            soll,
-            "umgekehrt: {z}"
-        );
-        n += 1;
-    }
-    assert!(n > 15);
-}
 
 #[test]
 fn personen_der_hausgeschichte() {
@@ -106,43 +75,10 @@ fn personen_der_hausgeschichte() {
     // Auch wer in keinem Haus genannt ist, und die Kinder.
     assert_eq!(b.person(1).unwrap().kinder, [2]);
     assert_eq!(b.personen().count(), 3);
-    assert!(b.verschieden(3, 2) && b.verschieden(1, 2) && !b.verschieden(1, 3));
 }
 
 fn rechnen(e: Vec<Value>, a: &Ablage, b: Option<&Besitzerbestand>) -> Fassung {
     berechnen(&bestand(e), a, b, None)
-}
-
-/// Fälle einer Art: je Mensch die ids seiner Einträge.
-fn faelle(f: &Fassung, art: FallArt) -> Vec<Vec<Vec<&str>>> {
-    f.faelle
-        .iter()
-        .filter(|x| x.art == art)
-        .map(|x| {
-            x.menschen
-                .iter()
-                .map(|&m| {
-                    f.menschen[m]
-                        .nennungen
-                        .iter()
-                        .map(|n| n.eintrag.id.as_str())
-                        .collect()
-                })
-                .collect()
-        })
-        .collect()
-}
-
-fn offen(f: &Fassung) -> Vec<Vec<Vec<&str>>> {
-    faelle(f, FallArt::Vergleichen)
-}
-
-fn verschieden(f: &Fassung) -> Vec<Vec<Vec<&str>>> {
-    faelle(f, FallArt::Verschieden)
-}
-
-fn erledigt(f: &Fassung) -> Vec<Vec<Vec<&str>>> {
-    faelle(f, FallArt::Erledigt)
 }
 
 fn nennung(eintrag: &str, geschrieben: &str) -> Genannt {
@@ -159,132 +95,8 @@ fn nennung(eintrag: &str, geschrieben: &str) -> Genannt {
     }
 }
 
-fn mit_frau(mut e: Value, vorname: &str) -> Value {
-    mutter(&mut e, vorname);
-    e
-}
-
 fn johann(datum: &str, haus: &str, beruf: &str) -> Value {
     taufe(datum, haus, "Johann", "Muster", beruf)
-}
-
-#[test]
-fn anderes_haus_gleiche_frau_fragt() {
-    let f = rechnen(
-        vec![
-            mit_frau(johann("1806", "87", "Müller"), "Eva"),
-            mit_frau(johann("1808", "23", "Schmied"), "Eva"),
-        ],
-        &ablage(),
-        None,
-    );
-    assert_eq!(offen(&f), [[["e-1"], ["e-2"]]]);
-    assert!(verschieden(&f).is_empty());
-    let g = &f.faelle[0].gruende;
-    assert_eq!(g, &["anderer Beruf", "anderes Haus"]);
-}
-
-#[test]
-fn gleicher_name_anderer_beruf_verschieden() {
-    let f = rechnen(
-        vec![
-            mit_frau(johann("1806", "87", "Müller"), "Barbara"),
-            mit_frau(johann("1807", "23", "Schmied"), "Margaretha"),
-            mit_frau(johann("1808", "87", "Müller"), "Barbara"),
-        ],
-        &ablage(),
-        None,
-    );
-    assert!(offen(&f).is_empty());
-    assert_eq!(verschieden(&f), [vec![vec!["e-1", "e-3"], vec!["e-2"]]]);
-    let fall = f.faelle.iter().find(|x| x.art == FallArt::Verschieden);
-    assert_eq!(
-        fall.unwrap().gruende,
-        ["anderer Beruf", "anderes Haus", "andere Ehefrau"]
-    );
-}
-
-#[test]
-fn alt_und_jung_verschieden() {
-    let mut a = johann("1806", "87", "Müller");
-    a["personen"][0]["stand"] = json!("alt");
-    let mut b = johann("1808", "87", "Müller");
-    b["personen"][0]["stand"] = json!("jung");
-    let f = rechnen(vec![a, b], &ablage(), None);
-    assert!(offen(&f).is_empty());
-    assert_eq!(verschieden(&f), [[["e-1"], ["e-2"]]]);
-}
-
-#[test]
-fn grosser_abstand_ist_andere_generation() {
-    let f = |b: &str| {
-        rechnen(
-            vec![johann("1800", "87", "Müller"), johann(b, "87", "Müller")],
-            &ablage(),
-            None,
-        )
-    };
-    assert_eq!(offen(&f("1815")).len(), 1);
-    let weit = f("1826");
-    assert!(offen(&weit).is_empty());
-    assert_eq!(verschieden(&weit).len(), 1);
-}
-
-#[test]
-fn aehnlicher_name_nur_mit_haus_und_beruf() {
-    let f = |haus: &str, beruf: &str| {
-        let e = vec![
-            taufe("1806", "114", "Mich.", "Günter", "Müller"),
-            taufe("1808", haus, "Michael", "Güntter", beruf),
-        ];
-        offen(&rechnen(e, &ablage(), None)).len()
-    };
-    assert_eq!(f("114", "Müller"), 1);
-    assert_eq!(f("114", ""), 0);
-    assert_eq!(f("90", "Müller"), 0);
-    // Oder mit derselben Frau.
-    let e = vec![
-        mit_frau(taufe("1806", "114", "Mich.", "Günter", ""), "Eva"),
-        mit_frau(taufe("1808", "90", "Michael", "Güntter", ""), "Eva"),
-    ];
-    assert_eq!(offen(&rechnen(e, &ablage(), None)).len(), 1);
-}
-
-#[test]
-fn mutter_ohne_beruf_von_selbst() {
-    let e = |datum: &str| {
-        let mut e = johann(datum, "87", "Müller");
-        let m = json!({"rolle": "Mutter", "vorname": "Anna", "name": "Ahorner"});
-        e["personen"].as_array_mut().unwrap().push(m);
-        e
-    };
-    let f = rechnen(vec![e("1806"), e("1808")], &ablage(), None);
-    assert!(offen(&f).is_empty(), "{:?}", f.faelle);
-    assert_eq!(erledigt(&f).len(), 2);
-}
-
-#[test]
-fn verstorbenes_kind_nicht() {
-    let kind = eintrag(
-        "Tod",
-        "1808",
-        "87",
-        json!([{"rolle": "verstorben", "bezeichnung": "Kind", "vorname": "Johann", "name": "Muster"}]),
-    );
-    let f = rechnen(vec![johann("1806", "87", "Müller"), kind], &ablage(), None);
-    assert!(f.faelle.is_empty(), "{:?}", f.faelle);
-}
-
-#[test]
-fn haeufiger_name_braucht_beleg() {
-    let e = |n: usize| -> Vec<Value> {
-        (0..n)
-            .map(|i| johann(&format!("18{:02}", i), "", ""))
-            .collect()
-    };
-    let offene = |n| offen(&rechnen(e(n), &ablage(), None)).len();
-    assert_eq!(offene(5), 1);
-    assert_eq!(offene(6), 0);
 }
 
 fn hp<'a>(
@@ -315,87 +127,15 @@ fn verweis(id: i64, name: &str) -> Hausverweis {
 }
 
 #[test]
-fn hausgeschichte_nie_zugeordnet() {
-    let b = besitzer(&[
-        hp(Some("Müller"), &[(Z, "87", "Brandkataster", (1801, 1817))]),
-        // Zu lange her, anderes Haus und anderer Beruf: nicht gemeint.
-        hp(Some("Müller"), &[(Z, "87", "Urbar", (1700, 1750))]),
-        hp(Some("Schmied"), &[(Z, "23", "Brandkataster", (1801, 1817))]),
-    ]);
-    let f = rechnen(vec![johann("1806", "87", "Müller")], &ablage(), Some(&b));
-    assert_eq!(offen(&f), [[["e-1"]]]);
-    let m = &f.menschen[0];
-    assert_eq!(
-        (m.moeglich.as_slice(), m.hausperson),
-        ([1].as_slice(), None)
-    );
-    // Sie ändert nichts an dem, was ohne sie gilt.
-    let ohne = rechnen(vec![johann("1806", "87", "Müller")], &ablage(), None);
-    assert_eq!(ohne.eintraege, f.eintraege);
-    assert!(ohne.faelle.is_empty());
-}
-
-#[test]
-fn hausgeschichte_andere_zaehlung() {
-    // Ähnlich geschrieben zählt nur bei demselben Haus, und das nur in derselben Zählung.
-    let da = |z: &'static str| {
-        let (_t, pfad) = hausgeschichte(
-            &[Hp {
-                vorname: "Michael",
-                name: "Goldstein",
-                genannt: &[(z, "87", "Liste", (1801, 1830))],
-                ..Hp::default()
-            }],
-            &[],
-        );
-        let b = aus_projektdatei(&pfad).unwrap();
-        let e = taufe("1806", "87", "Michael", "Goldstain", "Müller");
-        offen(&rechnen(vec![e], &ablage(), Some(&b))).len()
-    };
-    assert_eq!(da("Zählung 1796"), 1);
-    assert_eq!(da("Zählung 1817"), 0);
-}
-
-#[test]
-fn haeufiger_name_der_hausgeschichte_braucht_haus_oder_kind() {
-    let nr: Vec<String> = (20..27).map(|n| n.to_string()).collect();
-    let orte: Vec<_> = nr
-        .iter()
-        .map(|n| [(Z, n.as_str(), "Kataster", (1801, 1817))])
-        .collect();
-    let mut p: Vec<Hp> = orte.iter().map(|o| hp(Some("Müller"), o)).collect();
-    p.push(Hp {
-        vorname: "Kaspar",
-        name: "Muster",
-        vater: Some(3),
-        ..Hp::default()
-    });
-    let b = besitzer(&p);
-    let mut e = johann("1806", "22", "Müller");
-    let f = rechnen(vec![e.clone()], &ablage(), Some(&b));
-    assert_eq!(f.menschen[0].moeglich, [3]);
-    e["hausnummer"] = json!("");
-    let f = rechnen(vec![e.clone()], &ablage(), Some(&b));
-    assert!(f.menschen[0].moeglich.is_empty());
-    e["personen"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"rolle": "Täufling", "vorname": "Kaspar"}));
-    let f = rechnen(vec![e], &ablage(), Some(&b));
-    assert_eq!(f.menschen[0].moeglich, [3]);
-}
-
-#[test]
-fn zugeordnet_fragt_nicht_mehr() {
+fn fruehere_zuordnung_gilt() {
     let b = besitzer(&[
         hp(Some("Müller"), &[(Z, "87", "Kataster", (1801, 1817))]),
         hp(Some("Müller"), &[(Z, "90", "Kataster", (1801, 1817))]),
     ]);
     let e = vec![johann("1806", "87", "Müller")];
-    assert_eq!(
-        rechnen(e.clone(), &ablage(), Some(&b)).menschen[0].moeglich,
-        [1, 2]
-    );
+    // Von selbst wird niemand zugeordnet.
+    let f = rechnen(e.clone(), &ablage(), Some(&b));
+    assert_eq!(f.menschen[0].hausperson, None);
     let mut a = ablage();
     a.regeln.gruppen.push(Gruppenantwort::Zugeordnet {
         wer: vec![nennung("e-1", "Johann Muster")],
@@ -403,16 +143,14 @@ fn zugeordnet_fragt_nicht_mehr() {
     });
     let f = rechnen(e.clone(), &a, Some(&b));
     assert_eq!(f.menschen[0].hausperson, Some(1));
-    assert!(offen(&f).is_empty() && f.menschen[0].moeglich.is_empty());
-    assert_eq!(erledigt(&f), [[["e-1"]]]);
-    // Heißt sie dort inzwischen anders, wird neu gefragt.
+    // Heißt sie dort inzwischen anders, gilt die Antwort nicht mehr.
     let mut anders = a.clone();
     anders.regeln.gruppen = vec![Gruppenantwort::Zugeordnet {
         wer: vec![nennung("e-1", "Johann Muster")],
         person: verweis(1, "Peter Muster"),
     }];
     let f = rechnen(e.clone(), &anders, Some(&b));
-    assert_eq!((f.menschen[0].hausperson, offen(&f).len()), (None, 1));
+    assert_eq!(f.menschen[0].hausperson, None);
     // Ohne die Datei bleibt die Zuordnung stehen.
     assert_eq!(rechnen(e, &a, None).menschen[0].hausperson, Some(1));
 }
@@ -433,7 +171,7 @@ fn derselben_person_zugeordnet_ist_einer() {
 }
 
 #[test]
-fn abgelehnt_kommt_nicht_wieder() {
+fn abgelehnt_bleibt_gemerkt() {
     let b = besitzer(&[hp(None, &[(Z, "87", "Kataster", (1801, 1817))])]);
     let mut a = ablage();
     a.regeln.gruppen.push(Gruppenantwort::NichtZugeordnet {
@@ -445,7 +183,6 @@ fn abgelehnt_kommt_nicht_wieder() {
         johann("1808", "87", "Müller"),
     ];
     let f = rechnen(e, &a, Some(&b));
-    assert!(offen(&f).is_empty());
     assert_eq!(f.menschen[0].nicht, [1]);
 }
 
@@ -465,49 +202,9 @@ fn antwort_gilt_nur_fuer_geschriebenes() {
         rechnen(e, &a, None)
     };
     let f = zusammen("Johann Muster");
-    assert_eq!(erledigt(&f), [[["e-1", "e-2"]]]);
-    assert_eq!(
-        f.menschen[0].suchname,
-        Some(("Johann".into(), "Muster".into()))
-    );
+    assert_eq!((f.menschen.len(), f.menschen[0].nennungen.len()), (1, 2));
     let f = zusammen("Joh. Muster");
     assert_eq!(f.menschen.len(), 2);
-}
-
-#[test]
-fn getrennt_und_bestaetigt_erledigt() {
-    let e = vec![
-        johann("1806", "87", "Müller"),
-        johann("1807", "23", "Schmied"),
-        johann("1808", "87", "Müller"),
-    ];
-    let mut a = ablage();
-    a.regeln.gruppen.push(Gruppenantwort::Getrennt(vec![
-        vec![
-            nennung("e-1", "Johann Muster"),
-            nennung("e-3", "Johann Muster"),
-        ],
-        vec![nennung("e-2", "Johann Muster")],
-    ]));
-    let f = rechnen(e, &a, None);
-    assert!(verschieden(&f).is_empty() && offen(&f).is_empty());
-    assert_eq!(erledigt(&f), [vec![vec!["e-1", "e-3"], vec!["e-2"]]]);
-}
-
-#[test]
-fn erst_vergleichen_dann_bestaetigen() {
-    // Solange zu einem Namen noch gefragt wird, steht nicht fest, wie viele Personen es sind.
-    let f = rechnen(
-        vec![
-            johann("1806", "87", "Müller"),
-            johann("1807", "23", "Schmied"),
-            johann("1808", "", "Müller"),
-        ],
-        &ablage(),
-        None,
-    );
-    assert_eq!(offen(&f), [[["e-1"], ["e-3"]]]);
-    assert!(verschieden(&f).is_empty());
 }
 
 #[test]
@@ -531,57 +228,6 @@ fn gruppen_hin_und_zurueck() {
             "geschrieben": "Joh. Muster"})
     );
     assert_eq!(serde_json::from_value::<Vec<Gruppenantwort>>(v).unwrap(), g);
-}
-
-/// Wen die Hausgeschichte zu zwei Verschiedenen kennt, fragt die App dort und nicht noch einmal
-/// für sich; erst nach der Bestätigung.
-#[test]
-fn verschiedene_nicht_noch_einmal_einzeln() {
-    let hp = |nr: &'static [(&str, &str, &str, (i32, i32))], beruf| Hp {
-        vorname: "Johann",
-        name: "Muster",
-        beruf: Some(beruf),
-        genannt: nr,
-        ..Hp::default()
-    };
-    let (_t, pfad) = hausgeschichte(
-        &[
-            hp(&[(Z, "87", "Brandkataster", (1801, 1817))], "Müller"),
-            hp(&[(Z, "23", "Brandkataster", (1801, 1817))], "Schmied"),
-        ],
-        &[],
-    );
-    let b = aus_projektdatei(&pfad).unwrap();
-    let e = || {
-        vec![
-            johann("1806", "87", "Müller"),
-            johann("1807", "23", "Schmied"),
-        ]
-    };
-    let mut a = ablage();
-    let f = rechnen(e(), &a, Some(&b));
-    assert!(offen(&f).is_empty(), "{:?}", f.faelle);
-    assert_eq!(verschieden(&f), [[["e-1"], ["e-2"]]]);
-    assert_eq!(f.menschen[0].moeglich, [1]);
-    assert_eq!(f.menschen[1].moeglich, [2]);
-    a.regeln.gruppen.push(Gruppenantwort::Getrennt(vec![
-        vec![nennung("e-1", "Johann Muster")],
-        vec![nennung("e-2", "Johann Muster")],
-    ]));
-    let f = rechnen(e(), &a, Some(&b));
-    assert_eq!(offen(&f), [[["e-1"]], [["e-2"]]]);
-    assert!(verschieden(&f).is_empty());
-}
-
-/// Nur ähnlich geschrieben, anderes Haus und anderer Beruf: Dass beide Frauen Anna heißen, ist
-/// zu wenig.
-#[test]
-fn aehnlicher_name_gleiche_frau_sonst_alles_anders() {
-    let e = vec![
-        mit_frau(taufe("1806", "114", "Michael", "Günter", "Müller"), "Anna"),
-        mit_frau(taufe("1808", "90", "Michael", "Güntter", "Bauer"), "Anna"),
-    ];
-    assert!(rechnen(e, &ablage(), None).faelle.is_empty());
 }
 
 /// Zu wem führt eine Antwort „ist Person 1, Johann Muster“ mit Kennung `k1`, nachdem `sql` die
@@ -630,7 +276,7 @@ fn kennung_findet_die_person_wieder() {
 }
 
 #[test]
-fn unklare_kennung_wird_neu_gefragt() {
+fn unklare_kennung_gilt_nicht() {
     let nichts = (None, vec![]);
     for sql in [
         // geteilt
@@ -649,9 +295,9 @@ fn unklare_kennung_wird_neu_gefragt() {
     assert_eq!(wiedergefunden(alt, ""), (Some(1), vec![1]));
 }
 
-/// Was eine KI in der Hausgeschichte eingetragen hat, zählt erst, wenn es dort jemand bestätigt.
+/// Wobei die KI oder ein Mensch in der Hausgeschichte unsicher war, zählt erst nach der Prüfung.
 #[test]
-fn unbestaetigtes_der_ki_ist_kein_beleg() {
+fn unsicheres_ist_kein_beleg() {
     let (_t, pfad) = hausgeschichte(
         &[
             Hp {
@@ -696,14 +342,25 @@ fn unbestaetigtes_der_ki_ist_kein_beleg() {
     assert_eq!(b.namen(Z, "12").len(), 1);
     assert!(b.namen(Z, "13").is_empty());
 
+    // Sicher eingetragen gilt sofort, mit einem weiteren Grund noch nicht.
+    let grund = |g: &str| {
+        c.execute("UPDATE citations SET pruefgrund = ?1", [g])
+            .unwrap();
+        lesen()
+    };
+    assert_eq!(grund("von KI eingetragen"), alles);
+    assert_eq!(grund("von KI eingetragen; Datum unsicher"), b);
+
     // Bestätigt: wie jede andere.
     von_ki(&c, "Steuerliste", "ok");
     assert_eq!(lesen(), alles);
 
-    // Unsicher gedeutet beim Einlesen gab es schon immer, das ist nichts von der KI.
-    c.execute_batch("UPDATE citations SET durchgang_id = NULL, status = 'pruefen'")
+    // War ein Mensch unsicher, ist es ebenso wenig ein Beleg.
+    von_ki(&c, "Steuerliste", "pruefen");
+    c.execute_batch("UPDATE citations SET durchgang_id = NULL")
         .unwrap();
-    assert_eq!(lesen(), alles);
+    assert_eq!(lesen(), b);
+    assert_eq!(grund("von KI eingetragen"), b);
 }
 
 /// Dieselbe Nennung aus einer geprüften und einer unbestätigten Quelle, dazu eine ganz ohne.
@@ -795,7 +452,6 @@ fn uebernommenes_aus_dem_lesepult_ist_kein_beleg() {
     let b = lesen();
     assert_eq!(b.person(1).unwrap().vater, None);
     assert!(b.person(3).unwrap().kinder.is_empty());
-    assert!(!b.verschieden(1, 3));
 
     // Ungeprüftes der KI zählt weiterhin nicht.
     von_ki(&c, "Kataster", "pruefen");

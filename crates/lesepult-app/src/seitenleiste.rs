@@ -13,7 +13,7 @@ use lesepult_kern::seite::SeitenStand;
 use lesepult_kern::uebersicht::SeiteKurz;
 
 use crate::app::{App, Message, Workspace};
-use crate::aufbereiten::{Ansicht, AufbereitenNachricht, Umfang};
+use crate::aufbereiten::{AufbereitenNachricht, Umfang};
 use crate::neu::NeuNachricht;
 use crate::ohne_foto;
 use crate::projekt::ProjektTab;
@@ -69,7 +69,7 @@ fn senden(n: LeisteNachricht) -> Message {
 }
 
 fn platz(ws: Workspace) -> usize {
-    usize::from(ws != Workspace::Aufbereiten)
+    usize::from(!ws.ist_liste())
 }
 
 /// Steht die Leiste neben dem Inhalt (statt darüber)?
@@ -81,7 +81,7 @@ fn daneben(fenster: f32) -> bool {
 pub fn offen(tab: &ProjektTab, fenster: f32) -> bool {
     let ws = tab.workspace;
     ws != Workspace::Seiten
-        && tab.leiste.offen[platz(ws)].unwrap_or(ws == Workspace::Aufbereiten && daneben(fenster))
+        && tab.leiste.offen[platz(ws)].unwrap_or(ws.ist_liste() && daneben(fenster))
 }
 
 impl App {
@@ -95,7 +95,7 @@ impl App {
             return Task::none();
         };
         let ws = t.workspace;
-        let aufbereiten = ws == Workspace::Aufbereiten;
+        let aufbereiten = ws.ist_liste();
         let umfang = |u| Message::Aufbereiten(AufbereitenNachricht::Umfang(u));
         let folge = match n {
             LeisteNachricht::Umschalten => {
@@ -392,7 +392,7 @@ fn baum(tab: &ProjektTab) -> Element<'_, Message> {
             .into();
     }
     let mut aeste = Vec::new();
-    if tab.workspace == Workspace::Aufbereiten && l.treffer.is_none() {
+    if tab.workspace.ist_liste() && l.treffer.is_none() {
         aeste.push(Ast::Alles);
     }
     for (g, seiten) in gruppen {
@@ -427,7 +427,7 @@ fn baum(tab: &ProjektTab) -> Element<'_, Message> {
 }
 
 fn ast<'a>(tab: &'a ProjektTab, a: &Ast<'a>) -> Element<'a, Message> {
-    let in_aufbereiten = tab.workspace == Workspace::Aufbereiten;
+    let in_aufbereiten = tab.workspace.ist_liste();
     let umfang = &tab.aufbereiten.umfang;
     let (inhalt, rechts, an, n): (Row<'a, Message>, String, bool, LeisteNachricht) = match a {
         Ast::Alles => (
@@ -520,10 +520,7 @@ fn stand_text(tab: &ProjektTab, k: &SeiteKurz) -> String {
     match k.stand {
         SeitenStand::Offen => tr!("offen", "open").into(),
         SeitenStand::Bearbeitung => tr!("in Arbeit", "in progress").into(),
-        SeitenStand::Geprueft
-            if tab.workspace == Workspace::Aufbereiten
-                && tab.aufbereiten.ansicht() != Ansicht::Abkuerzungen =>
-        {
+        SeitenStand::Geprueft if tab.workspace == Workspace::Fehlt => {
             match tab.aufbereiten.fragen_der_seite(&k.pfad) {
                 None => String::new(),
                 Some(0) => tr!("geklärt", "settled").into(),

@@ -303,6 +303,8 @@ fn ki(wert: &str, geschrieben: &str) -> Vorschlag {
         wert: wert.into(),
         grund: "steht anderswo ausgeschrieben".into(),
         geschrieben: geschrieben.into(),
+        sicher: false,
+        programm: None,
         rest: Default::default(),
     }
 }
@@ -394,4 +396,29 @@ fn unlesbare_vorschlaege_lassen_antworten_nutzbar() {
     assert_eq!((a.fehler.len(), a.seiten.len()), (1, 1));
     assert!(vorschlaege::vormerken(&p, S1, vec![ki("x", "y")], FRIST, ZEIT).is_err());
     assert_eq!(fs::read(&datei).unwrap(), b"{kaputt");
+}
+
+#[test]
+fn ki_zu_abkuerzungen_steht_in_eigener_datei() {
+    let (_t, p) = projekt();
+    let k = |kurz: &str, wert: &str| vorschlaege::KiKurz {
+        kurz: kurz.into(),
+        wert: wert.into(),
+        grund: "Steht auf Seite 2 ausgeschrieben".into(),
+        sicher: true,
+        programm: Some("Beispiel-KI".into()),
+        rest: Default::default(),
+    };
+    let sagen = |l: &[vorschlaege::KiKurz]| {
+        vorschlaege::kurz_vormerken(&p, l, FRIST, ZEIT).unwrap();
+    };
+    sagen(&[k("Hsgg.", "Hans Georg"), k("Joh.", "Johann")]);
+    sagen(&[k("Joh.", "Johannes")]);
+    let a = lade(&p);
+    assert!(a.fehler.is_empty(), "{:?}", a.fehler);
+    let da: Vec<_> = (a.regeln.ki.values())
+        .map(|k| (k.kurz.as_str(), k.wert.as_str()))
+        .collect();
+    assert_eq!(da, [("Hsgg.", "Hans Georg"), ("Joh.", "Johannes")]);
+    assert_eq!(a.regeln_stand, None, "das Regelwerk gehört den Menschen");
 }

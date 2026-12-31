@@ -63,6 +63,7 @@ fn probe() -> Probe {
         einstellungen: Some(dir.path().join("einstellungen.json")),
         heim: None,
         arbeit_wurzel: dir.path().join("arbeit"),
+        programm: Default::default(),
     };
     let p = Probe {
         dir,

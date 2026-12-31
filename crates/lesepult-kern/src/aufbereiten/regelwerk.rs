@@ -3,6 +3,7 @@
 
 use super::PersonOrt;
 use super::antworten::GemeintFeld;
+use super::vorschlaege::KiKurz;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -73,136 +74,28 @@ pub enum Gruppenantwort {
     },
 }
 
-/// Was ein Merkmal erfüllen muss, damit jemand vorab angehakt ist.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Bedingung {
-    /// Muss bekannt sein und passen.
-    Passt,
-    /// Darf fehlen, aber nicht widersprechen.
-    KeinWiderspruch,
-    Egal,
-}
-
-/// Wann passt jemand zu denen, die schon angehakt sind?
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Auswahlregel {
-    pub name: String,
-    pub an: bool,
-    pub haus: Bedingung,
-    pub beruf: Bedingung,
-    pub partner: Bedingung,
-    pub kind: Bedingung,
-    /// So viele von Haus, Beruf, Ehepartner und Kind müssen passen.
-    pub mindestens: u32,
-    /// So viele Jahre dürfen dazwischenliegen.
-    pub jahre: u32,
-    #[serde(flatten)]
-    pub rest: Map<String, Value>,
-}
-
-impl Default for Auswahlregel {
-    fn default() -> Self {
-        Auswahlregel {
-            name: String::new(),
-            an: true,
-            haus: Bedingung::KeinWiderspruch,
-            beruf: Bedingung::KeinWiderspruch,
-            partner: Bedingung::KeinWiderspruch,
-            kind: Bedingung::Egal,
-            mindestens: 1,
-            jahre: 25,
-            rest: Map::new(),
-        }
-    }
-}
-
-/// Mehrere Regeln; angehakt wird, wenn genug von ihnen zutreffen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Regelliste {
-    /// So viele Regeln müssen zutreffen. Sind weniger eingeschaltet, dann alle.
-    pub zutreffen: u32,
-    pub regeln: Vec<Auswahlregel>,
-    #[serde(flatten)]
-    pub rest: Map<String, Value>,
-}
-
-impl Default for Regelliste {
-    fn default() -> Self {
-        Regelliste {
-            zutreffen: 1,
-            regeln: Vec::new(),
-            rest: Map::new(),
-        }
-    }
-}
-
-/// Regeln für die Vorauswahl in „Personen“. Eine Vorauswahl ist keine Antwort: Sie wird nie
-/// gespeichert und folgt deshalb jeder Änderung der Regeln.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Vorauswahl {
-    pub abschrift: Regelliste,
-    pub hausgeschichte: Regelliste,
-    #[serde(flatten)]
-    pub rest: Map<String, Value>,
-}
-
-impl Default for Vorauswahl {
-    fn default() -> Self {
-        let regel = |name: &str| Auswahlregel {
-            name: name.into(),
-            ..Auswahlregel::default()
-        };
-        let liste = |regeln| Regelliste {
-            regeln,
-            ..Regelliste::default()
-        };
-        Vorauswahl {
-            abschrift: liste(vec![
-                Auswahlregel {
-                    mindestens: 0,
-                    ..regel("Nichts widerspricht")
-                },
-                Auswahlregel {
-                    haus: Bedingung::Egal,
-                    partner: Bedingung::Passt,
-                    ..regel("Umgezogen")
-                },
-            ]),
-            hausgeschichte: liste(vec![
-                Auswahlregel {
-                    haus: Bedingung::Passt,
-                    mindestens: 2,
-                    ..regel("Gleiches Haus")
-                },
-                Auswahlregel {
-                    haus: Bedingung::Egal,
-                    mindestens: 2,
-                    ..regel("Umgezogen")
-                },
-            ]),
-            rest: Map::new(),
-        }
-    }
-}
-
 /// Wo eine Abkürzung steht. Dieselbe kann als Vorname etwas anderes heißen als im Beruf.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum KurzArt {
     Vorname,
     Beruf,
     Gebaeude,
+    /// Irgendwo in der Abschrift. Gilt auch in Einträgen, wo es für das Feld nichts Eigenes gibt.
+    Text,
 }
 
 impl KurzArt {
-    pub const ALLE: [KurzArt; 3] = [KurzArt::Vorname, KurzArt::Beruf, KurzArt::Gebaeude];
+    pub const ALLE: [KurzArt; 4] = [
+        KurzArt::Vorname,
+        KurzArt::Beruf,
+        KurzArt::Gebaeude,
+        KurzArt::Text,
+    ];
 
+    /// Das Feld im Eintrag. [`KurzArt::Text`] hat keines; Angaben im Eintrag haben diese Art nie.
     pub fn feld(self) -> GemeintFeld {
         match self {
-            KurzArt::Vorname => GemeintFeld::Vorname,
+            KurzArt::Vorname | KurzArt::Text => GemeintFeld::Vorname,
             KurzArt::Beruf => GemeintFeld::Beruf,
             KurzArt::Gebaeude => GemeintFeld::Gebaeude,
         }
@@ -220,6 +113,15 @@ pub struct Regelwerk {
     /// Dasselbe für Gebäude („Nebengeb.“).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub abkuerzungen_gebaeude: BTreeMap<String, Vec<String>>,
+    /// Dasselbe für alles andere in der Abschrift.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub abkuerzungen_text: BTreeMap<String, Vec<String>>,
+    /// Bedeutungen der KI, zu denen ein Mensch nein gesagt hat.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub abkuerzungen_ki_nein: BTreeMap<String, Vec<String>>,
+    /// Was die KI zu Abkürzungen gesagt hat; steht in einer eigenen Datei.
+    #[serde(skip)]
+    pub ki: BTreeMap<String, KiKurz>,
     /// Geschriebener Familienname → gemeinter.
     pub familiennamen: BTreeMap<String, String>,
     /// Berufe, die sich nicht widersprechen, je Gruppe.
@@ -232,8 +134,7 @@ pub struct Regelwerk {
     /// Gruppe von Einträgen → Name der Zählung.
     pub zaehlung_je_gruppe: BTreeMap<String, String>,
     pub gruppen: Vec<Gruppenantwort>,
-    pub vorauswahl: Vorauswahl,
-    /// Unbekannte Felder bleiben unverändert erhalten.
+    /// Unbekannte Felder bleiben unverändert erhalten, auch `vorauswahl` aus Fassungen bis 0.8.
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -289,12 +190,37 @@ const VORNAMEN: [(&str, &[&str]); 41] = [
     ("Wilh.", &["Wilhelm"]),
 ];
 
+/// Übliche Abkürzungen deutscher Schriftstücke; mehrere Bedeutungen heißt nachfragen.
+const WOERTER: [(&str, &[&str]); 14] = [
+    ("No.", &["Nummer"]),
+    ("Nr.", &["Nummer"]),
+    ("S.", &["Sohn", "Seite"]),
+    ("T.", &["Tochter", "Tag"]),
+    ("Wwe.", &["Witwe"]),
+    ("d.", &["der", "des", "den", "die"]),
+    ("dto.", &["dito"]),
+    ("geb.", &["geborene", "geboren"]),
+    ("gest.", &["gestorben"]),
+    ("led.", &["ledig"]),
+    ("u.", &["und"]),
+    ("v.", &["von"]),
+    ("verh.", &["verheiratet"]),
+    ("Hs.", &["Haus"]),
+];
+
+fn als_regeln(liste: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
+    let voll = |v: &[&str]| v.iter().map(|w| (*w).to_owned()).collect();
+    liste.iter().map(|(k, v)| ((*k).into(), voll(v))).collect()
+}
+
 /// Was `kurz` ohne Zutun des Projekts heißt; leer: nichts mitgeliefert.
 pub fn mitgeliefert(art: KurzArt, kurz: &str) -> &'static [&'static str] {
-    match art {
-        KurzArt::Vorname => VORNAMEN.iter().find(|v| v.0 == kurz).map_or(&[], |v| v.1),
+    let liste: &[_] = match art {
+        KurzArt::Vorname => &VORNAMEN,
+        KurzArt::Text => &WOERTER,
         KurzArt::Beruf | KurzArt::Gebaeude => &[],
-    }
+    };
+    liste.iter().find(|v| v.0 == kurz).map_or(&[], |v| v.1)
 }
 
 impl Regelwerk {
@@ -303,6 +229,7 @@ impl Regelwerk {
             KurzArt::Vorname => &self.abkuerzungen,
             KurzArt::Beruf => &self.abkuerzungen_beruf,
             KurzArt::Gebaeude => &self.abkuerzungen_gebaeude,
+            KurzArt::Text => &self.abkuerzungen_text,
         }
     }
 
@@ -311,18 +238,52 @@ impl Regelwerk {
             KurzArt::Vorname => &mut self.abkuerzungen,
             KurzArt::Beruf => &mut self.abkuerzungen_beruf,
             KurzArt::Gebaeude => &mut self.abkuerzungen_gebaeude,
+            KurzArt::Text => &mut self.abkuerzungen_text,
         }
+    }
+
+    /// Hat jemand im Projekt festgelegt, was `kurz` in dieser Art heißt?
+    pub fn eigene(&self, art: KurzArt, kurz: &str) -> bool {
+        let b = self.kurz(art).get(kurz);
+        b.is_some_and(|b| b.len() == 1 && !mitgeliefert(art, kurz).eq(b))
+    }
+
+    /// Unter welcher Art steht, was `kurz` in einer Angabe der Art `art` heißt? Was jemand für die
+    /// ganze Abschrift festgelegt hat, geht dem Mitgelieferten vor.
+    pub fn quelle(&self, art: KurzArt, kurz: &str) -> KurzArt {
+        if self.abkuerzungen_text.contains_key(kurz) && !self.eigene(art, kurz) {
+            KurzArt::Text
+        } else {
+            art
+        }
+    }
+
+    /// Mögliche Bedeutungen in einer Angabe der Art `art`.
+    pub fn bedeutungen(&self, art: KurzArt, kurz: &str) -> Option<&Vec<String>> {
+        self.kurz(self.quelle(art, kurz)).get(kurz)
+    }
+
+    /// Die Antwort der KI zu `kurz`, solange kein Mensch nein gesagt hat.
+    pub fn von_ki(&self, kurz: &str) -> Option<&KiKurz> {
+        let nein = self.abkuerzungen_ki_nein.get(kurz);
+        (self.ki.get(kurz)).filter(|k| !nein.is_some_and(|n| n.contains(&k.wert)))
+    }
+
+    /// Dasselbe, wenn sie sicher war und es ohne sie offen wäre: Dann gilt es.
+    pub fn ki_gilt(&self, art: KurzArt, kurz: &str) -> Option<&KiKurz> {
+        let klar = self.bedeutungen(art, kurz).is_some_and(|b| b.len() == 1);
+        self.von_ki(kurz).filter(|k| k.sicher && !klar)
     }
 
     /// Vorgabe für jedes Projekt, ohne Ortsbezug.
     pub fn vorgabe() -> Regelwerk {
         Regelwerk {
-            abkuerzungen: VORNAMEN
-                .iter()
-                .map(|(k, v)| ((*k).into(), v.iter().map(|w| (*w).into()).collect()))
-                .collect(),
+            abkuerzungen: als_regeln(&VORNAMEN),
             abkuerzungen_beruf: BTreeMap::new(),
             abkuerzungen_gebaeude: BTreeMap::new(),
+            abkuerzungen_text: als_regeln(&WOERTER),
+            abkuerzungen_ki_nein: BTreeMap::new(),
+            ki: BTreeMap::new(),
             familiennamen: BTreeMap::new(),
             berufe_gleich: Vec::new(),
             zaehlungen: Vec::new(),
@@ -330,7 +291,6 @@ impl Regelwerk {
             abstand_jahre: 10,
             zaehlung_je_gruppe: BTreeMap::new(),
             gruppen: Vec::new(),
-            vorauswahl: Vorauswahl::default(),
             rest: Map::new(),
         }
     }

@@ -836,7 +836,7 @@ fn ki() {
     };
     vorschlagen(
         "V/SAM_9004.json",
-        json!({"eintrag": "e-0a1b2c3d", "person": [0, "Verstorbener"], "feld": "vorname", "wert": "Hans Georg",
+        json!({"eintrag": "e-0a1b2c3d", "person": [0, "Verstorbener"], "feld": "vorname", "wert": "Hans Georg", "sicher": true,
             "grund": "„Hs.“ steht im selben Band oft für Hans, „gg.“ für Georg.", "geschrieben": "Hsgg."}),
     );
     vorschlagen(
@@ -850,6 +850,10 @@ fn ki() {
         (z, "114".into(), "Günter", "Brandkataster", Some(1817)),
         (z, "114".into(), "Anders", "Häuserliste", Some(1808)),
     ]);
+    aendern("V/SAM_9001.json", &|s| {
+        s["eintraege"][0]["ki"] = json!({"programm": "Claude"});
+        s["eintraege"][0]["personen"][0]["von_ki"] = json!(["vorname", "name", "beruf"]);
+    });
     let (_a, mut app) = leere_app();
     app.projekt_laden_sofort(&daten, &arbeit);
     let gross = (1626.0, 1068.0);
@@ -877,6 +881,10 @@ fn ki() {
     let o = app.projekt_mut().unwrap().offen.as_mut().unwrap();
     (o.auswahl, o.inspektor) = (Some(0), InspektorReiter::Unsicher);
     foto_bei(&mut app, "58-pruefen-ki-name", gross);
+    use lesepult_app::ki_liste::KiNachricht;
+    senden(&mut app, Message::KiListe(KiNachricht::Zeigen(true)));
+    foto_bei(&mut app, "58-pruefen-von-der-ki", gross);
+    senden(&mut app, Message::KiListe(KiNachricht::Zeigen(false)));
     senden(&mut app, Message::EinstellungenZeigen);
     senden(&mut app, Message::EinstellungenBereich(2));
     foto_bei(&mut app, "59-einstellungen-ki", gross);
@@ -927,169 +935,6 @@ fn namenshilfe() {
         "48-einstellungen-hausgeschichte",
         (1626.0, 1068.0),
     );
-}
-
-/// Ansicht „Personen“, neben `10-personen.png` und `11-gleicher-name.png`.
-#[test]
-#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
-fn personen() {
-    use hilfe::Hp;
-    use lesepult_app::aufbereiten::personen::PersonenNachricht as P;
-    use lesepult_app::aufbereiten::{Ansicht, AufbereitenNachricht as N};
-    use lesepult_kern::aufbereiten::vergleich::FallArt;
-    let d = tempfile::tempdir().unwrap();
-    let (daten, arbeit) = musterdorf(d.path());
-    let taufe = |n: i64, datum: &str, haus: &str, v: [&str; 3], mutter: &str, kind: &str| {
-        json!({"art": "Taufe", "datum": datum, "hausnummer": haus, "zeilen": [n], "personen": [
-            {"rolle": "Vater", "vorname": v[0], "name": v[1], "beruf": v[2]},
-            {"rolle": "Mutter", "vorname": mutter},
-            {"rolle": "Täufling", "vorname": kind}]})
-    };
-    let mueller = ["Johann", "Muster", "Müller"];
-    let schmied = ["Johann", "Muster", "Schmied"];
-    let ahorner = ["Georg", "Ahorner", "Bauer"];
-    for (seite, eintraege) in [
-        (
-            "9001",
-            vec![
-                taufe(1, "1806-02-01", "87", mueller, "Barbara", "Anna"),
-                taufe(2, "1807-02-01", "23", schmied, "Margaretha", "Georg"),
-                taufe(
-                    4,
-                    "1808-03-03",
-                    "114",
-                    ["Mich.", "Güntter", "Müller"],
-                    "Eva",
-                    "Kaspar",
-                ),
-            ],
-        ),
-        (
-            "9002",
-            vec![
-                taufe(1, "1808-06-01", "87", mueller, "Barbara", "Peter"),
-                taufe(2, "1809-02-01", "23", schmied, "Margaretha", "Maria"),
-                taufe(3, "1809-05-01", "5", ahorner, "Anna", "Franz"),
-                taufe(
-                    4,
-                    "1810-05-01",
-                    "31",
-                    ["Michael", "Beispiel", "Weber"],
-                    "Eva",
-                    "Paul",
-                ),
-            ],
-        ),
-        (
-            "9004",
-            vec![
-                taufe(1, "1811-05-01", "5", ahorner, "Anna", "Paul"),
-                taufe(
-                    2,
-                    "1811-07-09",
-                    "114",
-                    ["Michael", "Günter", "Müller"],
-                    "Eva",
-                    "Joseph",
-                ),
-                taufe(
-                    3,
-                    "1812-05-01",
-                    "31",
-                    ["Michael", "Beispiel", "Weber"],
-                    "Ursula",
-                    "Eva",
-                ),
-            ],
-        ),
-    ] {
-        let datei = daten.join(format!("V/SAM_{seite}.json"));
-        let mut s: Value = serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap();
-        s["eintraege"] = json!(eintraege);
-        std::fs::write(&datei, s.to_string()).unwrap();
-    }
-    let z = "Zählung 1796";
-    let hp = |vorname, name, beruf, genannt| Hp {
-        vorname,
-        name,
-        beruf,
-        genannt,
-        ..Hp::default()
-    };
-    let (h, haus) = hilfe::hausgeschichte(
-        &[
-            hp(
-                "Michael",
-                "Günter",
-                Some("Müller"),
-                &[
-                    (z, "114", "Brandkataster", (1801, 1817)),
-                    (z, "114", "Steuerliste", (1810, 1810)),
-                ],
-            ),
-            Hp {
-                vater: Some(1),
-                ..hp("Kaspar", "Günter", None, &[])
-            },
-            hp("Peter", "Muster", None, &[]),
-            Hp {
-                vater: Some(3),
-                ..hp(
-                    "Johann",
-                    "Muster",
-                    Some("Müller"),
-                    &[(z, "87", "Brandkataster", (1801, 1817))],
-                )
-            },
-            hp(
-                "Johann",
-                "Muster",
-                Some("Schmied"),
-                &[
-                    (z, "23", "Brandkataster", (1805, 1817)),
-                    (z, "23", "Steuerliste", (1810, 1810)),
-                ],
-            ),
-        ],
-        &[],
-    );
-    let datei = h.path().join("Musterdorf.hausgeschichte");
-    std::fs::rename(haus, &datei).unwrap();
-    let (_a, mut app) = leere_app();
-    app.projekt_laden_sofort(&daten, &arbeit);
-    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Aufbereiten));
-    let tab = app.projekt().unwrap().id;
-    let n = |app: &mut App, n: N| senden(app, Message::Aufbereiten(n));
-    n(&mut app, N::HausGewaehlt(tab, Some(datei)));
-    n(&mut app, N::Ansicht(Ansicht::Personen));
-    senden(&mut app, Message::MeldungSchliessen);
-    let waehlen = |app: &mut App, art: FallArt, titel: &str| {
-        let k = app.projekt().unwrap().aufbereiten.karten(art);
-        let k = k.iter().find(|k| k.titel.starts_with(titel)).unwrap();
-        let s = k.schluessel.clone();
-        n(app, N::Person(P::Waehlen(s)));
-    };
-    let (gross, klein) = ((1626.0, 1068.0), (1024.0, 700.0));
-    waehlen(&mut app, FallArt::Vergleichen, "Michael Gün");
-    foto_bei(&mut app, "49-personen-vergleich", gross);
-    foto_bei(&mut app, "50-personen-klein", klein);
-    waehlen(&mut app, FallArt::Verschieden, "Johann Muster");
-    foto_bei(&mut app, "51-personen-gleicher-name", gross);
-    waehlen(&mut app, FallArt::Erledigt, "Johann Muster");
-    foto_bei(&mut app, "52-personen-erledigt", gross);
-    n(&mut app, N::Person(P::SelbstBeginnen));
-    n(&mut app, N::Person(P::Suchen("mus".into())));
-    foto_bei(&mut app, "53-personen-selbst", gross);
-    use lesepult_app::aufbereiten::regeln::{RegelNachricht as R, Seite};
-    n(&mut app, N::Person(P::WeissNicht));
-    waehlen(&mut app, FallArt::Vergleichen, "Michael Gün");
-    n(&mut app, N::Person(P::Regeln(R::Oeffnen)));
-    n(
-        &mut app,
-        N::Person(P::Regeln(R::Waehlen(Seite::Hausgeschichte, 1))),
-    );
-    foto_bei(&mut app, "54-personen-regeln", gross);
-    foto_bei(&mut app, "55-personen-regeln-klein", klein);
 }
 
 /// Übergabe an die Hausgeschichte, neben `5-uebergabe.png`.
@@ -1202,7 +1047,7 @@ fn ohne_foto() {
     assert!(app.meldung.is_none(), "{:?}", app.meldung);
 }
 
-/// Reiter „Einträge“ in Prüfen: erst leer, dann mit einem Eintrag.
+/// Reiter „Einträge“ in „Eintragen“: erst leer, dann mit einem Eintrag.
 #[test]
 #[ignore = "zeichnet Bildschirmfotos nach target/bildschirmfotos"]
 fn eintraege() {
@@ -1230,7 +1075,7 @@ fn eintraege() {
     std::fs::write(daten.join("A.json"), a.to_string()).unwrap();
     let (_a, mut app) = leere_app();
     oeffnen(&mut app, &daten, &arbeit);
-    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Pruefen));
+    senden(&mut app, Message::WorkspaceWaehlen(Workspace::Eintragen));
     senden(&mut app, Message::SeiteOeffnen("A.json".into()));
     senden(&mut app, Message::ZeileWaehlen(Some(0)));
     let reiter = InspektorReiter::Zusatz(ZusatzId::Eintraege);
@@ -1587,7 +1432,7 @@ fn beispiel_seiten() {
         ),
         (
             "94-beispiel-haeuser",
-            Workspace::Pruefen,
+            Workspace::Eintragen,
             "Häuserverzeichnis/Seite 1",
             3,
             T::Zusatz(lesepult_kern::zusatz::ZusatzId::Eintraege),
@@ -1602,4 +1447,39 @@ fn beispiel_seiten() {
         );
         foto_bei(&mut app, name, groesse);
     }
+}
+
+/// Der Ablauf im Beispiel: Abschreiben, Prüfen, Aufbereiten, Eintragen.
+#[test]
+#[ignore = "Werkzeug: schreibt Bildschirmfotos"]
+fn ablauf() {
+    let (_d, mut app) = beispiel_app();
+    senden(&mut app, Message::BeispielOeffnen);
+    let groesse = (1626.0, 1068.0);
+    let geh = |app: &mut App, ws| senden(app, Message::WorkspaceWaehlen(ws));
+    geh(&mut app, Workspace::Abschreiben);
+    senden(
+        &mut app,
+        Message::SeiteOeffnen("Taufbuch/Seite 2.json".into()),
+    );
+    senden(&mut app, Message::ZeileWaehlen(Some(7)));
+    foto_bei(&mut app, "100-ablauf-abschreiben", groesse);
+    geh(&mut app, Workspace::Pruefen);
+    foto_bei(&mut app, "101-ablauf-pruefen", groesse);
+    geh(&mut app, Workspace::Aufbereiten);
+    foto_bei(&mut app, "102-ablauf-aufbereiten", groesse);
+    geh(&mut app, Workspace::Eintragen);
+    foto_bei(&mut app, "103-ablauf-eintragen", groesse);
+    foto_bei(&mut app, "104-ablauf-eintragen-schmal", (1100.0, 760.0));
+    senden(&mut app, Message::EintragenFoto);
+    foto_bei(&mut app, "105-ablauf-ohne-foto", groesse);
+    geh(&mut app, Workspace::Fehlt);
+    foto_bei(&mut app, "106-ablauf-fehlende-angaben", groesse);
+    geh(&mut app, Workspace::Eintragen);
+    senden(&mut app, Message::EintragenFoto);
+    senden(
+        &mut app,
+        Message::MenueUmschalten(lesepult_app::app::Menue::Workspace),
+    );
+    foto_bei(&mut app, "107-ablauf-auswahl", groesse);
 }

@@ -18,7 +18,8 @@ Lesepult ist noch eine Vorschau. Die Bilder hier zeigen erfundene Seiten.
 - **Suchen und Ersetzen** über alle Seiten, dazu ein **Nachschlagewerk** für Abkürzungen und alte Ausdrücke.
 - **Diktieren:** Das Gesprochene wird auf dem eigenen Rechner erkannt. Der Ton wird nicht gespeichert und verlässt den Rechner nicht.
 - **Weitergeben:** als Text, Word oder ODT, oder das ganze Projekt als eine Datei.
-- **Einträge aufbereiten** (Zusatz `eintraege`, bei neuen Projekten an, sonst unter Einstellungen › Projekt): Abkürzungen auflösen, dieselbe Person über mehrere Einträge erkennen und alles an das Programm Hausgeschichte übergeben. Die Abschrift bleibt dabei unverändert.
+- **Aufbereiten:** Abkürzungen einmal für das ganze Projekt auflösen. Die Abschrift bleibt dabei unverändert.
+- **Eintragen** (Zusatz `eintraege`, bei neuen Projekten an, sonst unter Einstellungen › Projekt): aus der fertigen Abschrift Einträge machen, fehlende Angaben klären und alles an das Programm Hausgeschichte übergeben.
 - **Eigene Eintragsarten:** Welche Arten, Rollen und Felder es gibt, legt jedes Projekt selbst fest, etwa für ein Brandkataster mit einer Liste der Gebäude.
 - **KI-Hilfe, wenn man möchte:** Über eine Schnittstelle (MCP) kann eine KI Seiten entziffern und eintragen. Das ist optional und von Haus aus nicht verbunden.
 

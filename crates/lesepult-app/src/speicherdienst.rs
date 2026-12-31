@@ -1727,13 +1727,13 @@ impl App {
                 _ => None,
             }) && let Some(w) = t.aufbereiten.ausstehend()
             {
-                aus.push(trf!("Aufbereiten: {w}", "Prepare entries: {w}"));
+                aus.push(trf!("Antworten: {w}", "Answers: {w}"));
             }
             if (self.tab_ref(*id)).is_some_and(|t| t.merkzettel.ausstehend()) {
                 aus.push(tr!("Merkzettel", "Notes").into());
             }
             if let Some(w) = self.tab_ref(*id).and_then(|t| t.aufbereiten.uebergibt()) {
-                aus.push(trf!("Aufbereiten: {w}", "Prepare entries: {w}"));
+                aus.push(trf!("Antworten: {w}", "Answers: {w}"));
             }
         }
         aus

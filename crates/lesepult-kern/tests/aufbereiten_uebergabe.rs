@@ -480,17 +480,15 @@ fn zuordnung_und_verschieden() {
 }
 
 #[test]
-fn offener_vergleich_wird_pruefgrund() {
-    // Gleicher Name und Haus, aber kein Beruf im zweiten: Das wird gefragt.
+fn wer_dieselbe_person_ist_fragt_die_hausgeschichte() {
+    // Gleicher Name und Haus, aber kein Beruf im zweiten: Hier ist das kein Grund zum Prüfen.
     let b = bestand(vec![
         taufe("1808", "114", "Mich.", "Beispiel", "Müller"),
         taufe("1809", "114", "Mich.", "Beispiel", ""),
     ]);
     let i = einzeln(&b, &ablage());
     for e in [0, 1] {
-        let g = gruende(person(&i, e, "Vater"));
-        assert_eq!(g.len(), 1, "{g:?}");
-        assert_eq!(g[0].0, "person");
+        assert!(gruende(person(&i, e, "Vater")).is_empty());
     }
 }
 
@@ -880,8 +878,8 @@ fn zahlen_fuer_den_dialog() {
     ]);
     let z = zahlen(&einzeln(&b, &ablage()));
     assert_eq!(z.eintraege, 4);
-    // Vier Kinder und vier Väter; zwei Väter sind derselbe.
-    assert_eq!((z.personen, z.mehrfach), (7, 1));
+    // Vier Kinder und vier Väter, je Eintrag gezählt.
+    assert_eq!(z.personen, 8);
     assert_eq!((z.haeuser, z.haeuser_vermutet), (2, 0));
     assert_eq!(z.zugeordnet, 0);
     assert!(z.pruefen >= 2);
@@ -899,7 +897,7 @@ fn vorschau_schreibt_nichts_und_geht_ohne_ids() {
     let ort = f.eintraege[1].geschrieben.ort.clone();
     f.umbenennen(&ort.rel, &[(ort.id.clone(), "#2".into())]);
     let z = vorschau(&p, &auftrag(&f, &a), FRIST).unwrap();
-    assert_eq!((z.eintraege, z.mehrfach), (2, 1));
+    assert_eq!((z.eintraege, z.personen), (2, 4));
     assert!(!p.daten.join("_aufbereitung").exists());
 }
 

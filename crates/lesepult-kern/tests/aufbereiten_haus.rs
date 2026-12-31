@@ -260,7 +260,8 @@ fn neueres_schema_nur_wenn_es_lesbar_ist() {
     let c = auf_schema_8(&pfad);
     let namen = || aus_projektdatei(&pfad).map(|b| b.namen(Z, "114").len());
     assert_eq!(namen(), Ok(1));
-    c.pragma_update(None, "user_version", 9).unwrap();
+    // Hausgeschichte 0.8.0 schreibt Schema 10.
+    c.pragma_update(None, "user_version", 10).unwrap();
     let setzen = |n: i64| {
         c.execute("UPDATE projekt_angaben SET lesbar_ab = ?1", [n])
             .unwrap();
@@ -272,7 +273,7 @@ fn neueres_schema_nur_wenn_es_lesbar_ist() {
     assert!(fehler.contains("Lesepult aktualisieren"), "{fehler}");
     // Lesbar, sagt sie, aber eine nötige Tabelle fehlt.
     setzen(8);
-    c.execute_batch("DROP TABLE personen_verschieden").unwrap();
+    c.execute_batch("DROP TABLE personen_verlauf").unwrap();
     assert!(namen().is_err());
 }
 

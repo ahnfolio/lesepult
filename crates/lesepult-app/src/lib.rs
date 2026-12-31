@@ -44,6 +44,7 @@ pub mod inspektor;
 pub mod inspektor_seite;
 pub mod inspektor_unsicher;
 pub mod inspektor_zeile;
+pub mod ki_liste;
 pub mod konflikt;
 pub mod kontextleiste;
 pub mod kopplung;

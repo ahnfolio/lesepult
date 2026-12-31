@@ -43,6 +43,25 @@ Ab 0.3.0 meldet sich Lesepult selbst: Gibt es eine neue Fassung, erscheint oben 
 
 Von Hand, auch von einer älteren Fassung aus: Lesepult schließen und die neue Datei genauso öffnen; sie ersetzt die alte Fassung (auf dem Mac beim Ziehen **Ersetzen** wählen). Einstellungen und Abschriften bleiben erhalten.
 
+## Neu in 0.9.0
+
+**Ein klarer Ablauf in vier Schritten:** Abschreiben, Prüfen, Aufbereiten, Eintragen. Du wählst sie oben links.
+
+- **Abschreiben und Prüfen** zeigen nur noch Foto und Text, ohne Felder für Einträge.
+- **Aufbereiten** löst Abkürzungen auf, jetzt in der ganzen Abschrift und auch, bevor es Einträge gibt. Übliche wie „u.“ und „Nr.“ kennt Lesepult selbst; bei mehrdeutigen wie „S.“ fragt es. Die Abschrift bleibt, wie sie ist.
+- **Eintragen** ist neu: Daneben steht immer die Abschrift, das Foto lässt sich unten in der Leiste ausblenden. „Fehlende Angaben“ und „An die Hausgeschichte übergeben“ sind hierher gezogen. Vorhandene Einträge bleiben erhalten. In Projekten ohne Einträge fehlt dieser Schritt.
+- **Personen** gibt es hier nicht mehr: Welche Einträge dieselbe Person nennen, klärst du in der Hausgeschichte (ab 0.8.0). Deine bisherigen Antworten bleiben erhalten und gehen bei der Übergabe mit.
+
+**Wenn du ein KI-Programm verbunden hast:**
+
+- Was die KI sicher weiß, gilt sofort und ist als „KI, ungeprüft“ gekennzeichnet. Unsicheres zählt erst, wenn du es geprüft hast.
+- In „Prüfen“ zeigt **Von der KI** alles auf einmal, Unsicheres zuerst: bestätigen, ändern oder ablehnen.
+- Die KI kann Abkürzungen auflösen und auch auf geprüften Seiten Einträge anlegen. Den Text geprüfter Seiten ändert sie nie.
+- Antworten, die eine KI früher nur vorgeschlagen hat, bleiben Vorschläge.
+- Die Kennzeichnung geht bei der Übergabe mit. Hausgeschichte 0.8.0 liest die Datei, zeigt die Kennzeichnung aber noch nicht an.
+
+Ein KI-Programm, das schon verbunden ist, vor dem Aktualisieren beenden und danach neu starten.
+
 ## Neu in 0.8.0
 
 - **Beispiel öffnen:** Auf der Startseite gibt es ein fertiges Übungsprojekt: das erfundene Dorf Haselbronn mit neun Seiten. Einiges ist schon abgeschrieben, einiges wartet auf dich, die Lösungen liegen dabei. Du arbeitest in einer eigenen Kopie und kannst nichts kaputt machen.
@@ -104,7 +123,7 @@ Alles Neue betrifft den Bereich „Aufbereiten“ (Projekte mit dem Zusatz `eint
 **Der Bereich „Aufbereiten“** macht aus den Einträgen einer Abschrift (Taufen, Trauungen, Todesfälle) Angaben für das Programm Hausgeschichte. Er erscheint in Projekten mit dem Zusatz `eintraege`; alle anderen Projekte bleiben, wie sie sind.
 
 - **Einträge:** Links steht, was geschrieben ist, daneben, was gemeint ist. Abkürzungen löst Lesepult auf, wo es eindeutig ist; sonst fragt es. Die Abschrift bleibt, wie sie ist.
-- **Personen:** Lesepult schlägt vor, welche Einträge dieselbe Person nennen. Die Regeln dafür kannst du ändern und ergänzen.
+- **Personen:** Lesepult schlägt vor, welche Einträge dieselbe Person nennen. Die Regeln dafür kannst du ändern und ergänzen. (Seit 0.9.0 in der Hausgeschichte.)
 - **Übergabe:** Einmal die Projektdatei der Hausgeschichte wählen, dann schreibt Lesepult nach jeder Änderung eine Übergabedatei daneben. Einlesen muss sie die Hausgeschichte.
 - **KI, wenn du möchtest:** Ein verbundenes KI-Programm kann Einträge anlegen und Antworten vorschlagen. Entscheiden musst du.
 

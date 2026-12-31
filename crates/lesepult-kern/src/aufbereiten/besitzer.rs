@@ -78,11 +78,6 @@ impl Besitzerbestand {
     pub fn personen(&self) -> impl Iterator<Item = &Hausperson> {
         self.personen.personen.values()
     }
-
-    /// Sind es dort zwei Personen: als verschieden bestätigt oder Elternteil und Kind?
-    pub fn verschieden(&self, a: i64, b: i64) -> bool {
-        self.personen.verschieden.contains(&(a, b))
-    }
 }
 
 /// Schemas der Projektdatei, die hier bekannt sind. Ein neueres sagt mit `lesbar_ab`, welchen

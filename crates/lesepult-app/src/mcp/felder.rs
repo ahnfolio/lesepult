@@ -19,8 +19,8 @@ use serde_json::{Map, Value};
 use super::schreiben::hat_kurzschrift;
 use super::seiten::hat_text;
 use super::{
-    FOTO_SEITE, GEPRUEFT, Inhalt, Quellen, bild_und_text, bruchteil, jpeg, kasten, nur_auf_wunsch,
-    oeffnen, seite_schreiben, ueberschreiben,
+    FOTO_SEITE, GEPRUEFT, Geprueft, Inhalt, Quellen, bild_und_text, bruchteil, jpeg, kasten,
+    nur_auf_wunsch, oeffnen, seite_schreiben, ueberschreiben,
 };
 use crate::layout_vorschau;
 
@@ -64,7 +64,7 @@ pub fn erkennen(q: &Quellen, a: &Value) -> Inhalt {
             format!("Vorschau, nichts geändert.\n{text}Fassung {stand}\n"),
         ));
     }
-    seite_schreiben(&o, a, &mut |s| {
+    seite_schreiben(&o, a, Geprueft::Nie, &mut |s| {
         let vorher = s.clone();
         let (_, paare) = zuordnen_seite(s, &l);
         anwenden(s, &l, &paare);
@@ -204,7 +204,7 @@ pub fn schreiben(q: &Quellen, a: &Value) -> Inhalt {
         .map(|v| nummer(v, "loeschen"))
         .collect::<Result<_, _>>()?;
     let ueberschreiben = ueberschreiben(a);
-    seite_schreiben(&oeffnen(q, a)?, a, &mut |s| {
+    seite_schreiben(&oeffnen(q, a)?, a, Geprueft::Nie, &mut |s| {
         festlegen(s, &neu, &loeschen, ueberschreiben)
     })
 }
@@ -355,7 +355,7 @@ pub fn zeilen_ordnen(q: &Quellen, a: &Value) -> Inhalt {
         .map(|(v, n)| schritt(v).map_err(|e| format!("{n}. Schritt: {e} Nichts geschrieben.")))
         .collect::<Result<Vec<_>, _>>()?;
     let ueberschreiben = ueberschreiben(a);
-    seite_schreiben(&oeffnen(q, a)?, a, &mut |s| {
+    seite_schreiben(&oeffnen(q, a)?, a, Geprueft::Nie, &mut |s| {
         ordnen(s, &schritte, ueberschreiben)
     })
 }

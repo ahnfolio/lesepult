@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::{TREFFER_HOECHSTENS, aufbereiten, eintraege, merkzettel, seiten};
+use super::{TREFFER_HOECHSTENS, abkuerzungen, aufbereiten, eintraege, merkzettel, seiten};
 
 /// Die ganze Auszeichnung (`FORMAT.md`), soweit eine KI sie schreiben darf.
 const TEXT_HILFE: &str = "Eine Zeile, buchstabengetreu. Tabulator zwischen Spalten. \
@@ -43,6 +43,7 @@ pub fn liste(englisch: bool) -> Value {
                 "seite_ohne_foto_anlegen",
                 "merkzettel_schreiben",
                 "nachschlagewerk_schreiben",
+                "abkuerzungen_festlegen",
             ]
             .contains(&name);
         json!({
@@ -151,7 +152,7 @@ pub fn liste(englisch: bool) -> Value {
         w(
             "eintraege_schreiben",
             ("Einträge eintragen", "Enter entries"),
-            "Legt Einträge an oder ergänzt leere Felder vorhandener. Ausgefülltes bleibt, außer der Mensch verlangt im Gespräch ausdrücklich, es zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben.",
+            "Legt Einträge an oder ergänzt leere Felder vorhandener, auch auf geprüften Seiten; der Text der Seite ändert sich nie. Erst wenn abgeschrieben ist. Ausgefülltes bleibt, außer der Mensch verlangt im Gespräch ausdrücklich, es zu ersetzen. Ist eine Angabe falsch, wird nichts geschrieben.",
             json!({
                 "projekt": projekt,
                 "seite": seite,
@@ -189,9 +190,41 @@ pub fn liste(englisch: bool) -> Value {
             ])
         ),
         w(
+            "abkuerzungen_lesen",
+            ("Abkürzungen lesen", "Read abbreviations"),
+            "Nennt die offenen Abkürzungen aller Abschriften eines Projekts, die häufigsten zuerst: mögliche Bedeutungen, was ein Mensch abgelehnt hat und Beispiele mit Seite und Zeile. Geht auch ohne Einträge.",
+            json!({
+                "projekt": projekt,
+                "alle": {"type": "boolean", "description": "Auch die nennen, deren Bedeutung feststeht"},
+                "hoechstens": {"type": "integer", "minimum": 1, "maximum": abkuerzungen::HOECHSTENS, "description": "Höchstens so viele Abkürzungen (sonst 50)"},
+            }),
+            json!(["projekt"])
+        ),
+        w(
+            "abkuerzungen_festlegen",
+            ("Abkürzungen auflösen", "Resolve abbreviations"),
+            "Sagt, was Abkürzungen im ganzen Projekt heißen. Die Abschrift bleibt, wie sie ist. Was sicher ist, gilt gleich und trägt „KI, ungeprüft“, bis ein Mensch es prüft; mit „unsicher“ zählt es erst nach der Prüfung. Was ein Mensch festgelegt oder abgelehnt hat, bleibt. Heißt eine Abkürzung nicht überall dasselbe, offen lassen. Ist eine Angabe falsch, wird nichts geschrieben.",
+            json!({
+                "projekt": projekt,
+                "abkuerzungen": {
+                    "type": "array", "minItems": 1,
+                    "items": {
+                        "type": "object", "required": ["kurz", "wert", "grund"], "additionalProperties": false,
+                        "properties": {
+                            "kurz": {"type": "string", "description": "Abkürzung, genau wie abkuerzungen_lesen sie nennt, mit Punkt"},
+                            "wert": {"type": "string", "description": "Was sie heißt, ausgeschrieben"},
+                            "grund": {"type": "string", "description": "Ein kurzer Satz für den Menschen, mit Seite und Zeile als Beleg"},
+                            "unsicher": {"type": "boolean", "description": "true, wenn die Belege nicht reichen oder mehreres möglich ist"},
+                        },
+                    },
+                },
+            }),
+            json!(["projekt", "abkuerzungen"])
+        ),
+        w(
             "aufbereiten_fragen",
             ("Offene Fragen zu Einträgen", "Open questions about entries"),
-            "Nennt offene Fragen im Bereich „Aufbereiten“: abgekürzte Vornamen, fehlende Häuser und Daten. Je Frage die Stelle, was geschrieben steht und was nach den Regeln möglich ist.",
+            "Nennt offene Fragen zu den Einträgen (in Lesepult „Eintragen“, „Fehlende Angaben“): fehlende Häuser und Daten, mehrdeutige Vornamen. Was eine Abkürzung überall heißt, besser mit abkuerzungen_festlegen. Je Frage die Stelle, was geschrieben steht und was nach den Regeln möglich ist.",
             json!({
                 "projekt": projekt,
                 "band": {"type": "string", "description": "Nur dieser Ordner, z. B. „V“"},
@@ -202,8 +235,8 @@ pub fn liste(englisch: bool) -> Value {
         ),
         w(
             "aufbereiten_vorschlagen",
-            ("Antwort vorschlagen", "Suggest an answer"),
-            "Schlägt zu offenen Fragen eine Antwort vor. Entschieden wird in der App: Dort steht „KI schlägt vor“ mit ja und nein. Ein neuer Vorschlag ersetzt den alten zur selben Stelle. Ist eine Angabe falsch, wird nichts geschrieben.",
+            ("Offene Fragen beantworten", "Answer open questions"),
+            "Beantwortet offene Fragen. Was sicher ist, gilt gleich und trägt „KI, ungeprüft“, bis ein Mensch es prüft. Bist du unsicher, „unsicher“ auf true setzen: Dann zählt es erst nach der Prüfung. Was ein Mensch entschieden hat, bleibt. Eine neue Antwort ersetzt deine alte zur selben Stelle. Ist eine Angabe falsch, wird nichts geschrieben.",
             json!({
                 "projekt": projekt,
                 "vorschlaege": {
@@ -215,6 +248,7 @@ pub fn liste(englisch: bool) -> Value {
                             "geschrieben": {"type": "string", "description": "Was dort geschrieben steht, wie aufbereiten_fragen es nennt; leer, wenn nichts dasteht"},
                             "wert": {"type": "string", "description": "Was gemeint ist: der ganze Vorname, die Hausnummer, das Datum (1809-05-30, 1809-05 oder 1809) oder ja/nein"},
                             "grund": {"type": "string", "description": "Ein kurzer Satz für den Menschen, mit Seite und Zeile als Beleg"},
+                            "unsicher": {"type": "boolean", "description": "true, wenn die Belege nicht reichen oder mehreres möglich ist"},
                         },
                     },
                 },

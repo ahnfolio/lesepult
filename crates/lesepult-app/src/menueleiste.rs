@@ -21,7 +21,7 @@ use crate::weitergabe::WeitergabeNachricht;
 /// Kennungen aller eigenen Einträge (Standardeinträge wie „Dienste“ kommen von macOS).
 /// „Beenden“ ist ein eigener Eintrag, damit es wie das Schließen des Fensters erst
 /// speichert und auf das Ergebnis wartet (R38, R41).
-pub const IDS: [&str; 37] = [
+pub const IDS: [&str; 38] = [
     "beenden",
     "einstellungen",
     "oeffnen",
@@ -41,6 +41,7 @@ pub const IDS: [&str; 37] = [
     "ansicht-abschreiben",
     "ansicht-pruefen",
     "ansicht-aufbereiten",
+    "ansicht-eintragen",
     "markierungen",
     "gekoppelt",
     "einpassen",
@@ -68,12 +69,13 @@ pub const ID_NEUE_FASSUNG: &str = "neue-fassung";
 
 /// Kürzel (Zeichen klein, mit Umschalt?), die die Systemleiste selbst auslöst. Regel R34:
 /// „Suchen“ ist Cmd+Umschalt+F; Cmd+F gehört im Zeileneditor zu „falsch gelesen“.
-const KUERZEL_DER_LEISTE: [(&str, bool); 12] = [
+const KUERZEL_DER_LEISTE: [(&str, bool); 13] = [
     ("q", false),
     ("1", false),
     ("2", false),
     ("3", false),
     ("4", false),
+    ("5", false),
     ("o", false),
     ("e", false),
     ("w", false),
@@ -105,6 +107,7 @@ pub fn nachricht(id: &str) -> Option<Message> {
         "ansicht-abschreiben" => Message::WorkspaceWaehlen(Workspace::Abschreiben),
         "ansicht-pruefen" => Message::WorkspaceWaehlen(Workspace::Pruefen),
         "ansicht-aufbereiten" => Message::WorkspaceWaehlen(Workspace::Aufbereiten),
+        "ansicht-eintragen" => Message::WorkspaceWaehlen(Workspace::Eintragen),
         "markierungen" => Message::MarkenUmschalten,
         "gekoppelt" => Message::KopplungUmschalten,
         "einpassen" => Message::FotoEinpassen,
@@ -185,7 +188,7 @@ mod macos {
     use muda::accelerator::Accelerator;
     use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 
-    use crate::app::Message;
+    use crate::app::{Message, Workspace};
 
     static AKTIV: AtomicBool = AtomicBool::new(false);
 
@@ -401,8 +404,13 @@ mod macos {
             ),
             eintrag(
                 "ansicht-aufbereiten",
-                tr!("Aufbereiten", "Prepare entries"),
+                Workspace::Aufbereiten.name(),
                 Some("CmdOrCtrl+4"),
+            ),
+            eintrag(
+                "ansicht-eintragen",
+                Workspace::Eintragen.name(),
+                Some("CmdOrCtrl+5"),
             ),
         ];
         let schalter = [
@@ -451,6 +459,7 @@ mod macos {
                 &ansichten[1],
                 &ansichten[2],
                 &ansichten[3],
+                &ansichten[4],
                 &trenner(),
                 &schalter[0],
                 &schalter[1],

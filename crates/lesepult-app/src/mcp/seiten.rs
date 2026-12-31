@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 
 use super::aufbereiten::satz;
 use super::{
-    Inhalt, Offen, Quellen, als_text, angabe, kasten, nur_auf_wunsch, oeffnen, seite_schreiben,
-    ueberschreiben,
+    Geprueft, Inhalt, Offen, Quellen, als_text, angabe, kasten, nur_auf_wunsch, oeffnen,
+    seite_schreiben, ueberschreiben,
 };
 
 /// So viele Fotos nimmt ein Aufruf: Jedes wird geholt, verkleinert und erkannt.
@@ -281,7 +281,7 @@ fn einrichtung(a: &Value) -> Result<Einrichtung, String> {
 pub fn einrichten(q: &Quellen, a: &Value) -> Inhalt {
     let e = einrichtung(a)?;
     let ueberschreiben = ueberschreiben(a);
-    seite_schreiben(&oeffnen(q, a)?, a, &mut |s| {
+    seite_schreiben(&oeffnen(q, a)?, a, Geprueft::Nie, &mut |s| {
         einrichten_auf(s, &e, ueberschreiben)
     })
 }

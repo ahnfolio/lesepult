@@ -50,6 +50,8 @@ pub const STAND: Id = Id::new("fuss-stand");
 const RAND: f32 = 12.0;
 const ABSTAND: f32 = 6.0;
 const KNOPF: f32 = 28.0;
+/// „Foto“ nur in „Eintragen“: aus- und einblenden.
+pub const FOTO: Id = Id::new("fuss-foto");
 /// Runde Knöpfe zum Blättern.
 const RUND: f32 = 36.0;
 const LUPE_BREITE: f32 = 32.0;
@@ -83,6 +85,35 @@ const STUFEN: [FussStufe; 4] = [
     FussStufe::Eng,
     FussStufe::Knapp,
 ];
+
+/// Lässt sich das Foto hier ausblenden? Eine Seite ohne Foto hat keins.
+fn mit_foto_knopf(tab: &ProjektTab, o: &OffeneSeite) -> bool {
+    tab.workspace == Workspace::Eintragen && !o.ohne_foto()
+}
+
+fn foto_wort() -> &'static str {
+    tr!("Foto", "Photo")
+}
+
+fn foto_tipp(an: bool) -> &'static str {
+    if an {
+        tr!("Foto ausblenden", "Hide the photo")
+    } else {
+        tr!(
+            "Foto neben dem Text zeigen",
+            "Show the photo next to the text"
+        )
+    }
+}
+
+fn links_breite_mit_foto(s: FussStufe) -> f32 {
+    let foto = match s {
+        FussStufe::Voll => wort(foto_wort(), 13.0) + 2.0 * 9.0 + ABSTAND,
+        FussStufe::Kurz | FussStufe::Eng => LUPE_BREITE + ABSTAND,
+        FussStufe::Knapp => 0.0,
+    };
+    links_breite(s) + foto
+}
 
 fn links_breite(s: FussStufe) -> f32 {
     let lupen = 2.0 * LUPE_BREITE + PROZENT_BREITE + 4.0 * ABSTAND;
@@ -204,13 +235,18 @@ struct Aufteilung {
 
 fn aufteilen(tab: &ProjektTab, o: &OffeneSeite, breite: f32) -> Aufteilung {
     let fuge = crate::anordnung::fuge(tab, breite);
+    let links_breite = if mit_foto_knopf(tab, o) {
+        links_breite_mit_foto
+    } else {
+        links_breite
+    };
     let bei = |kurz: bool| {
         let (text, text_breite) = stelle(tab, &o.rel, kurz);
         let ganz = text_breite + 2.0 * RUND;
         let x = fuge - ganz / 2.0;
         let (l, r) = (x - 2.0 * RAND, breite - x - ganz - 2.0 * RAND);
         let a = Aufteilung {
-            links: links_stufe(l),
+            links: passend(l, links_breite),
             rechts: rechts_stufe(r),
             x,
             text,
@@ -282,11 +318,12 @@ const KONTRAST_TIPP: sprache::Wort = sprache::Wort::neu(
     "Stretch the brightness so that faint writing gets darker",
 );
 
-fn zoom<'a>(o: &OffeneSeite, s: FussStufe) -> Element<'a, Message> {
+fn zoom<'a>(tab: &ProjektTab, o: &OffeneSeite, s: FussStufe) -> Element<'a, Message> {
     if o.ohne_foto() {
         return space().into();
     }
     let mit_bild = o.bild.is_some();
+    let mit_kontrast = mit_bild && crate::anordnung::foto_zu_sehen(tab);
     if s == FussStufe::Knapp {
         return hinweis(
             button(
@@ -312,23 +349,26 @@ fn zoom<'a>(o: &OffeneSeite, s: FussStufe) -> Element<'a, Message> {
         );
     }
     let [kleiner, groesser] = lupen(o);
-    let knopf =
-        |wort: &'static str, sym: &'static str, an: bool, m: Message, tipp: &'static str| {
-            let inhalt: Element<'a, Message> = if s == FussStufe::Voll {
-                t(wort).size(13).wrapping(text::Wrapping::None).into()
-            } else {
-                symbol(sym, 16.0, symbole::farbe(mit_bild, an)).into()
-            };
-            hinweis(
-                button(container(inhalt).center_y(Length::Fill))
-                    .padding([0.0, if s == FussStufe::Voll { 9.0 } else { 8.0 }])
-                    .height(KNOPF)
-                    .style(stil::knopf_an(an))
-                    .on_press_maybe(mit_bild.then_some(m)),
-                tipp,
-            )
+    let knopf = |wort: &'static str,
+                 sym: &'static str,
+                 an: bool,
+                 m: Option<Message>,
+                 tipp: &'static str| {
+        let inhalt: Element<'a, Message> = if s == FussStufe::Voll {
+            t(wort).size(13).wrapping(text::Wrapping::None).into()
+        } else {
+            symbol(sym, 16.0, symbole::farbe(m.is_some(), an)).into()
         };
-    row![
+        hinweis(
+            button(container(inhalt).center_y(Length::Fill))
+                .padding([0.0, if s == FussStufe::Voll { 9.0 } else { 8.0 }])
+                .height(KNOPF)
+                .style(stil::knopf_an(an))
+                .on_press_maybe(m),
+            tipp,
+        )
+    };
+    let mut reihe = row![
         kleiner,
         groesser,
         hinweis(
@@ -345,20 +385,31 @@ fn zoom<'a>(o: &OffeneSeite, s: FussStufe) -> Element<'a, Message> {
             tr!("Anpassen", "Fit"),
             pfad::GANZ,
             false,
-            Message::FotoEinpassen,
+            mit_bild.then_some(Message::FotoEinpassen),
             hilfe::mit_taste(ANPASSEN_TIPP.t(), hilfe::EINPASSEN.t()),
         ),
         knopf(
             tr!("Kontrast", "Contrast"),
             symbole::KONTRAST,
             o.kontrast,
-            Message::KontrastUmschalten,
+            mit_kontrast.then_some(Message::KontrastUmschalten),
             KONTRAST_TIPP.t(),
         ),
     ]
     .spacing(ABSTAND)
-    .align_y(Alignment::Center)
-    .into()
+    .align_y(Alignment::Center);
+    if mit_foto_knopf(tab, o) {
+        let an = tab.eintragen_foto;
+        let foto = knopf(
+            foto_wort(),
+            symbole::FOTO,
+            an,
+            Some(Message::EintragenFoto),
+            foto_tipp(an),
+        );
+        reihe = reihe.push(container(foto).id(FOTO));
+    }
+    reihe.into()
 }
 
 fn blaettern<'a>(tab: &ProjektTab, o: &OffeneSeite, a: &Aufteilung) -> Element<'a, Message> {
@@ -494,7 +545,7 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
         };
         stack![
             schicht(
-                container(zoom(o, a.links)).id(ZOOM).into(),
+                container(zoom(tab, o, a.links)).id(ZOOM).into(),
                 Padding::ZERO.left(RAND),
                 false
             ),
@@ -596,6 +647,7 @@ fn ansicht_menue<'a>(tab: &'a ProjektTab) -> Element<'a, Message> {
         )
     };
     let abschreiben = tab.workspace == Workspace::Abschreiben;
+    let immer_spiegel = tab.workspace != Workspace::Pruefen;
     let spiegel = spiegel_aktiv(tab);
     let umschalten = Message::Spiegel(SpiegelNachricht::Umschalten);
     let mut liste = Column::new()
@@ -616,14 +668,14 @@ fn ansicht_menue<'a>(tab: &'a ProjektTab) -> Element<'a, Message> {
             !spiegel,
             symbole::LISTE,
             tr!("Liste", "List"),
-            if abschreiben {
-                tr!("Die Liste gibt es nur in „Prüfen“; in „Abschreiben“ steht immer die Spiegelseite da", "The list is only available in “Review”; “Transcribe” always shows the facing page")
+            if immer_spiegel {
+                tr!("Die Liste gibt es nur in „Prüfen“; sonst steht immer die Spiegelseite da", "The list is only available in “Review”; elsewhere the facing page is always shown")
             } else if spiegel {
                 tr!("Die Abschrift als Zeilenliste mit Auszeichnung", "The transcription as a list of lines with markup")
             } else {
                 tr!("Klick: zurück zur Spiegelseite", "Click: back to the facing page")
             },
-            (!abschreiben).then_some(umschalten),
+            (!immer_spiegel).then_some(umschalten),
         ));
     // Alles Übrige betrifft das Foto.
     if !o.ohne_foto() {
@@ -679,7 +731,7 @@ fn ansicht_menue<'a>(tab: &'a ProjektTab) -> Element<'a, Message> {
 }
 
 /// Aufgeklappter Zoom (nur, wenn links kein Platz ist).
-fn zoom_menue<'a>(o: &OffeneSeite) -> Element<'a, Message> {
+fn zoom_menue<'a>(tab: &ProjektTab, o: &OffeneSeite) -> Element<'a, Message> {
     let mit_bild = o.bild.is_some();
     let eintrag = |sym: &'static str, titel: &'static str, tipp: &'static str, an: bool, m| {
         let m: Option<Message> = m;
@@ -699,6 +751,16 @@ fn zoom_menue<'a>(o: &OffeneSeite) -> Element<'a, Message> {
             tipp,
         )
     };
+    let an = tab.eintragen_foto;
+    let foto = mit_foto_knopf(tab, o).then(|| {
+        eintrag(
+            symbole::FOTO,
+            foto_wort(),
+            foto_tipp(an),
+            an,
+            Some(Message::EintragenFoto),
+        )
+    });
     opaque(
         container(
             column![
@@ -734,9 +796,11 @@ fn zoom_menue<'a>(o: &OffeneSeite) -> Element<'a, Message> {
                     tr!("Kontrast", "Contrast"),
                     KONTRAST_TIPP.t(),
                     o.kontrast,
-                    mit_bild.then_some(Message::KontrastUmschalten)
+                    (mit_bild && crate::anordnung::foto_zu_sehen(tab))
+                        .then_some(Message::KontrastUmschalten)
                 ),
             ]
+            .push(foto)
             .spacing(1),
         )
         .style(stil::menue)
@@ -755,7 +819,7 @@ pub fn menue(tab: &ProjektTab, welche: Menue) -> Element<'_, Message> {
         let fuss = crate::anordnung::fuss(tab, platz.width);
         let (karte, rand, ende) = if welche == Menue::Zoom {
             let rand = Padding::ZERO.left(fuss.x + RAND);
-            (zoom_menue(o), rand, Alignment::Start)
+            (zoom_menue(tab, o), rand, Alignment::Start)
         } else {
             let a = aufteilen(tab, o, fuss.width);
             let rechts =

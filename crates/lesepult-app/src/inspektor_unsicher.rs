@@ -226,7 +226,9 @@ pub fn ansicht<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Element<'a, Messa
     for a in abschnitte(tab, o, InspektorReiter::Unsicher) {
         c = c.push(a);
     }
-    c.push(karte(tab, o)).into()
+    c.push(crate::ki_liste::knopf(tab))
+        .push(karte(tab, o))
+        .into()
 }
 
 /// Die Box der Stelle `k` der Zeile `zi`.

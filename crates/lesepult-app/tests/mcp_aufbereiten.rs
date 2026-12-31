@@ -62,6 +62,7 @@ fn projekt() -> Probe {
         einstellungen: Some(einstellungen),
         heim: None,
         arbeit_wurzel: dir.path().join("arbeit"),
+        programm: Default::default(),
     };
     Probe {
         _dir: dir,
@@ -147,12 +148,18 @@ fn fragen_nennen_stelle_und_geschriebenes() {
     assert_eq!(p.abbild(), vorher, "Fragen ändert nichts");
 }
 
+/// War die KI unsicher, bleibt die Frage offen.
 #[test]
-fn vorschlag_ist_keine_antwort() {
+fn unsicheres_ist_keine_antwort() {
     let p = projekt();
     let seite = p.datei(S2);
-    let (gut, t) = p.vorschlagen(json!([hsgg("Hans Georg")]));
-    assert!(gut && t.contains("Vorgemerkt: 1"), "{t}");
+    let mut v = hsgg("Hans Georg");
+    v["unsicher"] = json!(true);
+    let (gut, t) = p.vorschlagen(json!([v]));
+    assert!(
+        gut && t.contains("Eingetragen: 1, davon unsicher: 1"),
+        "{t}"
+    );
     assert_eq!(
         p.vorschlaege(S2),
         json!([{"eintrag": "e-0a1b2c3d", "person": [0, "Vater"], "feld": "vorname",
@@ -160,9 +167,27 @@ fn vorschlag_ist_keine_antwort() {
     );
     assert!(!p.daten.join("_aufbereitung/seiten").exists());
     assert_eq!(p.datei(S2), seite, "die Abschrift bleibt");
-    // Die Frage bleibt offen und nennt den Vorschlag.
     let (_, t) = p.rufen("aufbereiten_fragen", json!({"seite": S2}));
-    assert!(t.contains("schon vorgeschlagen: „Hans Georg“"), "{t}");
+    assert!(
+        t.contains("schon vorgeschlagen: „Hans Georg“, unsicher"),
+        "{t}"
+    );
+}
+
+/// War sie sicher, gilt es gleich, bleibt aber als ungeprüft erkennbar.
+#[test]
+fn sicheres_gilt_gleich() {
+    let p = projekt();
+    let seite = p.datei(S2);
+    let (gut, t) = p.vorschlagen(json!([hsgg("Hans Georg")]));
+    assert!(gut && t.contains("davon unsicher: 0"), "{t}");
+    assert_eq!(p.vorschlaege(S2)[0]["sicher"], true);
+    assert_eq!(p.datei(S2), seite, "die Abschrift bleibt");
+    let (_, t) = p.rufen("aufbereiten_fragen", json!({"seite": S2}));
+    assert!(
+        t.contains("von der KI eingetragen: „Hans Georg“, gilt, noch nicht geprüft"),
+        "{t}"
+    );
 }
 
 #[test]
@@ -317,6 +342,8 @@ fn eintrag_anlegen() {
         json!([{"rolle": "verstorben", "von_ki": ["rolle", "vorname", "name"], "vorname": "[?Anna]", "name": "Beispiel"},
             {"rolle": "Vater", "von_ki": ["rolle", "vorname"], "vorname": "Joh."}])
     );
+    // Bleibend vermerkt; was die KI nicht angefasst hat, bekommt nichts.
+    assert_eq!(e["ki"], json!({"programm": null}));
     assert_eq!(d["eintraege"][0], vorher["eintraege"][0]);
     assert_eq!(d["eintraege"][2], vorher["eintraege"][1]);
     assert_eq!(d["zeilen"], vorher["zeilen"]);
@@ -355,13 +382,91 @@ fn vorhandenes_bleibt_ohne_wunsch() {
     );
 }
 
+/// Auf einer geprüften Seite kommen nur Einträge dazu; Text und Stand bleiben.
 #[test]
-fn gepruefte_seite_bleibt() {
+fn eintraege_auch_auf_gepruefter_seite() {
     let p = projekt();
+    let lesen =
+        || -> Value { serde_json::from_slice(&std::fs::read(p.daten.join(S2)).unwrap()).unwrap() };
+    let vorher = lesen();
+    let (gut, t) = p.eintragen(S2, json!([{"art": "Tod", "zeilen": [1]}]), false);
+    assert!(gut, "{t}");
+    let nachher = lesen();
+    assert_eq!(nachher["eintraege"].as_array().unwrap().len(), 2);
+    assert_eq!(nachher["zeilen"], vorher["zeilen"]);
+    assert_eq!(nachher["geprueft"], json!(true));
+    // Den Text ändert die KI dort weiterhin nie.
     let vorher = p.abbild();
-    let (gut, t) = p.eintragen(S2, json!([{"eintrag": 1, "hausnummer": "12"}]), true);
+    let fassung = p.fassung(S2);
+    let (gut, t) = p.rufen(
+        "zeilen_schreiben",
+        json!({"seite": S2, "fassung": fassung, "ueberschreiben": true,
+            "zeilen": [{"n": 1, "text": "Anderes"}]}),
+    );
     assert!(!gut && t.contains("geprüft"), "{t}");
     assert_eq!(p.abbild(), vorher);
+}
+
+#[test]
+fn abkuerzungen_ohne_eintraege() {
+    let p = projekt();
+    let ohne = json!({"zeilen": [{"n": 1, "text": "Xaverl. Muster, Ziegl. dahier"}, {"n": 2, "text": "⟨Zgl.⟩ Muster"}]});
+    schreiben(&p.daten, S1, &ohne);
+    let lesen = |a: Value| p.rufen("abkuerzungen_lesen", a);
+    let (gut, t) = lesen(json!({}));
+    assert!(gut && t.contains("\nZiegl., 1 Stelle: offen"), "{t}");
+    assert!(t.contains("V/SAM_9001.json, Zeile 1: Xaverl."), "{t}");
+    assert!(!t.contains("Zgl."), "Kurzschrift bleibt verborgen: {t}");
+
+    let festlegen = |kurz: &str, wert: &str, unsicher: bool| {
+        p.rufen(
+            "abkuerzungen_festlegen",
+            json!({"abkuerzungen": [{"kurz": kurz, "wert": wert, "grund": "Seite 1, Zeile 1", "unsicher": unsicher}]}),
+        )
+    };
+    let vorher = p.abbild();
+    for (kurz, wert) in [
+        ("Fehlt.", "Fehler"),
+        ("Ziegl.", ""),
+        ("Ziegl.", "[?Ziegler]"),
+        ("Ziegl.", "Ziegl."),
+        ("Ziegl.", "⟨Ziegler⟩"),
+    ] {
+        let (gut, t) = festlegen(kurz, wert, false);
+        assert!(
+            !gut && t.contains("Nichts geschrieben"),
+            "{kurz} {wert}: {t}"
+        );
+    }
+    assert_eq!(p.abbild(), vorher);
+
+    let text = std::fs::read(p.daten.join(S1)).unwrap();
+    assert!(festlegen("Ziegl.", "Ziegler", false).0);
+    assert!(lesen(json!({})).1.contains("von der KI: „Ziegler“, gilt"));
+    assert!(festlegen("Ziegl.", "Ziegelmacher", true).0);
+    let t = lesen(json!({})).1;
+    assert!(
+        t.contains("„Ziegelmacher“, unsicher") && !t.contains("„Ziegler“"),
+        "{t}"
+    );
+    assert_eq!(
+        std::fs::read(p.daten.join(S1)).unwrap(),
+        text,
+        "Abschrift bleibt"
+    );
+
+    // Was ein Mensch festgelegt oder abgelehnt hat, bleibt.
+    schreiben(
+        &p.daten,
+        "_aufbereitung/regeln.json",
+        &json!({"abkuerzungen_text": {"Ziegl.": ["Ziegler"]}, "abkuerzungen_ki_nein": {"Xaverl.": ["Xaver"]}}),
+    );
+    let (gut, t) = festlegen("Ziegl.", "Ziegelmacher", false);
+    assert!(!gut && t.contains("steht schon fest"), "{t}");
+    let (gut, t) = festlegen("Xaverl.", "Xaver", false);
+    assert!(!gut && t.contains("abgelehnt"), "{t}");
+    let t = lesen(json!({"alle": true})).1;
+    assert!(t.contains("Ziegler (von einem Menschen festgelegt)"), "{t}");
 }
 
 #[test]
@@ -527,4 +632,21 @@ fn eigene_felder_mit_fehlern_schreiben_nichts() {
         assert!(!gut && t.contains("ichts geschrieben"), "{falsch}: {t}");
         assert_eq!(p.abbild(), vorher, "{falsch}");
     }
+}
+
+/// Das Programm nennt sich beim Verbinden; der Name bleibt am Eintrag stehen.
+#[test]
+fn eintrag_merkt_sich_das_programm() {
+    let p = projekt();
+    let m = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "claude-ai", "version": "1"}}});
+    antwort(&p.q, m.to_string().as_bytes()).unwrap();
+    let vorher = p.datei(S1);
+    let neu = json!([{"eintrag": 1, "bemerkung": "Zwilling"}]);
+    let (gut, t) = p.eintragen(S1, neu, false);
+    assert!(gut, "{t}");
+    let d = p.datei(S1);
+    assert_eq!(d["eintraege"][0]["ki"], json!({"programm": "Claude"}));
+    assert_eq!(d["eintraege"][1], vorher["eintraege"][1]);
 }

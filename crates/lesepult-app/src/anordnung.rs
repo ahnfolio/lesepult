@@ -19,7 +19,7 @@ use iced::widget::{
 use iced::{Alignment, Element, Length, Point, Rectangle, Size, Task, Vector, window};
 use lesepult_kern::anordnung::{Anordnung, Bereich, Fensterlage, Seite};
 
-use crate::app::{App, Message, Tab};
+use crate::app::{App, Message, Tab, Workspace};
 use crate::fussleiste;
 use crate::inspektor;
 use crate::projekt::ProjektTab;
@@ -250,11 +250,17 @@ fn ziel_bei(a: &Aufriss, b: Bereich, p: Point) -> Option<(Bereich, Seite)> {
     Some((*an, seite))
 }
 
+/// Steht das Foto neben dem Text? In „Eintragen“ lässt es sich ausblenden.
+pub(crate) fn foto_zu_sehen(tab: &ProjektTab) -> bool {
+    tab.offen.as_ref().is_none_or(|o| !o.ohne_foto())
+        && (tab.workspace != Workspace::Eintragen || tab.eintragen_foto)
+}
+
 /// Ist `b` bei der offenen Seite zu sehen? Ohne Foto fehlt das Foto, in „Abschreiben“ stehen die
 /// Reiter nur mit dem Werkzeug „Inspektor“ da. Ein eigenes Fenster zeigt sie immer.
 fn zu_sehen(tab: &ProjektTab, b: Bereich) -> bool {
     match b {
-        Bereich::Foto => tab.offen.as_ref().is_none_or(|o| !o.ohne_foto()),
+        Bereich::Foto => foto_zu_sehen(tab),
         Bereich::Text => true,
         Bereich::Reiter => inspektor::sichtbar(tab),
     }

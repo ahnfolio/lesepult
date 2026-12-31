@@ -89,7 +89,16 @@ fn workspace_ohne_projekt_aendert_nichts() {
 #[test]
 fn workspaces_namen_und_reihenfolge() {
     let namen: Vec<_> = Workspace::ALLE.iter().map(|w| w.name()).collect();
-    assert_eq!(namen, ["Seiten", "Abschreiben", "Prüfen", "Aufbereiten"]);
+    assert_eq!(
+        namen,
+        [
+            "Seiten",
+            "Abschreiben",
+            "Prüfen",
+            "Aufbereiten",
+            "Eintragen"
+        ]
+    );
     assert_eq!(Workspace::Seiten.pfad(), gestalt::pfad::RASTER);
     assert_eq!(Workspace::Abschreiben.pfad(), gestalt::pfad::STIFT);
     assert_eq!(Workspace::Pruefen.pfad(), gestalt::pfad::HAKEN);
@@ -494,6 +503,14 @@ fn suchen_ist_umschalt_f() {
     assert!(menueleiste::von_leiste("z", false));
     assert!(menueleiste::von_leiste("z", true));
     assert!(!menueleiste::von_leiste("l", false));
+    // Jeder Bereich hat Eintrag und Kürzel in der Leiste.
+    for n in 1..=Workspace::ALLE.len() {
+        assert!(menueleiste::von_leiste(&n.to_string(), false), "{n}");
+    }
+    let bereiche = menueleiste::IDS
+        .iter()
+        .filter(|i| i.starts_with("ansicht-"));
+    assert_eq!(bereiche.count(), Workspace::ALLE.len());
     // Seit Task 25: Cmd+F ist „falsch gelesen“ im Zeileneditor (auch ohne Fokus im Feld;
     // ohne offenes Feld wirkt es nicht), nie Suchen.
     assert!(

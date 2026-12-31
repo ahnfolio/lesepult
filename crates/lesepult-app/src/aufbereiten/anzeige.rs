@@ -52,8 +52,7 @@ const ROLLEN: [Wort; 30] = [
     Wort::neu("Attest", "Certificate"),
 ];
 
-/// Zeilen im Vergleich zweier Personen (`Vergleich::felder`), danach die übrigen Felder und Listen
-/// der mitgelieferten Eintragsarten.
+/// Felder und Listen der mitgelieferten Eintragsarten.
 const FELDER: [Wort; 25] = [
     Wort::neu("Name", "Name"),
     Wort::neu("Haus", "House"),
@@ -82,14 +81,7 @@ const FELDER: [Wort; 25] = [
     Wort::neu("Abgang", "Removed"),
 ];
 
-/// Regeln, die Lesepult mitbringt.
-const REGELN: [Wort; 3] = [
-    Wort::neu("Nichts widerspricht", "Nothing contradicts"),
-    Wort::neu("Umgezogen", "Moved"),
-    Wort::neu("Gleiches Haus", "Same house"),
-];
-
-const GRUENDE: [Wort; 27] = [
+const GRUENDE: [Wort; 13] = [
     Wort::neu("wie geschrieben", "as written"),
     Wort::neu("Abkürzung", "abbreviation"),
     Wort::neu("aus der Zeile darüber", "from the line above"),
@@ -109,20 +101,6 @@ const GRUENDE: [Wort; 27] = [
         "„〃“ passt nicht zum Eintrag davor",
         "“〃” does not fit the entry before",
     ),
-    Wort::neu("„alt“ und „jung“", "“old” and “young”"),
-    Wort::neu("alt und jung", "old and young"),
-    Wort::neu("anderer Beruf", "different occupation"),
-    Wort::neu("anderes Haus", "different house"),
-    Wort::neu("anderer Ehemann", "different husband"),
-    Wort::neu("andere Ehefrau", "different wife"),
-    Wort::neu("anderer Ehepartner", "different spouse"),
-    Wort::neu("zweimal gestorben", "died twice"),
-    Wort::neu("schon gestorben", "already dead"),
-    Wort::neu("andere Schreibweise", "different spelling"),
-    Wort::neu("Haus fehlt", "house missing"),
-    Wort::neu("Beruf fehlt", "occupation missing"),
-    Wort::neu("Datum fehlt", "date missing"),
-    Wort::neu("mehrere kommen in Frage", "several are possible"),
 ];
 
 fn finden<'a>(liste: &[Wort], w: &'a str) -> &'a str {
@@ -151,10 +129,6 @@ pub fn rolle_im_satz(w: &str) -> String {
 
 pub fn feld(w: &str) -> &str {
     finden(&FELDER, w)
-}
-
-pub fn regel(w: &str) -> &str {
-    finden(&REGELN, w)
 }
 
 /// „Kind Muster (ohne Vornamen)“, wenn ein Kind nur nach dem Vater heißt.
@@ -186,12 +160,6 @@ pub fn grund_text(g: &str) -> String {
     }
     if let Some(v) = zwischen("„〃“ passt nicht, im Eintrag davor steht „", "“") {
         return format!("“〃” does not fit, the entry before says “{v}”");
-    }
-    if let Some(j) = zwischen("über ", " Jahre auseinander") {
-        return format!("more than {j} years apart");
-    }
-    if let Some(j) = zwischen("", " Jahre auseinander") {
-        return format!("{j} years apart");
     }
     if let Some(n) = zwischen("", " weitere Einträge der Familie") {
         return format!("{n} more entries of the family");

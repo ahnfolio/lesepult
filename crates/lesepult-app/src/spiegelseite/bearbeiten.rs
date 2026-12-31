@@ -49,7 +49,6 @@ use lesepult_kern::unsicher::{
 };
 use lesepult_kern::zeilen_bearbeiten::zeile_einfuegen;
 use lesepult_kern::zeilenmodell::{FormatArt, Zeilenmodell};
-use lesepult_kern::zusatz::ZusatzId;
 use serde_json::Value;
 
 use super::treffer::{Schwebend, in_zeile, punkt_von, zeilen_lage};
@@ -441,7 +440,7 @@ fn hoeher_moeglich(o: &OffeneSeite) -> bool {
 
 /// „Übernehmen als …“ über den Einträgen des Kontextmenüs, wenn das Projekt Einträge führt.
 pub fn menue_uebernehmen(tab: &ProjektTab, o: &OffeneSeite) -> Option<MenueEintrag> {
-    if !tab.zusaetze.iter().any(|z| z.id() == ZusatzId::Eintraege) {
+    if tab.workspace != crate::app::Workspace::Eintragen {
         return None;
     }
     let (nachricht, tipp) = match (kopiertext(o).map(|t| feldtext(&t)), sperrgrund(tab)) {
@@ -483,6 +482,21 @@ pub fn menue_eintraege(tab: &ProjektTab, o: &OffeneSeite) -> Vec<MenueEintrag> {
             (None, tr!("Erst Text markieren", "Select text first"))
         }
     };
+    let kopieren = eintrag(
+        tr!("Kopieren", "Copy"),
+        if markiert {
+            (
+                Some(SpiegelNachricht::Kopieren),
+                hilfe::mit_taste(tr!("Kopieren", "Copy"), hilfe::KOPIEREN.t()),
+            )
+        } else {
+            (None, tr!("Erst Text markieren", "Select text first"))
+        },
+    );
+    // Dort steht der Text fest.
+    if tab.workspace == crate::app::Workspace::Eintragen {
+        return vec![kopieren];
+    }
     let hoeher = if hoeher_moeglich(o) {
         aendert(
             SpiegelNachricht::TextHoeher,
@@ -502,17 +516,7 @@ pub fn menue_eintraege(tab: &ProjektTab, o: &OffeneSeite) -> Vec<MenueEintrag> {
                 hilfe::mit_taste(tr!("Ausschneiden", "Cut"), hilfe::AUSSCHNEIDEN.t()),
             ),
         ),
-        eintrag(
-            tr!("Kopieren", "Copy"),
-            if markiert {
-                (
-                    Some(SpiegelNachricht::Kopieren),
-                    hilfe::mit_taste(tr!("Kopieren", "Copy"), hilfe::KOPIEREN.t()),
-                )
-            } else {
-                (None, tr!("Erst Text markieren", "Select text first"))
-            },
-        ),
+        kopieren,
         eintrag(
             tr!("Einfügen", "Paste"),
             aendert(
@@ -644,7 +648,7 @@ pub fn kontextmenue<'a>(tab: &'a ProjektTab, o: &'a OffeneSeite) -> Option<Eleme
     }
     let mut spalte = Column::new().spacing(2);
     let oben = menue_uebernehmen(tab, o);
-    let hoehe = if oben.is_some() { 376.0 } else { 340.0 };
+    let hoehe = if oben.is_some() { 84.0 } else { 340.0 };
     let trennung = usize::from(oben.is_some());
     let eintraege = oben.into_iter().chain(menue_eintraege(tab, o));
     for (i, e) in eintraege.enumerate() {
@@ -820,7 +824,7 @@ impl App {
             match o.auswahl {
                 // Task 26: In Abschreiben bleibt die Schreibmarke immer; wählt nichts eine
                 // Zeile (Klick ins Leere), gilt weiter die Zeile der Marke.
-                None if p.workspace == crate::app::Workspace::Abschreiben => {
+                None if p.workspace.mit_marke() => {
                     let i = sm.auswahl.marke.zeile;
                     if i < o.seite.zeilen_anzahl() {
                         o.auswahl = Some(i);
@@ -869,7 +873,7 @@ impl App {
         // In Abschreiben bleibt die Schreibmarke (Task 26).
         let bleibt = self
             .tab_mit_id(tab)
-            .is_some_and(|t| t.workspace == crate::app::Workspace::Abschreiben);
+            .is_some_and(|t| t.workspace.mit_marke());
         if self.spiegel_uebernehmen_in(tab)
             && !bleibt
             && let Some(o) = self.seite_von(tab)
@@ -1802,6 +1806,24 @@ impl App {
                 if let Some(o) = self.projekt_mut().and_then(|t| t.offen.as_mut()) {
                     o.spiegel.uebernehmen = Some(Zielwahl { ziel });
                 }
+            }
+            SpiegelNachricht::UebernehmenBei(_)
+                if self.projekt().is_some_and(|t| {
+                    t.workspace != crate::app::Workspace::Eintragen
+                        && crate::app::Workspace::gibt_es(t, crate::app::Workspace::Eintragen)
+                }) =>
+            {
+                self.melden(
+                    tr!(
+                        "Einträge machst du in „Eintragen“.",
+                        "You make entries in “Add entries”."
+                    ),
+                    false,
+                    Some((
+                        tr!("Dorthin", "Go there"),
+                        Message::WorkspaceWaehlen(crate::app::Workspace::Eintragen),
+                    )),
+                );
             }
             SpiegelNachricht::UebernehmenBei(ort) => {
                 let Some(tab) = self.spiegel_tab() else {

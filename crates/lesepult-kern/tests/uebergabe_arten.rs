@@ -232,3 +232,84 @@ fn betraege_lesen_ohne_zu_raten() {
         assert_eq!(b(t), None, "{t}");
     }
 }
+
+/// Was von der KI kommt, geht gekennzeichnet mit; alles andere bleibt, wie es war.
+#[test]
+fn eintraege_der_ki_sind_gekennzeichnet() {
+    use lesepult_kern::eintragsarten::{bestaetigen, ki_vermerken};
+    let ki = |e: &Value| {
+        let i = uebergabe(&mut Kennungen::default(), vec![e.clone()], &ablage());
+        i["eintraege"][0].get("ki").cloned()
+    };
+    let mut e = taufe("1808", "114", "Mich.", "Beispiel", "");
+    assert_eq!(ki(&e), None);
+    // Aus einer älteren Fassung: nur die Felder sind gemerkt.
+    e["personen"][0]["von_ki"] = json!(["vorname"]);
+    assert_eq!(ki(&e), Some(json!({"programm": null, "geprueft": false})));
+    ki_vermerken(e.as_object_mut().unwrap(), Some("Claude"));
+    assert_eq!(
+        ki(&e),
+        Some(json!({"programm": "Claude", "geprueft": false}))
+    );
+    assert!(bestaetigen(e.as_object_mut().unwrap()));
+    // Ein Programm ohne Namen löscht den bekannten nicht.
+    ki_vermerken(e.as_object_mut().unwrap(), None);
+    assert_eq!(
+        ki(&e),
+        Some(json!({"programm": "Claude", "geprueft": true}))
+    );
+}
+
+/// Eine Antwort der KI: sicher gilt sie gleich, unsicher erst nach der Prüfung. Ein Ja eines
+/// Menschen macht sie geprüft, eine andere Antwort löscht ihre Herkunft.
+#[test]
+fn antworten_der_ki_gelten_je_nach_sicherheit() {
+    let e = taufe("1808", "114", "Xyz.", "Beispiel", "");
+    let b = bestand(vec![e.clone()]);
+    let (rel, s) = b.iter().next().unwrap();
+    let rel = rel.clone();
+    let id = s.eintraege()[0].id.clone().unwrap();
+    let mut a = ablage();
+    let stelle = json!({"eintrag": id, "person": [0, "Vater"], "feld": "vorname", "wert": "Xaver",
+        "geschrieben": "Xyz."});
+    let mit = |mehr: Value| {
+        let mut v = stelle.clone();
+        v.as_object_mut()
+            .unwrap()
+            .extend(mehr.as_object().unwrap().clone());
+        v
+    };
+    let vorschlag = |sicher: bool| {
+        let v = mit(json!({"grund": "steht im Register", "sicher": sicher, "programm": "Claude"}));
+        serde_json::from_value(json!({"vorschlaege": [v]})).unwrap()
+    };
+    let lesen = |a: &Ablage| {
+        let i = uebergabe(&mut Kennungen::default(), vec![e.clone()], a);
+        let x = &i["eintraege"][0];
+        let p = &x["personen"][0];
+        let offen = !p["pruefen"].as_array().unwrap().is_empty();
+        (p["vorname"].clone(), offen, x.get("ki").cloned())
+    };
+    a.vorschlaege.insert(rel.clone(), vorschlag(false));
+    let (_, offen, ki) = lesen(&a);
+    assert!(offen && ki.is_none(), "unsicher zählt nicht");
+
+    a.vorschlaege.insert(rel.clone(), vorschlag(true));
+    let von = |g: bool| Some(json!({"programm": "Claude", "geprueft": g}));
+    let (w, offen, ki) = lesen(&a);
+    assert!(w.to_string().contains("Xaver") && !offen, "{w}");
+    assert_eq!(ki, von(false));
+
+    let antwort = |wert: &str, art: &str| {
+        let v = mit(json!({"wert": wert, "art": art}));
+        serde_json::from_value(json!({"antworten": [v]})).unwrap()
+    };
+    a.seiten.insert(rel.clone(), antwort("Xaver", "bestaetigt"));
+    assert_eq!(lesen(&a).2, von(true));
+    a.seiten.insert(rel, antwort("Xerxes", "ueberschrieben"));
+    let (w, offen, ki) = lesen(&a);
+    assert!(
+        w.to_string().contains("Xerxes") && !offen && ki.is_none(),
+        "{w}"
+    );
+}

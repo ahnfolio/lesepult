@@ -1,4 +1,4 @@
-//! Der Bereich „Aufbereiten“ und seine Ansicht „Fehlende Angaben“: links die Tabelle, rechts die
+//! Der Rahmen von „Aufbereiten“ und die Ansicht „Fehlende Angaben“: links die Tabelle, rechts die
 //! Stellen der gewählten Frage mit ihren Ausschnitten aus dem Foto. Lange Listen zeichnen nur, was zu sehen ist.
 
 use iced::widget::image::Handle;
@@ -10,15 +10,13 @@ use iced::{Alignment, ContentFit, Element, Length, Padding, Theme, mouse};
 
 use gestalt::{halbfett, hinweis, linie, mono, stil, t};
 
-use super::abkuerzungen::Filter;
 use super::fragen::{Knopf, Punkt, PunktArt, Stelle, Wahl, Zeile, zahlwort};
 use super::{
-    Ansicht, Aufbereiten, AufbereitenNachricht as N, Umfang, abkuerzungen_ansicht, personen,
-    personen_ansicht, senden, vorschlag,
+    Ansicht, Aufbereiten, AufbereitenNachricht as N, Umfang, abkuerzungen_ansicht, haus, senden,
+    vorschlag,
 };
-use crate::app::Message;
+use crate::app::{Message, Workspace};
 use crate::projekt::ProjektTab;
-use lesepult_kern::aufbereiten::vergleich::FallArt;
 use lesepult_kern::auszeichnung::ohne_auszeichnung;
 use lesepult_kern::bilder;
 
@@ -84,8 +82,6 @@ pub fn ansicht(tab: &ProjektTab, _skalierung: f32) -> Element<'_, Message> {
             None,
             None,
         )
-    } else if a.ansicht() == Ansicht::Personen {
-        personen_ansicht::ansicht(tab, a)
     } else if a.ansicht() == Ansicht::Abkuerzungen {
         abkuerzungen_ansicht::ansicht(tab, a)
     } else {
@@ -149,44 +145,39 @@ pub(super) fn knopf_text<'a>(
         .into()
 }
 
-/// „Abkürzungen n offen | Fehlende Angaben n offen | Personen n offen“
-pub(super) fn reiter(a: &Aufbereiten) -> Element<'_, Message> {
-    let pille = |ansicht: Ansicht, name: &'static str, offen: usize| {
-        let an = a.ansicht() == ansicht;
+/// „Einträge | Fehlende Angaben n offen“ in der Leiste von „Eintragen“.
+pub(crate) fn reiter(tab: &ProjektTab, mit_zahl: bool) -> Element<'_, Message> {
+    let a = &tab.aufbereiten;
+    let pille = |ws: Workspace, name: &'static str, offen: Option<usize>| {
+        let an = tab.workspace == ws;
         let farbe = if an { stil::BLAU_DUNKEL } else { stil::TINTE };
-        button(
-            row![
-                halbfett(name, 14)
-                    .color(farbe)
-                    .wrapping(text::Wrapping::None),
+        let mut inhalt = Row::new().spacing(8).push(
+            halbfett(name, 14)
+                .color(farbe)
+                .wrapping(text::Wrapping::None),
+        );
+        if let Some(offen) = offen {
+            inhalt = inhalt.push(
                 t(trf!("{offen} offen", "{offen} open"))
                     .color(farbe)
                     .wrapping(text::Wrapping::None),
-            ]
-            .spacing(8),
-        )
-        .padding([6, 12])
-        .style(stil::filter(an))
-        .on_press(senden(N::Ansicht(ansicht)))
+            );
+        }
+        button(inhalt)
+            .padding([4, 11])
+            .style(stil::filter(an))
+            .on_press(Message::WorkspaceWaehlen(ws))
     };
+    let offen = (a.fassung().is_some() && mit_zahl).then(|| a.alle_offenen());
     container(row![
+        pille(Workspace::Eintragen, tr!("Einträge", "Entries"), None),
         pille(
-            Ansicht::Abkuerzungen,
-            tr!("Abkürzungen", "Abbreviations"),
-            a.kurz.anzahl(Filter::Offen)
-        ),
-        pille(
-            Ansicht::Fehlt,
+            Workspace::Fehlt,
             tr!("Fehlende Angaben", "Missing details"),
-            a.zahlen().0
-        ),
-        pille(
-            Ansicht::Personen,
-            tr!("Personen", "Persons"),
-            a.karten(FallArt::Vergleichen).len()
+            offen
         ),
     ])
-    .padding(3)
+    .padding(2)
     .style(stil::karte)
     .into()
 }
@@ -203,8 +194,12 @@ fn tabelle(a: &Aufbereiten) -> Element<'_, Message> {
     };
     let kopf = column![
         row![
-            reiter(a),
-            space().width(Length::Fill),
+            t(tr!(
+                "Was die Hausgeschichte braucht, aber nicht in der Quelle steht.",
+                "What Hausgeschichte needs but the source does not say."
+            ))
+            .style(stil::text2)
+            .width(Length::Fill),
             t(trf!(
                 "{wo}, {offen} von {alle} {wort}",
                 "{wo}, {offen} of {alle} {wort}"
@@ -214,13 +209,7 @@ fn tabelle(a: &Aufbereiten) -> Element<'_, Message> {
         ]
         .spacing(16)
         .align_y(Alignment::Center),
-        t(tr!(
-            "Was die Hausgeschichte braucht, aber nicht in der Quelle steht.",
-            "What Hausgeschichte needs but the source does not say."
-        ))
-        .style(stil::text2),
-    ]
-    .spacing(12);
+    ];
 
     let zeilen = a.zeilen();
     if zeilen.is_empty() {
@@ -232,8 +221,8 @@ fn tabelle(a: &Aufbereiten) -> Element<'_, Message> {
                 ),
                 Some(
                     tr!(
-                        "Einträge entstehen in „Prüfen“ und „Abschreiben“.",
-                        "Entries are created in “Review” and “Transcribe”."
+                        "Markiere in den Einträgen Text und übernimm ihn, oder lege einen Eintrag an.",
+                        "In the entries, select text and use it, or add an entry."
                     )
                     .into(),
                 ),
@@ -387,22 +376,21 @@ pub(super) fn ki_marke<'a>() -> Element<'a, Message> {
         .into()
 }
 
-pub(super) fn ki_kasten<'a>(was: &str, grund: &'a str) -> Element<'a, Message> {
-    container(
-        column![
-            halbfett(trf!("KI schlägt vor: {was}", "AI suggests: {was}"), 15).color(stil::VIOLETT),
-            t(grund),
-        ]
-        .spacing(6),
-    )
-    .padding([12, 14])
-    .width(Length::Fill)
-    .style(|_: &Theme| container::Style {
-        background: Some(stil::VIOLETT_GRUND.into()),
-        border: stil::rand(stil::VIOLETT_GRUND, 0.0, 8.0),
-        ..Default::default()
-    })
-    .into()
+pub(super) fn ki_kasten<'a>(was: &str, grund: &'a str, gilt: bool) -> Element<'a, Message> {
+    let titel = if gilt {
+        trf!("KI, ungeprüft: {was}", "AI, not reviewed: {was}")
+    } else {
+        trf!("KI schlägt vor: {was}", "AI suggests: {was}")
+    };
+    container(column![halbfett(titel, 15).color(stil::VIOLETT), t(grund),].spacing(6))
+        .padding([12, 14])
+        .width(Length::Fill)
+        .style(|_: &Theme| container::Style {
+            background: Some(stil::VIOLETT_GRUND.into()),
+            border: stil::rand(stil::VIOLETT_GRUND, 0.0, 8.0),
+            ..Default::default()
+        })
+        .into()
 }
 
 fn antwort_knopf<'a>(
@@ -782,13 +770,13 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
             Some((wert, _)) if !matches!(p.art, PunktArt::Haus { .. }) => wert.clone(),
             _ => p.text.trim_end_matches('?').to_owned(),
         };
-        c = c.push(ki_kasten(&was, &ki.grund));
+        c = c.push(ki_kasten(&was, &ki.grund, ki.gilt));
     } else {
         c = c.push(t(p.text.as_str()).style(stil::text2));
     }
     if let (PunktArt::Haus { moeglich }, Some(b)) = (&p.art, a.haus.bestand.as_deref()) {
         for nr in moeglich {
-            c = c.push(haus_bekannt(nr, personen::im_haus(b, nr)));
+            c = c.push(haus_bekannt(nr, haus::im_haus(b, nr)));
         }
     }
     let zeigt_feld = feld_moeglich && !viele;
@@ -838,8 +826,8 @@ fn fragebereich<'a>(a: &'a Aufbereiten, z: &'a Zeile, viele: bool) -> Element<'a
     c = c.push(knoepfe.wrap().vertical_spacing(6));
     let fuss = if p.ki.is_some() {
         tr!(
-            "Die KI schlägt nur vor. Kurzschrift bekommt sie nicht zu sehen.",
-            "The AI only suggests. It never gets to see shorthand."
+            "Die KI war unsicher. Es zählt erst, wenn du es bestätigst.",
+            "The AI was uncertain. It counts only once you confirm it."
         )
     } else {
         tr!(
@@ -912,9 +900,6 @@ fn fuss(a: &Aufbereiten) -> Element<'_, Message> {
     };
     let mut r = Row::new().spacing(18).align_y(Alignment::Center);
     r = match a.ansicht() {
-        Ansicht::Personen => r
-            .push(gruppe(&["↑", "↓"], tr!("Person", "Person")))
-            .push(gruppe(&["→"], tr!("weiß nicht", "don’t know"))),
         Ansicht::Abkuerzungen => r
             .push(gruppe(&["↑", "↓"], tr!("Abkürzung", "Abbreviation")))
             .push(gruppe(&["→"], tr!("nächste offene", "next open one"))),
@@ -924,35 +909,23 @@ fn fuss(a: &Aufbereiten) -> Element<'_, Message> {
             .push(gruppe(&["n"], tr!("nein", "no")))
             .push(gruppe(&["→"], tr!("überspringen", "skip"))),
     };
-    if a.ansicht() != Ansicht::Personen {
-        let satz = tr!(
-            "Unsicher Gelesenes klärst du in „Prüfen“, hier kommt es nicht vor.",
-            "You resolve unclear readings in “Review”; they do not appear here."
-        );
-        r = r.push(
-            container(
-                t(satz)
-                    .size(13)
-                    .style(stil::gedaempft)
-                    .wrapping(text::Wrapping::None),
-            )
-            .clip(true)
-            .width(Length::Fill),
-        );
-    } else {
-        r = r.push(space().width(Length::Fill));
-    }
+    let satz = tr!(
+        "Unsicher Gelesenes klärst du in „Prüfen“, wer dieselbe Person ist, in der Hausgeschichte.",
+        "You resolve unclear readings in “Review”, and who is the same person in Hausgeschichte."
+    );
+    r = r.push(
+        container(
+            t(satz)
+                .size(13)
+                .style(stil::gedaempft)
+                .wrapping(text::Wrapping::None),
+        )
+        .clip(true)
+        .width(Length::Fill),
+    );
     r = r.push(stand.size(13));
     if let Some(s) = a.uebergabe.stand() {
         r = r.push(t(s).size(13).style(stil::text2));
-    }
-    if a.ansicht() == Ansicht::Personen && !a.haus.zeit.is_empty() {
-        let wann = trf!(
-            "Hausgeschichte gelesen: {}",
-            "Hausgeschichte read: {}",
-            a.haus.zeit
-        );
-        r = r.push(t(wann).size(13).style(stil::text2));
     }
     container(r)
         .padding([0, 18])

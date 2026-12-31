@@ -11,10 +11,8 @@ pub mod aenderung;
 pub mod anzeige;
 pub mod fragen;
 pub mod haus;
+pub mod kurz_in_zeile;
 pub mod liste;
-pub mod personen;
-mod personen_ansicht;
-pub mod regeln;
 pub mod uebergeben;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -32,7 +30,6 @@ use lesepult_kern::aufbereiten::antworten::{
 use lesepult_kern::aufbereiten::besitzer::Besitzerbestand;
 use lesepult_kern::aufbereiten::fassung::{Fassung, berechnen};
 use lesepult_kern::aufbereiten::regelwerk::Regelwerk;
-use lesepult_kern::aufbereiten::vergleich::FallArt;
 use lesepult_kern::bilder::{self, Ausschnitt, ausschnitt};
 use lesepult_kern::ort::{Muster, Projekt};
 use lesepult_kern::sammeln::eintrag_ids_sichern;
@@ -40,7 +37,7 @@ use lesepult_kern::seite::Seite;
 use lesepult_kern::speichern::SpeicherFehler;
 use lesepult_kern::zusatz::ZusatzId;
 
-use crate::app::{App, Dialog, Message, Tab, Workspace};
+use crate::app::{App, Message, Tab, Workspace};
 use crate::fundstellen::ausschnitte_der_seite;
 use crate::projekt::{Leser, ProjektTab, seite_lesen};
 use crate::pruefen::OffeneSeite;
@@ -48,11 +45,9 @@ use crate::speicherdienst::SpeicherStatus;
 use crate::task::{blockierend, blockierend_ergebnis};
 use abkuerzungen::{Abkuerzungen, KurzNachricht, KurzZeile};
 use aenderung::{
-    Aenderung, Datei, Wirkung, abdruck, aus_antwort, gruppen_umbenennen, ki_uebernehmen, vorlaeufig,
+    Aenderung, Datei, Wirkung, abdruck, aus_antwort, einzeln, ki_uebernehmen, vorlaeufig,
 };
 use fragen::{Punkt, PunktArt, Stelle, Tabelle, Wahl, Zeile, tabelle};
-use personen::{Karte, Personen, PersonenNachricht, Quelle, Treffer, Vergleich, Wer};
-use regeln::{RegelNachricht, Regelfenster};
 use uebergeben::{Uebergabe, UebergabeNachricht};
 
 const VOM_ANDEREN: sprache::Wort = sprache::Wort::neu(
@@ -73,8 +68,8 @@ const NOCH_NICHT_GELADEN: sprache::Wort = sprache::Wort::neu(
 );
 /// Beim Schließen: Eine Antwort ließ sich nicht speichern.
 pub const ANTWORT_NICHT_GESPEICHERT: sprache::Wort = sprache::Wort::neu(
-    "Nicht geschlossen: Antworten aus „Aufbereiten“ sind nicht gespeichert.",
-    "Not closed: answers from “Prepare entries” are not saved.",
+    "Nicht geschlossen: Antworten aus „Aufbereiten“ oder „Fehlende Angaben“ sind nicht gespeichert.",
+    "Not closed: answers from “Prepare” or “Missing details” are not saved.",
 );
 /// So viele Schritte lassen sich zurücknehmen.
 const GRENZE: usize = 200;
@@ -91,7 +86,6 @@ pub enum Ansicht {
     Abkuerzungen,
     /// „Fehlende Angaben“
     Fehlt,
-    Personen,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -133,7 +127,8 @@ pub struct Gewaehlt {
 pub enum AufbereitenNachricht {
     Ansicht(Ansicht),
     Kurz(KurzNachricht),
-    Person(PersonenNachricht),
+    /// In „Aufbereiten“ diese Abkürzung wählen.
+    KurzZeigen(abkuerzungen::Schluessel),
     Uebergabe(UebergabeNachricht),
     Umfang(Umfang),
     TabelleGescrollt {
@@ -168,6 +163,8 @@ pub enum AufbereitenNachricht {
     EingabeFertig,
     Taste(Taste),
     SeiteOeffnen(EintragOrt),
+    /// Seite und Nummer der Zeile.
+    ZeileOeffnen(String, i64),
     /// Nach einem gescheiterten Speichern.
     NochmalSpeichern,
     Verwerfen,
@@ -220,7 +217,7 @@ impl AufbereitenNachricht {
     }
 }
 
-fn senden(n: AufbereitenNachricht) -> Message {
+pub(crate) fn senden(n: AufbereitenNachricht) -> Message {
     Message::Aufbereiten(n)
 }
 
@@ -270,7 +267,7 @@ pub struct Aufbereiten {
     haus: haus::Hausdatei,
     uebergabe: Uebergabe,
     pub kurz: Abkuerzungen,
-    personen: Personen,
+    ansicht: Ansicht,
     ablage: Option<Ablage>,
     laedt: bool,
     /// Zählt Antworten; ein Laden, das davor begann, ist überholt.
@@ -295,6 +292,31 @@ pub struct Aufbereiten {
 }
 
 impl Aufbereiten {
+    /// Der Bereich `ws` wird geöffnet.
+    pub(crate) fn zeigen(&mut self, ws: Workspace) {
+        self.ansicht = if ws == Workspace::Fehlt {
+            Ansicht::Fehlt
+        } else {
+            Ansicht::Abkuerzungen
+        };
+        self.stellen_ab = 0.0;
+        self.zur_wahl = true;
+    }
+
+    pub(crate) fn ist_aktiv(&self) -> bool {
+        self.aktiv
+    }
+
+    /// Ist noch nicht alles errechnet?
+    pub(crate) fn rechnet_noch(&self) -> bool {
+        self.aktiv && (self.laedt || self.rechnet || self.veraltet)
+    }
+
+    /// Alle Zeilen, ohne den gewählten Umfang.
+    pub(crate) fn alle_zeilen(&self) -> &[Zeile] {
+        &self.tabelle
+    }
+
     /// Die Zeilen der Tabelle im gewählten Umfang.
     pub fn zeilen(&self) -> Vec<&Zeile> {
         self.gezeigt().collect()
@@ -308,6 +330,11 @@ impl Aufbereiten {
         self.tabelle
             .iter()
             .filter(|z| self.umfang.dabei(&z.ort.rel))
+    }
+
+    /// Einträge mit fehlenden Angaben im ganzen Projekt.
+    pub fn alle_offenen(&self) -> usize {
+        self.tabelle.iter().filter(|z| z.offen()).count()
     }
 
     /// (Einträge mit fehlenden Angaben, alle Einträge) im gewählten Umfang.
@@ -335,43 +362,7 @@ impl Aufbereiten {
     }
 
     pub fn ansicht(&self) -> Ansicht {
-        self.personen.ansicht
-    }
-
-    /// Karten eines Abschnitts von „Personen“ im gewählten Umfang.
-    pub fn karten(&self, art: FallArt) -> Vec<&Karte> {
-        self.personen.karten(art, &self.umfang).collect()
-    }
-
-    /// Karten, die links gezeichnet werden.
-    pub fn karten_im_fenster(&self) -> Vec<&Karte> {
-        personen_ansicht::abschnitte(self)
-            .into_iter()
-            .flat_map(|(_, k)| k)
-            .filter(|k| k.2)
-            .map(|k| k.0)
-            .collect()
-    }
-
-    /// Was in „Personen“ rechts gegenübersteht.
-    pub fn vergleich(&self) -> Option<&Vergleich> {
-        self.personen.vergleich.as_ref()
-    }
-
-    /// Treffer bei „Selbst zusammenführen“, die gewählten zuerst.
-    pub fn treffer(&self) -> &[Treffer] {
-        self.personen.selbst.as_ref().map_or(&[], |s| &s.treffer)
-    }
-
-    fn personen_auffrischen(&mut self) {
-        if let (Some(fassung), Some(ablage)) = (&self.fassung, &self.ablage) {
-            let q = Quelle {
-                fassung,
-                regeln: &ablage.regeln,
-                haus: self.haus.bestand.as_deref(),
-            };
-            self.personen.auffrischen(&q, &self.umfang);
-        }
+        self.ansicht
     }
 
     pub fn fassung(&self) -> Option<&Fassung> {
@@ -413,7 +404,7 @@ impl Aufbereiten {
         v
     }
 
-    fn stellen_von(&self, schluessel: &str) -> &[Stelle] {
+    pub(crate) fn stellen_von(&self, schluessel: &str) -> &[Stelle] {
         self.stellen.get(schluessel).map_or(&[], Vec::as_slice)
     }
 
@@ -642,23 +633,6 @@ impl Aufbereiten {
         widerspruch
     }
 
-    /// Einträge ließen sich nicht wiederfinden: Antworten über ihre Personen gelten nicht.
-    fn gruppen_verwerfen(&mut self, rel: &str, ids: &[String]) {
-        let (weg, bleibt) = std::mem::take(&mut self.ausstehend)
-            .into_iter()
-            .partition::<Vec<_>, _>(|a| a.nennt(rel, ids));
-        self.ausstehend = bleibt;
-        if let Some(ablage) = &mut self.ablage {
-            for a in weg.iter().rev() {
-                a.umgekehrt().auf_regeln(&mut ablage.regeln);
-            }
-        }
-        let gilt = |s: &Schritt| !s.aenderungen.iter().any(|a| a.nennt(rel, ids));
-        self.rueck.retain(gilt);
-        self.vor.retain(gilt);
-        self.veraltet = true;
-    }
-
     fn umbenennen(&mut self, rel: &str, ids: &[(String, String)]) {
         let schritte = self.rueck.iter_mut().chain(&mut self.vor);
         for a in schritte
@@ -667,10 +641,6 @@ impl Aufbereiten {
         {
             a.umbenennen(rel, ids);
         }
-        if let Some(a) = &mut self.ablage {
-            gruppen_umbenennen(&mut a.regeln.gruppen, rel, ids);
-        }
-        self.personen.umbenennen(rel, ids);
         self.kurz.umbenennen(rel, ids);
         if let Some(f) = &mut self.fassung {
             f.umbenennen(rel, ids);
@@ -1015,13 +985,38 @@ impl Workspace {
         let eintraege = p.projekt.zusaetze_ein().ein.contains(&ZusatzId::Eintraege);
         Workspace::ALLE
             .into_iter()
-            .filter(|w| *w != Workspace::Aufbereiten || eintraege)
+            .filter(|w| *w != Workspace::Eintragen || eintraege)
             .collect()
     }
 
     /// Zeigt der Bereich die offene Seite?
     pub fn mit_seite(self) -> bool {
-        matches!(self, Workspace::Abschreiben | Workspace::Pruefen)
+        matches!(
+            self,
+            Workspace::Abschreiben | Workspace::Pruefen | Workspace::Eintragen
+        )
+    }
+
+    /// Hat die Seite dort immer eine Schreibmarke (und die Spiegelseite)?
+    pub fn mit_marke(self) -> bool {
+        matches!(self, Workspace::Abschreiben | Workspace::Eintragen)
+    }
+
+    /// Zeigt der Bereich eine Liste über das ganze Projekt statt einer Seite?
+    pub fn ist_liste(self) -> bool {
+        matches!(self, Workspace::Aufbereiten | Workspace::Fehlt)
+    }
+
+    /// Der Punkt im Umschalter, zu dem der Bereich gehört.
+    pub fn punkt(self) -> Workspace {
+        match self {
+            Workspace::Fehlt => Workspace::Eintragen,
+            w => w,
+        }
+    }
+
+    pub fn gibt_es(p: &ProjektTab, w: Workspace) -> bool {
+        Workspace::fuer(p).contains(&w.punkt())
     }
 }
 
@@ -1087,6 +1082,18 @@ impl App {
                 _ => None,
             })
             .collect();
+        // „Eintragen“ zeigt, was Abkürzungen heißen und wie viele Angaben fehlen.
+        let neu: Vec<u64> = (self.tabs.iter())
+            .filter_map(|t| match t {
+                Tab::Projekt(p) => Some(p),
+                _ => None,
+            })
+            .filter(|p| p.workspace == Workspace::Eintragen && !p.aufbereiten.aktiv)
+            .map(|p| p.id)
+            .collect();
+        let geoeffnet: Vec<_> = (neu.into_iter())
+            .map(|tab| self.aufbereiten_oeffnen(tab))
+            .collect();
         let mut alle: Vec<Task<Message>> = projekte
             .into_iter()
             .map(|tab| {
@@ -1094,6 +1101,7 @@ impl App {
                 self.haus_abgleichen(tab)
             })
             .collect();
+        alle.extend(geoeffnet);
         let ids: Vec<u64> = self
             .tabs
             .iter()
@@ -1115,7 +1123,7 @@ impl App {
         let sichtbar = (!self.datei_offen)
             .then(|| self.projekt())
             .flatten()
-            .filter(|t| t.workspace == Workspace::Aufbereiten)
+            .filter(|t| t.workspace.ist_liste())
             .map(|t| t.id);
         let gewechselt = std::mem::replace(&mut self.aufbereiten_sichtbar, sichtbar) != sichtbar;
         if let Some(tab) = sichtbar {
@@ -1157,26 +1165,22 @@ impl App {
             return Task::none();
         }
         let stellen = a.stellen();
-        let orte: Vec<(String, Option<[f64; 2]>, bool)> = if a.ansicht() == Ansicht::Personen {
-            let spalten = a.vergleich().into_iter().flat_map(|v| &v.spalten);
-            spalten
-                .filter_map(|s| s.stelle.as_ref())
-                .map(|s| {
-                    let rel = &s.eintrag.rel;
-                    let (_, lage) = liste::zeile_im_foto(t, rel, &s.zeilen, Some(s));
-                    (rel.clone(), lage, false)
-                })
-                .collect()
-        } else if a.ansicht() == Ansicht::Abkuerzungen {
-            let orte = a.kurz.auswahl().map_or(&[][..], |z| &z.stellen);
-            let (von, bis) = a.stellen_fenster(orte.len());
-            orte[von..bis]
-                .iter()
-                .map(|o| {
-                    let rel = &o.stelle.eintrag.rel;
-                    let (_, lage) = liste::zeile_im_foto(t, rel, &o.stelle.zeilen, Some(&o.stelle));
-                    (rel.clone(), lage, false)
-                })
+        let orte: Vec<(String, Option<[f64; 2]>, bool)> = if a.ansicht() == Ansicht::Abkuerzungen {
+            let gewaehlt = a.kurz.auswahl();
+            let (von, bis) = a.stellen_fenster(gewaehlt.map_or(0, KurzZeile::anzahl));
+            let in_eintraegen = gewaehlt.into_iter().flat_map(|z| &z.stellen).map(|o| {
+                let rel = &o.stelle.eintrag.rel;
+                let (_, lage) = liste::zeile_im_foto(t, rel, &o.stelle.zeilen, Some(&o.stelle));
+                (rel.clone(), lage, false)
+            });
+            let in_zeilen = gewaehlt.into_iter().flat_map(|z| &z.zeilen).map(|z| {
+                let (_, lage) = liste::zeile_im_foto(t, &z.rel, &[z.zeile], None);
+                (z.rel.clone(), lage, false)
+            });
+            in_eintraegen
+                .chain(in_zeilen)
+                .skip(von)
+                .take(bis - von)
                 .collect()
         } else if stellen.len() > 1 {
             let (von, bis) = a.stellen_fenster(stellen.len());
@@ -1308,13 +1312,7 @@ impl App {
         if a.schreibt.is_some() || a.schreibfehler.is_some() {
             return Task::none();
         }
-        // Antworten über Personen erst, wenn alle ihre Einträge ids haben.
-        let warten = a.ausstehend.iter().any(|x| !x.ohne_ids().is_empty());
-        let datei = a
-            .ausstehend
-            .iter()
-            .map(Aenderung::datei)
-            .find(|d| !warten || *d != Datei::Regeln);
+        let datei = a.ausstehend.iter().map(Aenderung::datei).next();
         let (Some(datei), Some(ablage)) = (datei, &a.ablage) else {
             return Task::none();
         };
@@ -1428,16 +1426,15 @@ impl App {
                 rel_ids = g.ids.map(|i| (rel, i));
             }
             (_, Inhalt::Regeln(r)) => {
+                let ki = std::mem::take(&mut ablage.regeln.ki);
                 ablage.regeln = *r;
+                ablage.regeln.ki = ki;
                 ablage.regeln_stand = g.stand;
             }
             _ => {}
         }
         if let Some((rel, neu)) = &rel_ids {
             a.umbenennen(rel, &neu.ids);
-            if !g.verworfen.is_empty() {
-                a.gruppen_verwerfen(rel, &g.verworfen);
-            }
         }
         // Was seitdem zu dieser Datei beantwortet wurde, kommt wieder dazu; anderes steht schon
         // im Stand und wartet weiter aufs Schreiben.
@@ -1527,6 +1524,14 @@ impl App {
                 vorschlag: ki.vorschlag.clone(),
                 nein: true,
             }]),
+            (Some(_), _) => aus_antwort(
+                &einzeln(&punkt.art, gemeint[0]),
+                &gemeint,
+                false,
+                &wahl,
+                ablage,
+                &inhalt,
+            ),
             _ => aus_antwort(&punkt.art, &gemeint, ganz, &wahl, ablage, &inhalt),
         };
         let aenderungen = match ergebnis {
@@ -1585,162 +1590,6 @@ impl App {
         }
         if widerspruch {
             self.melden(WIDERSPRUCH.t(), true, None);
-        }
-    }
-
-    /// Eine Antwort in „Personen“.
-    fn person_beantworten(&mut self, n: PersonenNachricht) {
-        use PersonenNachricht as P;
-        let Some(t) = self.projekt_mut() else {
-            return;
-        };
-        let a = &mut t.aufbereiten;
-        let (Some(v), Some(ablage)) = (&a.personen.vergleich, &a.ablage) else {
-            self.melden(NOCH_NICHT_GELADEN.t(), false, None);
-            return;
-        };
-        let alt = &ablage.regeln.gruppen;
-        let titel = v.spalten.first().map_or("", |s| s.person.as_str());
-        let mut fertig = true;
-        let (was, (weg, dazu)) = match n {
-            P::Dieselbe | P::DochDieselbe => {
-                let mut v = v.clone();
-                if matches!(n, P::DochDieselbe) {
-                    for s in &mut v.spalten {
-                        s.an = matches!(s.wer, Wer::Nennungen(_));
-                    }
-                }
-                if !v.genug() {
-                    return;
-                }
-                let gewaehlt = a.personen.name.clone().or_else(|| v.vorschlag());
-                let name = gewaehlt
-                    .map(|(v, n)| (v.trim().to_owned(), n.trim().to_owned()))
-                    .filter(|n| !n.0.is_empty() || !n.1.is_empty());
-                // Heißen alle so, braucht es keinen gemeinsamen Namen.
-                let name = name.filter(|n| v.namen().iter().any(|x| x.0 != n));
-                (
-                    tr!("dieselbe Person", "same person"),
-                    personen::beantworten(&v, true, name, alt, a.haus.bestand.as_deref()),
-                )
-            }
-            P::AlleVerschieden => (
-                tr!("verschiedene Personen", "different persons"),
-                personen::beantworten(v, false, None, alt, a.haus.bestand.as_deref()),
-            ),
-            P::Haus { nr, id, ja } => {
-                let bestand = a.haus.bestand.as_ref();
-                let Some(person) = bestand.and_then(|b| Some(b.verweis(b.person(id)?))) else {
-                    return;
-                };
-                let Some(Wer::Nennungen(wer)) = v.spalten.get(nr).map(|s| &s.wer) else {
-                    return;
-                };
-                fertig = false;
-                (
-                    tr!("Person der Hausgeschichte", "Person in Hausgeschichte"),
-                    personen::haus_beantworten(wer, person, ja, alt, a.haus.bestand.as_deref()),
-                )
-            }
-            _ => return,
-        };
-        if weg.is_empty() && dazu.is_empty() {
-            a.personen.erledigt(&a.umfang);
-            a.personen_auffrischen();
-            return;
-        }
-        let text = format!("{titel}: {was}");
-        // Einträge ohne id bekommen erst eine.
-        let gruppen = Aenderung::Gruppen { weg, dazu };
-        let mut aenderungen = Vec::new();
-        for o in gruppen.ohne_ids() {
-            let inhalt = vorlaeufig(&o.id).and_then(|i| abdruck(a.bestand.get(&o.rel)?, i));
-            let Some(abdruck) = inhalt else {
-                self.melden(EINTRAG_ANDERS.t(), true, None);
-                return;
-            };
-            aenderungen.push(Aenderung::Id {
-                rel: o.rel,
-                eintrag: o.id,
-                abdruck,
-            });
-        }
-        aenderungen.push(gruppen);
-        a.schritt(text, aenderungen);
-        if fertig {
-            a.personen.erledigt(&a.umfang);
-        }
-        a.personen_auffrischen();
-    }
-
-    fn regel_nachricht(&mut self, n: RegelNachricht) {
-        use RegelNachricht as R;
-        let Some(t) = self.projekt_mut() else {
-            return;
-        };
-        let a = &mut t.aufbereiten;
-        match n {
-            R::Oeffnen => {
-                let (Some(fassung), Some(ablage)) = (&a.fassung, &a.ablage) else {
-                    self.melden(NOCH_NICHT_GELADEN.t(), false, None);
-                    return;
-                };
-                let proben = personen::proben(&Quelle {
-                    fassung,
-                    regeln: &ablage.regeln,
-                    haus: a.haus.bestand.as_deref(),
-                });
-                a.personen.regeln =
-                    Some(Regelfenster::neu(ablage.regeln.vorauswahl.clone(), proben));
-                self.dialog = Some(Dialog::Vorauswahl);
-            }
-            R::Abbrechen => {
-                a.personen.regeln = None;
-                self.dialog = None;
-            }
-            R::Speichern => {
-                let fenster = a.personen.regeln.take();
-                if let (Some(f), Some(ablage)) = (fenster, &a.ablage) {
-                    let nachher = f.fertig();
-                    if nachher != ablage.regeln.vorauswahl {
-                        let neu = vec![Aenderung::Vorauswahl {
-                            vorher: Box::new(ablage.regeln.vorauswahl.clone()),
-                            nachher: Box::new(nachher),
-                        }];
-                        a.schritt(
-                            tr!("Regeln für die Vorauswahl", "Rules for the preselection").into(),
-                            neu,
-                        );
-                        a.personen_auffrischen();
-                    }
-                }
-                self.dialog = None;
-            }
-            n => {
-                if let Some(f) = &mut a.personen.regeln {
-                    f.bedienen(n);
-                }
-            }
-        }
-    }
-
-    fn person_nachricht(&mut self, n: PersonenNachricht) {
-        use PersonenNachricht as P;
-        let n = match n {
-            P::Regeln(n) => return self.regel_nachricht(n),
-            n => n,
-        };
-        if matches!(
-            n,
-            P::Dieselbe | P::DochDieselbe | P::AlleVerschieden | P::Haus { .. }
-        ) {
-            return self.person_beantworten(n);
-        }
-        if let Some(t) = self.projekt_mut() {
-            let a = &mut t.aufbereiten;
-            if a.personen.bedienen(n, &a.umfang) {
-                a.personen_auffrischen();
-            }
         }
     }
 
@@ -1822,11 +1671,9 @@ impl App {
                             a.abgewaehlt.clear();
                         }
                         a.stellen = neu.stellen;
-                        a.personen.karten = neu.karten;
                         a.kurz.zeilen = neu.abkuerzungen;
                         a.kurz.wahl_pruefen();
                         a.wahl_pruefen();
-                        a.personen_auffrischen();
                     }
                     Err(e) => self.melden(e, true, None),
                 }
@@ -1872,7 +1719,26 @@ impl App {
             N::Uebergabe(u) => return self.uebergabe_nachricht(u),
             N::Antworten { ort, punkt, wahl } => return self.antworten(ort, punkt, wahl),
             N::Kurz(n) => return self.kurz_nachricht(n),
-            N::Person(n) => self.person_nachricht(n),
+            N::KurzZeigen(s) => {
+                let gehen = self.update(Message::WorkspaceWaehlen(Workspace::Aufbereiten));
+                if let Some(t) = self.projekt_mut() {
+                    t.aufbereiten.kurz.filter = Default::default();
+                }
+                let wahl = self.kurz_nachricht(KurzNachricht::Waehlen(s));
+                return Task::batch([gehen, wahl]);
+            }
+            N::Ansicht(neu) => {
+                return self.update(Message::WorkspaceWaehlen(match neu {
+                    Ansicht::Abkuerzungen => Workspace::Aufbereiten,
+                    Ansicht::Fehlt => Workspace::Fehlt,
+                }));
+            }
+            N::ZeileOeffnen(rel, n) => {
+                if let Some(t) = self.projekt_mut() {
+                    t.waehlen(&rel);
+                }
+                return self.zeile_oeffnen(rel, n);
+            }
             N::SeiteOeffnen(ort) => {
                 let zeile = self
                     .projekt()
@@ -1884,6 +1750,10 @@ impl App {
                         e.get(i)?.zeilen.first().copied()
                     });
                 if let Some(t) = self.projekt_mut() {
+                    // Was am Eintrag fehlt, lässt sich dort auch nachtragen.
+                    if t.workspace == Workspace::Fehlt {
+                        t.workspace = Workspace::Eintragen;
+                    }
                     t.waehlen(&ort.rel);
                 }
                 return self.zeile_oeffnen(ort.rel, zeile.unwrap_or(-1));
@@ -1894,15 +1764,8 @@ impl App {
                 };
                 let a = &mut t.aufbereiten;
                 match n {
-                    N::Ansicht(neu) => {
-                        a.personen.ansicht = neu;
-                        a.stellen_ab = 0.0;
-                        a.zur_wahl = true;
-                    }
                     N::Umfang(u) => {
                         a.umfang = u;
-                        a.personen.liste_ab = 0.0;
-                        a.personen_auffrischen();
                         a.tabelle_ab = 0.0;
                         a.wahl_pruefen();
                         a.zur_wahl = true;
@@ -1937,19 +1800,6 @@ impl App {
                     }
                     N::Taste(taste) if a.ansicht() == Ansicht::Abkuerzungen => {
                         return self.kurz_taste(taste);
-                    }
-                    // Über Personen entscheidet nur ein Klick: „ja“ wäre zu schnell gedrückt.
-                    N::Taste(taste) if a.ansicht() == Ansicht::Personen => {
-                        match taste {
-                            Taste::Runter => a.personen.springen(1, None, &a.umfang),
-                            Taste::Hoch => a.personen.springen(-1, None, &a.umfang),
-                            Taste::Weiter => {
-                                a.personen
-                                    .bedienen(PersonenNachricht::WeissNicht, &a.umfang);
-                            }
-                            Taste::Ja | Taste::Nein => return Task::none(),
-                        }
-                        a.personen_auffrischen();
                     }
                     N::Taste(taste) => match taste {
                         Taste::Runter | Taste::Weiter => a.springen(a.stelle_der_wahl(), 1),

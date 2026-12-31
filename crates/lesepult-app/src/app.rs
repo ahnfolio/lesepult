@@ -37,6 +37,7 @@ use lesepult_kern::ort::{self, Projekt};
 use lesepult_kern::seite::{Seite, SeitenStand};
 use lesepult_kern::speichern::SpeicherFehler;
 use lesepult_kern::zeilenmodell::FormatArt;
+use lesepult_kern::zusatz::ZusatzId;
 use sprache::Sprache;
 
 use crate::abschrift;
@@ -47,6 +48,7 @@ use crate::bildspeicher::{Bild, Bildspeicher, Schluessel, VORSCHAU_GROESSE};
 use crate::diktat::DiktatNachricht;
 use crate::editor::ERST_FERTIG;
 use crate::felder_werkzeug::FeldNachricht;
+use crate::inspektor::InspektorReiter;
 use crate::kopplung::{ListenAusschnitt, Quelle};
 use crate::layout_vorschau::VorschauNachricht;
 use crate::nachschlagen::NachschlagFeld;
@@ -72,16 +74,22 @@ pub enum Workspace {
     Seiten,
     Abschreiben,
     Pruefen,
-    /// Nur mit dem Zusatz „Einträge“ ([`Workspace::fuer`]).
+    /// Abkürzungen auflösen.
     Aufbereiten,
+    /// Einträge zu den Zeilen; nur mit dem Zusatz „Einträge“ ([`Workspace::fuer`]).
+    Eintragen,
+    /// „Fehlende Angaben“: die andere Hälfte von „Eintragen“, im Umschalter kein eigener Punkt.
+    Fehlt,
 }
 
 impl Workspace {
-    pub const ALLE: [Workspace; 4] = [
+    /// Die Punkte im Umschalter, in der Reihenfolge der Arbeit.
+    pub const ALLE: [Workspace; 5] = [
         Workspace::Seiten,
         Workspace::Abschreiben,
         Workspace::Pruefen,
         Workspace::Aufbereiten,
+        Workspace::Eintragen,
     ];
 
     pub fn name(self) -> &'static str {
@@ -89,7 +97,8 @@ impl Workspace {
             Workspace::Seiten => tr!("Seiten", "Pages"),
             Workspace::Abschreiben => tr!("Abschreiben", "Transcribe"),
             Workspace::Pruefen => tr!("Prüfen", "Review"),
-            Workspace::Aufbereiten => tr!("Aufbereiten", "Prepare entries"),
+            Workspace::Aufbereiten => tr!("Aufbereiten", "Prepare"),
+            Workspace::Eintragen | Workspace::Fehlt => tr!("Eintragen", "Add entries"),
         }
     }
 
@@ -100,6 +109,7 @@ impl Workspace {
             Workspace::Abschreiben => pfad::STIFT,
             Workspace::Pruefen => pfad::HAKEN,
             Workspace::Aufbereiten => gestalt::symbole::LISTE,
+            Workspace::Eintragen | Workspace::Fehlt => gestalt::symbole::EINTRAG_NEU,
         }
     }
 
@@ -116,8 +126,12 @@ impl Workspace {
                 "Unclear passages one after another"
             ),
             Workspace::Aufbereiten => tr!(
-                "Einträge für die Hausgeschichte vorbereiten",
-                "Prepare entries for Hausgeschichte"
+                "Abkürzungen auflösen, auch bevor es Einträge gibt",
+                "Resolve abbreviations, even before there are entries"
+            ),
+            Workspace::Eintragen | Workspace::Fehlt => tr!(
+                "Personen, Daten und Orte aus der Abschrift in Einträge übernehmen",
+                "Turn people, dates and places from the transcription into entries"
             ),
         }
     }
@@ -129,6 +143,9 @@ impl Workspace {
             Workspace::Abschreiben => crate::hilfe::taste(crate::hilfe::ABSCHREIBEN.t()),
             Workspace::Pruefen => crate::hilfe::taste(crate::hilfe::PRUEFEN.t()),
             Workspace::Aufbereiten => crate::hilfe::taste(crate::hilfe::AUFBEREITEN.t()),
+            Workspace::Eintragen | Workspace::Fehlt => {
+                crate::hilfe::taste(crate::hilfe::EINTRAGEN.t())
+            }
         }
     }
 }
@@ -170,8 +187,6 @@ pub struct Meldung {
 /// Modale Dialoge über der Oberfläche.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dialog {
-    /// „Regeln für die Vorauswahl“ in „Aufbereiten“ › „Personen“ des offenen Projekts.
-    Vorauswahl,
     /// „An die Hausgeschichte übergeben“ für das offene Projekt.
     Uebergabe,
     /// Einstellungen-Fenster (siehe [`crate::einstellungen`]; Zustand in
@@ -228,6 +243,8 @@ pub enum Dialog {
     Eintragsarten(Box<crate::eintragsarten::Artenfenster>),
     /// „Alle Merkzettel“ (siehe [`crate::merkzettel`]).
     Merkzettel,
+    /// „Von der KI“ (siehe [`crate::ki_liste`]).
+    KiListe,
     /// „Neues Projekt“ (siehe [`crate::neu`]).
     NeuesProjekt(Box<crate::neu::NeuDialog>),
     /// Fortschritt der Arbeit in [`App::lauf`].
@@ -287,6 +304,7 @@ pub enum Message {
     /// Fenster „Eintragsarten“.
     Eintragsarten(crate::eintragsarten::ArtenNachricht),
     Merkzettel(crate::merkzettel::MerkNachricht),
+    KiListe(crate::ki_liste::KiNachricht),
     /// Seitenleiste „Seiten“.
     Leiste(crate::seitenleiste::LeisteNachricht),
     TabWaehlen(usize),
@@ -448,6 +466,8 @@ pub enum Message {
     MarkenUmschalten,
     /// Ansicht › Einpassen, „Anpassen“: Breite 96 %, oben die erste Zeile.
     FotoEinpassen,
+    /// „Foto“ in „Eintragen“: an und aus, je Projekt gemerkt.
+    EintragenFoto,
     /// Ansicht › Gekoppelt, Werkzeug „Gekoppelt“: Foto und Abschrift folgen einander
     /// (Standard an, je Projekt gemerkt).
     KopplungUmschalten,
@@ -1234,6 +1254,7 @@ impl App {
         self.inspektor_abgleichen();
         // Task 32: Ebenen der Schreiber der offenen Seite, Beiträge der Zusätze.
         let nachschlagen = self.nachschlagen_abgleichen();
+        self.ki_liste_abgleichen();
         let merkzettel = self.merkzettel_abgleichen();
         let fenster = self.fenster_abgleichen();
         let folgen = if folgt && stand.is_some() && stand != self.abschreiben_stand() {
@@ -1280,9 +1301,7 @@ impl App {
     /// In „Aufbereiten“ ist keine Seite zu sehen: Ihre Tasten beantworten dort
     /// Fragen oder tun nichts, damit sich keine Seite ungesehen ändert.
     fn in_aufbereiten(&self, m: Message) -> Option<Message> {
-        let hier = self
-            .projekt()
-            .is_some_and(|p| p.workspace == Workspace::Aufbereiten);
+        let hier = self.projekt().is_some_and(|p| p.workspace.ist_liste());
         let taste = |t| Some(Message::Aufbereiten(AufbereitenNachricht::Taste(t)));
         match m {
             // Bei offenem Dialog oder in der Datei-Ansicht antwortet keine Taste.
@@ -1328,6 +1347,51 @@ impl App {
             | Message::Feld(FeldNachricht::Umschalten | FeldNachricht::RahmenModus) => None,
             m => Some(m),
         }
+    }
+
+    /// In „Eintragen“ steht die Abschrift fest: Was sie ändern würde, geht nur in „Abschreiben“
+    /// und „Prüfen“.
+    fn text_steht_fest(&self, m: &Message) -> bool {
+        use SpiegelNachricht as S;
+        let hier = self
+            .projekt()
+            .is_some_and(|p| p.workspace == Workspace::Eintragen);
+        hier && !self.datei_offen
+            && self.dialog.is_none()
+            && matches!(
+                m,
+                Message::Spiegel(
+                    S::Tippen(_)
+                        | S::Ruecktaste
+                        | S::Entf
+                        | S::Enter
+                        | S::Ausschneiden
+                        | S::Einfuegen(_)
+                        | S::Format(_)
+                        | S::TextTiefer
+                        | S::TextHoeher
+                        | S::ImQuelltext
+                ) | Message::StandUmschalten
+                    | Message::Entf
+                    | Message::ZeileBearbeiten
+                    | Message::WortDoppelklick { .. }
+                    | Message::ZeileNachOben
+                    | Message::ZeileNachUnten
+                    | Message::ZeileDarueber
+                    | Message::ZeileDarunter
+                    | Message::ZeileTeilen
+                    | Message::ZeilenZusammenfuehren
+                    | Message::ZeileLoeschen
+                    | Message::LageUmschalten
+                    | Message::Formatieren(_)
+                    | Message::FormatEntfernen
+                    | Message::TabEinfuegen
+                    | Message::FotoSpalte(_)
+                    | Message::Abschreiben(_)
+                    | Message::Diktat(DiktatNachricht::Umschalten)
+                    | Message::Vorschau(VorschauNachricht::Erkennen)
+                    | Message::Feld(FeldNachricht::Umschalten | FeldNachricht::RahmenModus)
+            )
     }
 
     fn verarbeiten(&mut self, m: Message) -> Task<Message> {
@@ -1449,6 +1513,10 @@ impl App {
         let Some(m) = self.in_aufbereiten(m) else {
             return Task::none();
         };
+        if self.text_steht_fest(&m) {
+            self.melden(TEXT_STEHT_FEST.t(), false, None);
+            return Task::none();
+        }
         match m {
             Message::TabWaehlen(i) => {
                 if i < self.tabs.len() {
@@ -1511,10 +1579,7 @@ impl App {
             Message::WorkspaceWaehlen(ws) => {
                 // Nach „Seiten“ erst die Zeile im Feld übernehmen; geht das nicht, bleibt
                 // der Workspace (Meldung steht).
-                if self
-                    .projekt()
-                    .is_some_and(|p| !Workspace::fuer(p).contains(&ws))
-                {
+                if self.projekt().is_some_and(|p| !Workspace::gibt_es(p, ws)) {
                     return Task::none();
                 }
                 if !ws.mit_seite() && !self.editor_uebernehmen() {
@@ -1523,12 +1588,18 @@ impl App {
                 if ws.mit_seite() && !self.modus_wechsel(ws) {
                     return Task::none();
                 }
+                self.datei_offen = false;
                 if let Some(p) = self.projekt_mut() {
                     p.workspace = ws;
                     let tab = p.id;
-                    self.datei_offen = false;
-                    if ws == Workspace::Aufbereiten {
+                    if ws.ist_liste() {
+                        p.aufbereiten.zeigen(ws);
                         return self.aufbereiten_oeffnen(tab);
+                    }
+                    if ws == Workspace::Eintragen
+                        && let Some(o) = p.offen.as_mut()
+                    {
+                        o.inspektor = InspektorReiter::Zusatz(ZusatzId::Eintraege);
                     }
                     // Task 26: Abschreiben hat die Schreibmarke immer.
                     return self.abschreiben_start(tab);
@@ -1539,6 +1610,7 @@ impl App {
             Message::Aktualisierung(n) => return self.aktualisierung_nachricht(n),
             Message::Eintragsarten(n) => return self.arten_nachricht(n),
             Message::Merkzettel(n) => return self.merkzettel_nachricht(n),
+            Message::KiListe(n) => return self.ki_liste_nachricht(n),
             Message::Neu(n) => return self.neu_nachricht(n),
             Message::OhneFoto(n) => return self.ohne_foto_nachricht(n),
             Message::Weitergabe(n) => return self.weitergabe_nachricht(n),
@@ -1687,9 +1759,7 @@ impl App {
                 self.melden(ERST_FERTIG.t(), false, None);
             }
             m @ (Message::Rueckgaengig | Message::Wiederholen)
-                if self
-                    .projekt()
-                    .is_some_and(|p| p.workspace == Workspace::Aufbereiten) =>
+                if self.projekt().is_some_and(|p| p.workspace.ist_liste()) =>
             {
                 self.aufbereiten_verlauf(matches!(m, Message::Rueckgaengig));
             }
@@ -2120,6 +2190,7 @@ impl App {
             | Message::QuelltextUmschalten
             | Message::QuelltextGeaendert(_)) => return self.editor_nachricht(m),
             Message::StandUmschalten => self.stand_setzen(None),
+            Message::EintragenFoto => return self.eintragen_foto_umschalten(),
             Message::Lupe(faktor) => {
                 if let Some(o) = self.offen_mut()
                     && o.bild.is_some()
@@ -2188,7 +2259,7 @@ impl App {
     /// nicht, die Meldung steht); auf der Spiegelseite läuft das Tippen weiter – nur wenn sie
     /// danach nicht zu sehen ist (Prüfen mit Liste), wird das Getippte wie in einer Tipp-Pause
     /// übernommen. Das Angebot „Fundstellen“ kommt beim Verlassen der Zeile, nicht hier.
-    fn modus_wechsel(&mut self, ws: Workspace) -> bool {
+    pub(crate) fn modus_wechsel(&mut self, ws: Workspace) -> bool {
         let Some((tab, alt, spiegel)) = self.projekt().map(|t| (t.id, t.workspace, t.spiegel))
         else {
             return true;
@@ -3054,6 +3125,24 @@ impl App {
         Task::batch([rechnen, speichern])
     }
 
+    fn eintragen_foto_umschalten(&mut self) -> Task<Message> {
+        let Some(t) = self.projekt_mut() else {
+            return Task::none();
+        };
+        t.eintragen_foto = !t.eintragen_foto;
+        let (name, an) = (t.projekt.name.clone(), t.eintragen_foto);
+        // Der Platz für den Text ist jetzt ein anderer.
+        if let Some(o) = t.offen.as_mut() {
+            o.einpassen_offen = true;
+        }
+        self.einstellungen
+            .ansicht
+            .entry(name)
+            .or_default()
+            .eintragen_foto = Some(an);
+        self.einstellungen_speichern()
+    }
+
     /// Die Arbeitskopie fehlt: sichtbare Meldung, dann im Hintergrund aus dem
     /// Originalfoto anlegen (Kern `bilder::arbeitskopie_anlegen`: EXIF, Drehung, 1800 px).
     fn arbeitskopie_anlegen(&mut self, tab: u64, rel: String) -> Task<Message> {
@@ -3326,6 +3415,7 @@ impl App {
                     tab.durchscheinen = gemerkt.and_then(|a| a.durchscheinen).unwrap_or(false);
                     tab.unterlage_ausblenden =
                         gemerkt.and_then(|a| a.unterlage_ausblenden).unwrap_or(true);
+                    tab.eintragen_foto = gemerkt.and_then(|a| a.eintragen_foto).unwrap_or(true);
                     if let Some(p) = gemerkt.and_then(|a| a.foto_promille) {
                         tab.foto_anteil = pruefen::teiler_anteil_aus(p);
                     }
@@ -3833,6 +3923,7 @@ pub fn taste(ereignis: Event, status: event::Status, _fenster: window::Id) -> Op
                 "2" => Message::WorkspaceWaehlen(Workspace::Abschreiben),
                 "3" => Message::WorkspaceWaehlen(Workspace::Pruefen),
                 "4" => Message::WorkspaceWaehlen(Workspace::Aufbereiten),
+                "5" => Message::WorkspaceWaehlen(Workspace::Eintragen),
                 "o" => Message::Oeffnen,
                 "e" => Message::ExportZeigen,
                 "l" => Message::NachschlagNeu,
@@ -3954,6 +4045,12 @@ pub fn kontrast_fehler(fehler: FristFehler, frist_s: u64) -> String {
         .into(),
     }
 }
+
+/// Beim Tippen in „Eintragen“.
+pub const TEXT_STEHT_FEST: sprache::Wort = sprache::Wort::neu(
+    "In „Eintragen“ bleibt der Text, wie er ist. Ändern kannst du ihn in „Abschreiben“ und „Prüfen“.",
+    "In “Add entries” the text stays as it is. You can change it in “Transcribe” and “Review”.",
+);
 
 /// Höhe von Titelzeile und Moduszeile in „Seiten“ samt Linien.
 const LEISTEN_HOEHE: f32 = shell::LEISTE_HOEHE + crate::band::HOEHE_SEITEN + 2.0;

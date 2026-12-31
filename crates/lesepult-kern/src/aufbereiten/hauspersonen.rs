@@ -2,7 +2,7 @@
 
 use super::hausnummer::normalisieren;
 use rusqlite::Connection;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Wo eine Person genannt ist, je Haus, Rolle und Quelle einmal.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,8 +51,6 @@ impl Hausperson {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct Hauspersonen {
     pub personen: BTreeMap<i64, Hausperson>,
-    /// Als verschieden bestätigt, beide Richtungen.
-    pub verschieden: HashSet<(i64, i64)>,
     /// Kennung der Projektdatei; ab Schema 6.
     pub projekt: Option<String>,
     /// Kennung → wer sie heute trägt; nach dem Teilen mehrere, nach dem Zusammenführen auch die
@@ -67,23 +65,26 @@ fn angabe(t: Option<String>) -> Option<String> {
 
 /// Ab hier haben Personen und Projektdatei eine Kennung.
 const MIT_KENNUNG: i64 = 6;
-/// Ab hier kann eine KI Fundstellen eingetragen haben.
-const MIT_DURCHGANG: i64 = 7;
-
 /// Ab hier kann die Hausgeschichte Einträge aus dem Lesepult übernommen haben.
 const MIT_LESEPULT: i64 = 8;
 
-/// Bedingung für eine Fundstelle `c` oder keine. Kein Beleg ist, was eine KI eingetragen und noch
-/// kein Mensch bestätigt hat, und was aus dem Lesepult selbst kommt: Sonst bestätigte eine Lesung
-/// sich selbst. Eine Nennung ganz ohne Fundstelle gilt.
+/// Ab hier kann eine KI Fundstellen eingetragen haben.
+const MIT_DURCHGANG: i64 = 7;
+
+/// Bedingung für eine Fundstelle `c` oder keine. Was eine KI dort sicher eingetragen hat, gilt auch
+/// ungeprüft; daran hängt genau dieser eine Prüfgrund. Kein Beleg ist, wobei sie oder ein Mensch
+/// unsicher war, und was aus dem Lesepult selbst kommt: Sonst bestätigte eine Lesung sich selbst.
+/// Eine Nennung ganz ohne Fundstelle gilt.
 pub(super) fn nur_belegtes(schema: i64) -> &'static str {
     if schema >= MIT_LESEPULT {
-        "((c.durchgang_id IS NULL OR c.status = 'ok')
-          AND (c.id IS NULL OR c.id NOT IN (SELECT id FROM lesepult_fundstellen)))"
+        "(c.id IS NULL OR (c.status = 'ok'
+            OR c.durchgang_id IS NOT NULL AND c.pruefgrund = 'von KI eingetragen')
+          AND c.id NOT IN (SELECT id FROM lesepult_fundstellen))"
     } else if schema >= MIT_DURCHGANG {
-        "(c.durchgang_id IS NULL OR c.status = 'ok')"
+        "(c.id IS NULL OR c.status = 'ok'
+          OR c.durchgang_id IS NOT NULL AND c.pruefgrund = 'von KI eingetragen')"
     } else {
-        "1"
+        "(c.id IS NULL OR c.status = 'ok')"
     }
 }
 
@@ -149,7 +150,6 @@ pub(super) fn lesen(c: &Connection, schema: i64) -> rusqlite::Result<Hauspersone
         if let Some(p) = aus.personen.get_mut(&e) {
             p.kinder.push(kind);
         }
-        aus.verschieden.extend([(e, kind), (kind, e)]);
     }
     let mut s = c.prepare(&format!(
         "SELECT e.person_id, z.name, h.hausnummer, e.typ, coalesce(o.titel, s.titel, '') AS quelle,
@@ -178,12 +178,6 @@ pub(super) fn lesen(c: &Connection, schema: i64) -> rusqlite::Result<Hauspersone
                 bis: z.get(6)?,
             });
         }
-    }
-    let mut s = c.prepare("SELECT a, b FROM personen_verschieden")?;
-    let mut zeilen = s.query([])?;
-    while let Some(z) = zeilen.next()? {
-        let (a, b) = (z.get(0)?, z.get(1)?);
-        aus.verschieden.extend([(a, b), (b, a)]);
     }
     if mit_kennung {
         aus.projekt = c.query_row("SELECT kennung FROM projekt_angaben", [], |z| z.get(0))?;

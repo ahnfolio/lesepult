@@ -19,7 +19,6 @@ use lesepult_kern::aufbereiten::uebergabe::{
     Auftrag as Kernauftrag, ENDUNG, Uebergeben, Zahlen, Ziel, kennungen_laden, nennung_beantworten,
     uebergeben, vorschau,
 };
-use lesepult_kern::aufbereiten::vergleich::FallArt;
 use lesepult_kern::ort::Projekt;
 use std::sync::Arc;
 
@@ -314,9 +313,6 @@ impl Aufbereiten {
         let kuerzel = (self.kurz.zeilen.iter())
             .filter(|z| z.offen_in(&umfang))
             .count();
-        let vergleiche = (self.personen)
-            .karten(FallArt::Vergleichen, &umfang)
-            .count();
         [
             (
                 kuerzel,
@@ -327,11 +323,6 @@ impl Aufbereiten {
                 fragen.len(),
                 tr!("fehlende Angabe", "missing detail"),
                 tr!("fehlende Angaben", "missing details"),
-            ),
-            (
-                vergleiche,
-                tr!("Personenvergleich", "comparison of persons"),
-                tr!("Personenvergleiche", "comparisons of persons"),
             ),
             (
                 namen,
@@ -783,17 +774,7 @@ fn zahlen_ansicht<'a>(z: Option<Zahlen>) -> Element<'a, Message> {
     let w = z.unwrap_or_default();
     [
         (tr!("Einträge", "Entries").to_owned(), w.eintraege),
-        (
-            mit(
-                tr!("Personen", "Persons"),
-                w.mehrfach,
-                tr!(
-                    "in mehreren Einträgen erkannt",
-                    "recognized in several entries"
-                ),
-            ),
-            w.personen,
-        ),
+        (tr!("Genannte Personen", "Persons named").into(), w.personen),
         (
             tr!(
                 "Davon schon in der Hausgeschichte, von dir zugeordnet",
@@ -853,6 +834,7 @@ fn automatisch_ansicht<'a>(a: &Aufbereiten) -> Element<'a, Message> {
             u.zeit
         );
     }
+    let datei = |beschriftung| super::liste::knopf_text(beschriftung, false, Some(N::HausWaehlen));
     let rechts: Element<'_, Message> = if a.haus.name().is_some() {
         toggler(u.automatisch)
             .size(18)
@@ -877,7 +859,19 @@ fn automatisch_ansicht<'a>(a: &Aufbereiten) -> Element<'a, Message> {
     ]
     .spacing(14)
     .align_y(Alignment::Center);
-    kasten(inhalt.into(), stil::BLAU_GRUND)
+    let mut c = Column::new().spacing(10);
+    if let Some(name) = a.haus.name() {
+        c = c.push(
+            row![
+                t(tr!("Projektdatei", "Project file")).style(stil::text2),
+                halbfett(name, 14).width(Length::Fill),
+                datei(tr!("Andere wählen …", "Choose another …")),
+            ]
+            .spacing(14)
+            .align_y(Alignment::Center),
+        );
+    }
+    kasten(c.push(inhalt).into(), stil::BLAU_GRUND)
 }
 
 /// Dialog „An die Hausgeschichte übergeben“.
@@ -978,6 +972,13 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
         t(tr!("Nicht dabei: der Wortlaut der Abschrift, Fotos, Bemerkungen aus Dickert und ungelesene Kurzschrift.", "Not included: the wording of the transcription, photos, remarks from Dickert and unread shorthand."))
             .style(stil::text2),
     );
+    inhalt = inhalt.push(
+        t(tr!(
+            "Wer dieselbe Person ist, klärst du nach dem Einlesen in der Hausgeschichte.",
+            "You decide who is the same person in Hausgeschichte, after importing."
+        ))
+        .style(stil::text2),
+    );
     if let Some(warum) = haelt_auf {
         inhalt = inhalt.push(t(warum).style(stil::text2));
     }
@@ -1013,21 +1014,20 @@ pub(crate) fn dialog(tab: &ProjektTab) -> Element<'_, Message> {
     )
 }
 
-/// Der Knopf in der Leiste über „Aufbereiten“.
-pub(crate) fn knopf<'a>() -> Element<'a, Message> {
+/// Der Knopf in der Leiste über „Eintragen“; `kurz`: es ist wenig Platz.
+pub(crate) fn knopf<'a>(kurz: bool) -> Element<'a, Message> {
+    let wort = if kurz {
+        tr!("Übergeben …", "Hand over …")
+    } else {
+        tr!(
+            "An die Hausgeschichte übergeben …",
+            "Hand over to Hausgeschichte …"
+        )
+    };
     iced::widget::button(
         Row::new()
             .push(symbol(pfad::PFEIL, 15.0, iced::Color::WHITE))
-            .push(
-                halbfett(
-                    tr!(
-                        "An die Hausgeschichte übergeben …",
-                        "Hand over to Hausgeschichte …"
-                    ),
-                    13,
-                )
-                .wrapping(iced::widget::text::Wrapping::None),
-            )
+            .push(halbfett(wort, 13).wrapping(iced::widget::text::Wrapping::None))
             .spacing(8)
             .align_y(Alignment::Center),
     )

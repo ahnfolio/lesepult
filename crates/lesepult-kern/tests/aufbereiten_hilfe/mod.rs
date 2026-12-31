@@ -102,7 +102,8 @@ const SCHEMA: &str = "PRAGMA user_version = 5;
         sterbejahr INTEGER, vater_id INTEGER, mutter_id INTEGER);
     CREATE TABLE sources (id INTEGER PRIMARY KEY, titel TEXT UNIQUE, von INTEGER, bis INTEGER,
         abschrift_von INTEGER);
-    CREATE TABLE citations (id INTEGER PRIMARY KEY, source_id INTEGER);
+    CREATE TABLE citations (id INTEGER PRIMARY KEY, source_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'ok', pruefgrund TEXT);
     CREATE TABLE events (id INTEGER PRIMARY KEY, person_id INTEGER, haus_id INTEGER,
         typ TEXT NOT NULL DEFAULT 'Besitzer', jahr INTEGER, zusatz TEXT);
     CREATE TABLE event_citations (event_id INTEGER, citation_id INTEGER);
@@ -214,9 +215,8 @@ pub fn auf_schema_6(pfad: &std::path::Path) -> rusqlite::Connection {
     c
 }
 
-/// Was Schema 7 den Fundstellen hinzufügt; `status` gibt es dort schon immer.
-pub const DURCHGANG: &str = "ALTER TABLE citations ADD COLUMN durchgang_id INTEGER;
-    ALTER TABLE citations ADD COLUMN status TEXT NOT NULL DEFAULT 'ok';";
+/// Was Schema 7 den Fundstellen hinzufügt.
+pub const DURCHGANG: &str = "ALTER TABLE citations ADD COLUMN durchgang_id INTEGER;";
 
 /// Stellt eine Datei mit Schema 5 auf Schema 7 um, in der eine KI eingetragen hat.
 pub fn auf_schema_7(pfad: &std::path::Path) -> rusqlite::Connection {

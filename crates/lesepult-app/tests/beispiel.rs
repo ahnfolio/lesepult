@@ -156,6 +156,7 @@ fn ki_oeffnet_das_beispiel() {
         einstellungen: Some(dir.path().join("einstellungen.json")),
         heim: Some(dir.path().to_path_buf()),
         arbeit_wurzel: dir.path().join("arbeit"),
+        programm: Default::default(),
     };
     assert!(rufen(&q, "beispiel_oeffnen", json!({})).contains("„Haselbronn“"));
     assert!(rufen(&q, "beispiel_oeffnen", json!({})).contains("„Haselbronn“"));

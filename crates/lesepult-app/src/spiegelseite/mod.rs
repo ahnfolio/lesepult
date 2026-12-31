@@ -834,10 +834,13 @@ impl App {
                 return self.spiegel_bewegen(|a| a.verschieben(v));
             }
             SpiegelNachricht::Feld(g) => {
-                if let Some(o) = self.projekt_mut().and_then(|t| t.offen.as_mut()) {
+                if let Some(t) = self.projekt_mut()
+                    && let foto = crate::anordnung::foto_zu_sehen(t)
+                    && let Some(o) = t.offen.as_mut()
+                {
                     o.spiegel_feld = Some(g);
                     // Ohne Foto gibt es kein Foto-Feld: Hier passt sich die Seite selbst ein.
-                    if o.ohne_foto() {
+                    if !foto {
                         o.feld = Some(g);
                         if o.einpassen_offen || o.eingepasst == Some(o.ansicht) {
                             o.einpassen();

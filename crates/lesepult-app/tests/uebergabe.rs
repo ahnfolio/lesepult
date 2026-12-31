@@ -163,6 +163,11 @@ fn lesen(p: &Path) -> Value {
 #[test]
 fn dialog_nennt_offene_und_unlesbare() {
     let mut p = oeffnen_nach(|d| std::fs::write(d.join("V/SAM_9002.json"), "{kaputt").unwrap());
+    assert!(
+        !p.da("An die Hausgeschichte übergeben …"),
+        "steht in „Eintragen“"
+    );
+    senden(&mut p.app, Message::WorkspaceWaehlen(Workspace::Eintragen));
     p.klick("An die Hausgeschichte übergeben …");
     assert!(p.da("An die Hausgeschichte übergeben"));
     assert!(p.da("Einträge"));
@@ -471,4 +476,101 @@ fn probelauf_grosses_projekt() {
     let (eins, zwei) = (kennungen(&eins), kennungen(&zwei));
     assert_eq!(zwei.len(), eins.len() - 1);
     assert!(zwei.iter().all(|k| eins.contains(k)));
+}
+
+/// Wer laut Hausgeschichte in dem Haus wohnte, steht neben der Frage nach dem Haus.
+#[test]
+fn wer_im_haus_genannt_ist() {
+    let z = "Zählung 1796";
+    let mut p = oeffnen_nach(|daten| {
+        let familie = |datum: &str, haus: &str, kind: &str| {
+            json!({"art": "Taufe", "datum": datum, "hausnummer": haus, "zeilen": [1], "personen": [
+                {"rolle": "Vater", "vorname": "Michael", "name": "Güntter", "beruf": "Müller"},
+                {"rolle": "Mutter", "vorname": "Eva"},
+                {"rolle": "Täufling", "vorname": kind}]})
+        };
+        // Eine Taufe derselben Familie ohne Hausnummer.
+        let e = [
+            familie("1808-03-03", "114", "Kaspar"),
+            familie("1811-07-09", "", "Joseph"),
+        ];
+        schreiben(daten, "V/SAM_9004.json", &e);
+    });
+    let (t, pfad) = hilfe::hausgeschichte(
+        &[Hp {
+            vorname: "Michael",
+            name: "Günter",
+            beruf: Some("Müller"),
+            genannt: &[(z, "114", "Brandkataster", (1801, 1817))],
+            ..Hp::default()
+        }],
+        &[],
+    );
+    p._haus = Some(t);
+    let tab = p.app.projekt().unwrap().id;
+    p.n(N::HausGewaehlt(tab, Some(pfad)));
+    p.n(N::Ansicht(Ansicht::Fehlt));
+    p.n(N::Umfang(Umfang::Seite("V/SAM_9004.json".into())));
+    assert!(p.da("Haus 114 in der Hausgeschichte"), "{}", p.meldung());
+    assert!(p.da("Michael Günter, Müller, 1801–1817"));
+}
+
+/// Wer dieselbe Person ist, klärt die Hausgeschichte. Antworten von früher bleiben in der Datei
+/// und gehen weiter mit.
+#[test]
+fn fruehere_antworten_zu_personen_gehen_mit() {
+    let mut p = oeffnen_nach(|daten| {
+        let mut a = vater("1808-03-03", "114", "Michael", "Muster");
+        a["id"] = json!("e-00000001");
+        let mut b = vater("1812-01-01", "5", "Michael", "Muster");
+        b["id"] = json!("e-00000002");
+        schreiben(
+            daten,
+            "V/SAM_9001.json",
+            &[a, b, vater("1813", "5", "Mich.", "Beispiel")],
+        );
+        let wer = |id: &str| {
+            json!({"eintrag": {"rel": "V/SAM_9001.json", "id": id}, "platz": 0, "rolle": "Vater",
+                "geschrieben": "Michael Muster"})
+        };
+        let ordner = daten.join("_aufbereitung");
+        std::fs::create_dir_all(&ordner).unwrap();
+        let regeln = json!({
+            "gruppen": [{"zusammen": {"wer": [wer("e-00000001"), wer("e-00000002")]}}],
+            "vorauswahl": {"abschrift": {"zutreffen": 2}}
+        });
+        std::fs::write(ordner.join("regeln.json"), regeln.to_string()).unwrap();
+    });
+    assert!(!p.da("Personen"));
+    p.u(U::Oeffnen);
+    assert!(p.da("Genannte Personen"));
+    assert!(p.da("Wer dieselbe Person ist, klärst du nach dem Einlesen in der Hausgeschichte."));
+    let ziel = p.dir.path().join("x.aufbereitung.json");
+    p.u(U::ZielGewaehlt(Some(ziel.clone())));
+    let v: Value = serde_json::from_slice(&std::fs::read(ziel).unwrap()).unwrap();
+    let m = &v["inhalt"]["menschen"];
+    assert_eq!(m[0]["bestaetigt"], true, "{v}");
+    assert_eq!(m[0]["nennungen"].as_array().unwrap().len(), 2);
+
+    // Eine neue Antwort schreibt die Regeln neu; das Alte bleibt stehen.
+    let datei = p.daten.join("_aufbereitung/regeln.json");
+    let regeln = || -> Value { serde_json::from_slice(&std::fs::read(&datei).unwrap()).unwrap() };
+    let vorher = regeln();
+    let mich = (KurzArt::Vorname, "Mich.".to_owned());
+    p.n(N::Kurz(K::Festlegen(mich, "Michel".into())));
+    let nachher = regeln();
+    assert_ne!(vorher, nachher);
+    for feld in ["gruppen", "vorauswahl"] {
+        assert_eq!(vorher[feld], nachher[feld]);
+    }
+}
+
+/// Die Projektdatei lässt sich im Fenster „Übergeben“ wechseln.
+#[test]
+fn projektdatei_steht_im_fenster() {
+    let mut p = oeffnen();
+    p.u(U::Oeffnen);
+    assert!(p.da("Datei wählen …") && !p.da("Andere wählen …"));
+    p.haus(true);
+    assert!(p.da("Projektdatei") && p.da("Andere wählen …"));
 }

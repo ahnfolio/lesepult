@@ -1,5 +1,6 @@
 //! Dieselbe Person in mehreren Einträgen der Abschrift. Von selbst zusammengefasst wird nur, was
-//! eindeutig ist; was darüber hinaus dieselbe Person sein könnte, fragt [`super::vergleich`].
+//! eindeutig ist; wer sonst dieselbe Person ist, wird in der Hausgeschichte geklärt. Frühere
+//! Antworten dazu (`gruppen` in `regeln.json`) gelten weiter.
 
 use super::PersonOrt;
 use super::besitzer::Besitzerbestand;
@@ -17,14 +18,10 @@ pub struct Mensch {
     pub nennungen: Vec<PersonOrt>,
     /// Nur nach den Regeln, ohne eine Antwort.
     pub automatisch: bool,
-    /// Gewählter gemeinsamer Name zum Suchen: Vorname, Familienname.
-    pub suchname: Option<(String, String)>,
     /// Zugeordnete Person der Hausgeschichte.
     pub hausperson: Option<i64>,
     /// Personen der Hausgeschichte, die es ausdrücklich nicht sind.
     pub nicht: Vec<i64>,
-    /// Personen der Hausgeschichte, die es sein könnten; nie zugeordnet, nur zum Fragen.
-    pub moeglich: Vec<i64>,
 }
 
 pub(super) type Nennung<'a> = (&'a Aufbereitet, &'a AufbereitetePerson);
@@ -267,10 +264,8 @@ pub(super) fn zusammenfassen(
         .map(|g| Mensch {
             nennungen: g.wer.iter().map(|n| n.1.ort.clone()).collect(),
             automatisch: !g.von_hand,
-            suchname: None,
             hausperson: None,
             nicht: Vec::new(),
-            moeglich: Vec::new(),
         })
         .collect();
     let bei: HashMap<&PersonOrt, usize> = fertig
@@ -279,9 +274,8 @@ pub(super) fn zusammenfassen(
         .flat_map(|(i, g)| g.wer.iter().map(move |n| (&n.1.ort, i)))
         .collect();
     for g in &regeln.gruppen {
-        let (Gruppenantwort::Zusammen { wer, .. }
-        | Gruppenantwort::Zugeordnet { wer, .. }
-        | Gruppenantwort::NichtZugeordnet { wer, .. }) = g
+        let (Gruppenantwort::Zugeordnet { wer, .. } | Gruppenantwort::NichtZugeordnet { wer, .. }) =
+            g
         else {
             continue;
         };
@@ -293,11 +287,6 @@ pub(super) fn zusammenfassen(
         for i in wem {
             let m = &mut menschen[i];
             match g {
-                Gruppenantwort::Zusammen {
-                    vorname: Some(v),
-                    name: Some(n),
-                    ..
-                } => m.suchname = Some((v.clone(), n.clone())),
                 Gruppenantwort::Zugeordnet { person, .. } => {
                     m.hausperson = gemeinte_hausperson(person, besitzer).or(m.hausperson);
                 }

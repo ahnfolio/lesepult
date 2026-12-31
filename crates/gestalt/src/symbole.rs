@@ -52,6 +52,7 @@ pub const ZETTEL: &str = r#"<path d="M4 4h16v10l-6 6H4z"/><path d="M20 14h-6v6M8
 pub const GRIFF: &str =
     r#"<path stroke-width="3.4" d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01"/>"#;
 pub const LISTE: &str = r#"<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>"#;
+pub const FOTO: &str = r#"<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4 17l5-4 3 2 4-4 5 5"/>"#;
 pub const DURCHSCHEINEN: &str = r#"<rect x="3" y="5" width="12" height="14" rx="1"/><rect x="9" y="3" width="12" height="14" rx="1" stroke-dasharray="2 2"/>"#;
 pub const FELDER: &str = r#"<rect x="3" y="4" width="18" height="5" rx="1"/><rect x="3" y="11" width="8" height="9" rx="1"/><rect x="13" y="11" width="8" height="9" rx="1"/>"#;
 /// Fenster mit rechter Spalte.

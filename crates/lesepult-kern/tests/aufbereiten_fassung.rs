@@ -9,7 +9,6 @@ use lesepult_kern::aufbereiten::fassung::{Fassung, Frage, OHNE_PLATZ, berechnen}
 use lesepult_kern::aufbereiten::gemeint::{Grund, Sicherheit};
 use lesepult_kern::aufbereiten::haushalt::Wohnt;
 use lesepult_kern::aufbereiten::regelwerk::{Genannt, Gruppenantwort};
-use lesepult_kern::aufbereiten::vergleich::FallArt;
 use lesepult_kern::aufbereiten::{EintragOrt, PersonOrt};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -39,21 +38,6 @@ fn menschen(f: &Fassung) -> Vec<Vec<&str>> {
         .iter()
         .filter(|m| m.nennungen.len() > 1)
         .map(|m| m.nennungen.iter().map(|n| n.eintrag.id.as_str()).collect())
-        .collect()
-}
-
-/// Je offenem Fall die späteste Nennung jedes Menschen.
-fn personenfragen(f: &Fassung) -> Vec<Vec<&str>> {
-    f.faelle
-        .iter()
-        .filter(|x| x.art == FallArt::Vergleichen)
-        .map(|x| {
-            x.menschen
-                .iter()
-                .filter_map(|&m| f.menschen[m].nennungen.last())
-                .map(|n| n.eintrag.id.as_str())
-                .collect()
-        })
         .collect()
 }
 
@@ -245,18 +229,16 @@ fn tod_dazwischen_fragt() {
         mueller("1811", "Mich."),
     ]);
     assert_eq!(menschen(&f), [["e-1", "e-2"]]);
-    assert_eq!(personenfragen(&f), [["e-2", "e-3"]]);
 }
 
 #[test]
-fn andere_mutter_fragt() {
+fn andere_mutter_getrennt() {
     let mut a = mueller("1806", "Mich.");
     mutter(&mut a, "Eva");
     let mut b = mueller("1811", "Mich.");
     mutter(&mut b, "Anna");
     let f = rechnen(vec![a, b]);
     assert!(menschen(&f).is_empty());
-    assert_eq!(personenfragen(&f), [["e-1", "e-2"]]);
 }
 
 #[test]
@@ -267,8 +249,6 @@ fn alt_und_jung_getrennt() {
     b["personen"][0]["stand"] = json!("jung");
     let f = rechnen(vec![a, b, mueller("1809", "Mich.")]);
     assert!(menschen(&f).is_empty());
-    // Der dritte könnte jeder von beiden sein.
-    assert_eq!(personenfragen(&f), [["e-1", "e-2", "e-3"]]);
 }
 
 #[test]
@@ -281,7 +261,6 @@ fn kette_ueber_zehn_jahre() {
     assert_eq!(menschen(&f), [["e-1", "e-2", "e-3"]]);
     let f = rechnen(vec![mueller("1800", "Mich."), mueller("1811", "Mich.")]);
     assert!(menschen(&f).is_empty());
-    assert_eq!(personenfragen(&f).len(), 1);
 }
 
 #[test]
@@ -292,7 +271,6 @@ fn ohne_haus_nie_automatisch() {
     ];
     let f = rechnen(e.clone());
     assert!(menschen(&f).is_empty());
-    assert_eq!(personenfragen(&f), [["e-1", "e-2"]]);
     // Auch nicht mit bestätigtem, weiterhin vermutetem Haus.
     let mut a = ablage();
     antworten(&mut a, "e-2", None, "hausnummer", "114", "");
@@ -306,7 +284,7 @@ fn anderes_haus_oder_anderer_beruf_ist_jemand_anderes() {
         taufe("1808", "90", "Mich.", "Beispiel", "Müller"),
         taufe("1809", "114", "Mich.", "Beispiel", "Schmied"),
     ]);
-    assert!(menschen(&f).is_empty() && personenfragen(&f).is_empty());
+    assert!(menschen(&f).is_empty());
 }
 
 fn beide() -> Vec<Genannt> {
@@ -332,8 +310,8 @@ fn getrennt_bleibt_getrennt() {
     let einzeln = beide().into_iter().map(|g| vec![g]).collect();
     a.regeln.gruppen = vec![Gruppenantwort::Getrennt(einzeln), zusammen()];
     let f = mit(vec![mueller("1806", "Mich."), mueller("1808", "Mich.")], &a);
-    assert!(menschen(&f).is_empty() && personenfragen(&f).is_empty());
-    // Zusammen von Hand, auch wo die Regeln fragen.
+    assert!(menschen(&f).is_empty());
+    // Zusammen von Hand, auch wo die Regeln nichts tun.
     let mut a = ablage();
     a.regeln.gruppen.push(zusammen());
     let f = mit(
@@ -344,7 +322,7 @@ fn getrennt_bleibt_getrennt() {
         &a,
     );
     assert_eq!(menschen(&f), [["e-1", "e-2"]]);
-    assert!(!f.menschen[0].automatisch && personenfragen(&f).is_empty());
+    assert!(!f.menschen[0].automatisch);
 }
 
 #[test]
@@ -352,7 +330,7 @@ fn paten_nie_automatisch() {
     let mut e = vec![mueller("1806", "Mich."), mueller("1808", "Mich.")];
     e[1]["personen"][0]["rolle"] = json!("Pate");
     let f = rechnen(e);
-    assert!(menschen(&f).is_empty() && personenfragen(&f).is_empty());
+    assert!(menschen(&f).is_empty());
 }
 
 #[test]

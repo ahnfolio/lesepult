@@ -16,7 +16,6 @@ use super::kennungen::{Kennungen, OhneId, Zuordnung};
 use super::personen::{Mensch, gemeinte_hausperson, geschrieben, getrennte, nennungen};
 use super::regelwerk::{Genannt, Gruppenantwort, Hausverweis, Regelwerk};
 use super::uebergabe_arten::{Eigenes, beschreibung, braucht_neues_format};
-use super::vergleich::FallArt;
 use super::zaehlung::jahr;
 use crate::datei::{Lesefehler, lesen};
 use crate::eintragsarten::Arten;
@@ -74,9 +73,8 @@ pub struct Uebergeben {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Zahlen {
     pub eintraege: usize,
+    /// Genannte Personen, je Eintrag gezählt.
     pub personen: usize,
-    /// Davon in mehreren Einträgen erkannt.
-    pub mehrfach: usize,
     /// Davon einer Person der Hausgeschichte zugeordnet.
     pub zugeordnet: usize,
     pub haeuser: usize,
@@ -273,6 +271,7 @@ fn hausgrund(h: &Gemeint, funde: &[Hausfund]) -> String {
             f.orte.len(),
             f.haus
         ),
+        None if h.grund.von_ki() => h.grund.als_text(),
         None => "Im Lesepult eingetragen".into(),
     }
 }
@@ -301,8 +300,6 @@ fn haus(e: &Aufbereitet, pruefen: &mut Pruefen) -> Value {
 
 struct Sammlung<'a> {
     z: &'a Zuordnung,
-    /// Nennungen in offenen Vergleichen: wahr, wenn mit einem anderen Eintrag.
-    offen: HashMap<&'a PersonOrt, bool>,
     /// Zugeordnet, aber die Person der Hausgeschichte hat noch keine Kennung.
     ohne_kennung: HashSet<&'a PersonOrt>,
     /// Nur wenn die Datei eigene Arten beschreibt.
@@ -337,14 +334,6 @@ impl Sammlung<'_> {
         if p.wohnt == Wohnt::Fragen && e.hausnummer.wert.is_some() {
             let grund = "die Rolle sagt nicht, ob die Person hier wohnt";
             pruefen.dazu("wohnt", grund.to_owned());
-        }
-        if let Some(im_projekt) = self.offen.get(&p.ort) {
-            let grund = if *im_projekt {
-                "könnte dieselbe Person sein wie in einem anderen Eintrag"
-            } else {
-                "könnte eine Person der Hausgeschichte sein"
-            };
-            pruefen.dazu("person", grund.to_owned());
         }
         if self.ohne_kennung.contains(&p.ort) {
             let grund = "im Lesepult zugeordnet, aber die Person hat noch keine Kennung";
@@ -404,6 +393,10 @@ impl Sammlung<'_> {
         });
         if let Some(x) = &self.eigenes {
             x.eintrag(e, &mut aus, &mut pruefen);
+        }
+        // Nur bei Einträgen der KI: Alles andere stammt von einem Menschen.
+        if let Some(ki) = &e.ki {
+            aus["ki"] = json!({"programm": ki.programm, "geprueft": ki.geprueft});
         }
         aus["pruefen"] = pruefen.0.into();
         aus
@@ -486,13 +479,6 @@ pub fn inhalt(a: &Auftrag, k: &Kennungen, z: &Zuordnung) -> Value {
     let f = a.fassung;
     let dabei = |band: &str| a.umfang.is_none_or(|u| u.iter().any(|b| b == band));
     let antworten = Antworten::neu(a);
-    let menschen_von = |f: &'_ super::vergleich::Fall| f.menschen.len() > 1;
-    let mut offen = HashMap::new();
-    for fall in f.faelle.iter().filter(|f| f.art == FallArt::Vergleichen) {
-        for n in fall.menschen.iter().flat_map(|&m| &f.menschen[m].nennungen) {
-            *offen.entry(n).or_insert(false) |= menschen_von(fall);
-        }
-    }
     let ohne_kennung = f
         .menschen
         .iter()
@@ -514,7 +500,6 @@ pub fn inhalt(a: &Auftrag, k: &Kennungen, z: &Zuordnung) -> Value {
     let arten = eigene.then(|| beschreibung(a.arten, &eintraege));
     let s = Sammlung {
         z,
-        offen,
         ohne_kennung,
         eigenes: eigene.then_some(Eigenes {
             arten: a.arten,
@@ -716,9 +701,6 @@ pub fn zahlen(inhalt: &Value) -> Zahlen {
         }
     }
     for m in liste(&inhalt["menschen"]) {
-        let n = liste(&m["nennungen"]).len();
-        aus.personen -= n.saturating_sub(1);
-        aus.mehrfach += usize::from(n > 1);
         aus.zugeordnet += usize::from(!m["person"].is_null());
     }
     aus.haeuser = haeuser.len();

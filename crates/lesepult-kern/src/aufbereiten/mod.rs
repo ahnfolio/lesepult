@@ -21,7 +21,6 @@ pub mod personen;
 pub mod regelwerk;
 pub mod uebergabe;
 pub mod uebergabe_arten;
-pub mod vergleich;
 pub mod vorschlaege;
 pub mod zaehlung;
 

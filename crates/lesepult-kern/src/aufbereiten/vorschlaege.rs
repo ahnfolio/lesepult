@@ -1,11 +1,12 @@
 //! Vorschläge der KI zu offenen Fragen, je Seite eine Datei `_aufbereitung/vorschlaege/<Seite>.json`.
 //!
-//! Ein Vorschlag entscheidet nichts und geht in keine Berechnung ein: Er steht nur neben der Frage,
-//! bis ein Mensch ja oder nein sagt. Diese Dateien schreibt nur die KI-Anbindung; ein „nein“
+//! War die KI sicher, gilt er gleich und ist als ungeprüft gekennzeichnet
+//! ([`super::gemeint::ki_anwenden`]). War sie unsicher, steht er nur neben der Frage, bis ein Mensch
+//! ja oder nein sagt. Diese Dateien schreibt nur die KI-Anbindung; ein „nein“
 //! steht bei den Antworten ([`SeitenAntworten::vorschlaege_abgelehnt`]).
 
 use super::antworten::{
-    Ablage, GemeintFeld, falls_da, gleiche_stelle, lesen_als, ordner, schreiben_nach,
+    Ablage, GemeintFeld, falls_da, gleiche_stelle, lesen_als, ordner, schreiben, schreiben_nach,
 };
 use super::{EintragOrt, PersonOrt};
 use crate::datei::Lesefehler;
@@ -16,6 +17,57 @@ use serde_json::{Map, Value};
 use std::time::Duration;
 
 pub(super) const ORDNER: &str = "vorschlaege";
+/// Was die KI zu Abkürzungen gesagt hat, für das ganze Projekt.
+pub(super) const KURZ_DATEI: &str = "abkuerzungen_ki.json";
+
+/// Was eine Abkürzung nach Ansicht der KI überall heißt.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KiKurz {
+    pub kurz: String,
+    pub wert: String,
+    /// Begründung, ein Satz.
+    pub grund: String,
+    /// Die KI war sicher: Es gilt, bis ein Mensch es prüft.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sicher: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub programm: Option<String>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct KiAbkuerzungen {
+    #[serde(default)]
+    pub abkuerzungen: Vec<KiKurz>,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+/// Speichert, was die KI zu Abkürzungen sagt; Früheres zu denselben fällt weg.
+pub fn kurz_vormerken(
+    p: &Projekt,
+    neu: &[KiKurz],
+    frist: Duration,
+    zeit: &str,
+) -> Result<(), VormerkFehler> {
+    let datei = ordner(p, KURZ_DATEI);
+    let sicherung = ordner(p, "_sicherung");
+    let mut versuche = 0;
+    loop {
+        versuche += 1;
+        let gelesen = falls_da(lesen_als(&datei, frist)).map_err(VormerkFehler::Lesen)?;
+        let (mut k, stand): (KiAbkuerzungen, _) =
+            gelesen.map_or_else(Default::default, |(k, s)| (k, Some(s)));
+        k.abkuerzungen
+            .retain(|a| !neu.iter().any(|n| n.kurz == a.kurz));
+        k.abkuerzungen.extend(neu.iter().cloned());
+        match schreiben(&datei, &sicherung, &k, stand.as_deref(), zeit) {
+            Err(SpeicherFehler::Konflikt { .. }) if versuche < 4 => {}
+            r => return r.map(drop).map_err(VormerkFehler::Speichern),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Vorschlag {
@@ -30,6 +82,13 @@ pub struct Vorschlag {
     pub grund: String,
     /// Was dastand. Steht dort heute anderes, verfällt der Vorschlag.
     pub geschrieben: String,
+    /// Die KI war sicher: Er gilt, bis ein Mensch ihn prüft. Fehlt es, war sie unsicher oder die
+    /// Datei ist aus einer Fassung, in der Vorschläge nie galten.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sicher: bool,
+    /// Name des KI-Programms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub programm: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }

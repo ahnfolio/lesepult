@@ -38,6 +38,8 @@ pub struct ProjektAnsicht {
     /// „Unterlage ausblenden“ (Task 25j): Fläche außerhalb der Seite im Foto überdeckt;
     /// ohne Wert an.
     pub unterlage_ausblenden: Option<bool>,
+    /// Das Foto neben dem Text in „Eintragen“; ohne Wert an.
+    pub eintragen_foto: Option<bool>,
 }
 
 /// Eine neuere Fassung von Lesepult, wie sie im öffentlichen Repository steht.

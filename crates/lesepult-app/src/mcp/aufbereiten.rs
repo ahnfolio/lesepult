@@ -1,5 +1,5 @@
-//! `aufbereiten_fragen` und `aufbereiten_vorschlagen`: Die KI sieht, was in „Aufbereiten“ offen
-//! ist, und schlägt etwas vor. Beantwortet wird nur in der App. Kurzschrift kommt nicht vor, und
+//! `aufbereiten_fragen` und `aufbereiten_vorschlagen`: Die KI sieht, was in „Eintragen“ unter
+//! „Fehlende Angaben“ offen ist, und schlägt etwas vor. Beantwortet wird nur in der App. Kurzschrift kommt nicht vor, und
 //! nichts hier stammt aus der Hausgeschichte.
 
 use std::collections::{BTreeMap, HashSet};
@@ -23,8 +23,8 @@ use crate::speicherdienst::Uhr;
 
 /// Höchstens so viele Fragen nennt eine Antwort.
 pub const FRAGEN_HOECHSTENS: usize = 200;
-const WERT_HOECHSTENS: usize = 80;
-const GRUND_HOECHSTENS: usize = 300;
+pub(super) const WERT_HOECHSTENS: usize = 80;
+pub(super) const GRUND_HOECHSTENS: usize = 300;
 
 struct Lage {
     offen: Offen,
@@ -58,7 +58,8 @@ struct Platz<'a> {
     punkt: &'a Punkt,
     stelle: &'a Stelle,
     feld: GemeintFeld,
-    vorgeschlagen: Option<&'a str>,
+    /// Was die KI hier schon eingetragen hat, und ob es gilt.
+    vorgeschlagen: Option<(&'a str, bool)>,
 }
 
 fn feldname(f: GemeintFeld) -> String {
@@ -87,7 +88,7 @@ impl Platz<'_> {
 fn plaetze(t: &Tabelle) -> Vec<Platz<'_>> {
     let mut aus = Vec::new();
     for z in &t.zeilen {
-        for p in z.punkte.iter().filter(|p| p.offen) {
+        for p in z.punkte.iter().filter(|p| p.offen || p.ki.is_some()) {
             let punkt = p.ki.as_ref().map_or(p, |k| &k.sonst);
             let Some(feld) = ki_feld(&punkt.art) else {
                 continue;
@@ -110,7 +111,7 @@ fn plaetze(t: &Tabelle) -> Vec<Platz<'_>> {
                     punkt,
                     stelle,
                     feld,
-                    vorgeschlagen: p.ki.as_ref().map(|k| k.vorschlag.wert.as_str()),
+                    vorgeschlagen: p.ki.as_ref().map(|k| (k.vorschlag.wert.as_str(), k.gilt)),
                 });
             }
         }
@@ -211,8 +212,12 @@ fn frage_text(p: &Platz, ablage: &Ablage) -> String {
     if !moeglich.is_empty() {
         aus += &format!("  nach den Regeln möglich: {}\n", moeglich.join(", "));
     }
-    if let Some(w) = p.vorgeschlagen {
-        aus += &format!("  schon vorgeschlagen: „{w}“, wartet auf ja oder nein\n");
+    if let Some((w, gilt)) = p.vorgeschlagen {
+        aus += &if gilt {
+            format!("  von der KI eingetragen: „{w}“, gilt, noch nicht geprüft\n")
+        } else {
+            format!("  schon vorgeschlagen: „{w}“, unsicher, zählt erst nach der Prüfung\n")
+        };
     }
     for w in abgelehnt(p, ablage) {
         aus += &format!("  von einem Menschen abgelehnt: „{w}“\n");
@@ -305,6 +310,8 @@ pub fn vorschlagen(q: &Quellen, a: &Value) -> Inhalt {
                 wert: w,
                 grund: grund.to_owned(),
                 geschrieben: p.stelle.geschrieben.clone(),
+                sicher: v["unsicher"] != true,
+                programm: q.programm.get().cloned(),
                 rest: Default::default(),
             },
         ));
@@ -319,6 +326,7 @@ pub fn vorschlagen(q: &Quellen, a: &Value) -> Inhalt {
         ids_einsetzen(&l, rel, liste, &zeit)?;
     }
     let zahl: usize = je_seite.values().map(Vec::len).sum();
+    let unsicher = je_seite.values().flatten().filter(|v| !v.sicher).count();
     let mut fertig = Vec::new();
     for (rel, liste) in je_seite {
         vormerken(&l.offen.projekt, &rel, liste, l.offen.frist, &zeit).map_err(|e| {
@@ -332,7 +340,7 @@ pub fn vorschlagen(q: &Quellen, a: &Value) -> Inhalt {
         fertig.push(rel);
     }
     Ok(als_text(format!(
-        "Vorgemerkt: {zahl}. In der App steht dort „KI schlägt vor“; ein Mensch sagt ja oder nein.\n"
+        "Eingetragen: {zahl}, davon unsicher: {unsicher}. Sicheres gilt gleich und trägt „KI, ungeprüft“; Unsicheres zählt erst, wenn ein Mensch es geprüft hat.\n"
     )))
 }
 

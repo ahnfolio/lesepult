@@ -16,7 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use gestalt::{hinweis, pfad, stil, symbole};
+use gestalt::{hinweis, pfad, stil};
 use iced::widget::{Column, button, operation, row, text};
 use iced::{Alignment, Element, Length, Task};
 use lesepult_kern::eintragsarten::{
@@ -28,13 +28,13 @@ use serde_json::{Map, Value, json};
 
 use super::kontext::{Kontext, KontextMut};
 use super::uebernehmen::{self, GANZER_NAME, Ziel};
-use super::{Feld, FeldEbene, InspektorTab, Werkzeug, Zusatz, ZusatzNachricht};
+use super::{Feld, FeldEbene, InspektorTab, Zusatz, ZusatzNachricht};
 use crate::app::{Message, Workspace};
 use crate::aufbereiten::anzeige;
 use crate::eintragsarten::ArtenNachricht;
 use crate::fundstellen::{wort_ersetzen, wort_treffer};
 use crate::hilfe;
-use crate::inspektor::{InspektorReiter, gewaehlte_zeile};
+use crate::inspektor::gewaehlte_zeile;
 use crate::pruefen::OffeneSeite;
 
 /// Arten eines Eintrags (Auswahl „Art“).
@@ -130,7 +130,7 @@ impl Nachricht {
     }
 }
 
-pub(super) fn nachricht(n: Nachricht) -> Message {
+pub(crate) fn nachricht(n: Nachricht) -> Message {
     Message::Zusatz(ZusatzNachricht::Eintraege(n))
 }
 
@@ -598,6 +598,55 @@ impl Eintraege {
     }
 }
 
+/// Summen der Seite mit ✓ (stimmt) oder ≠ (weicht ab).
+fn summen<'a>(o: &OffeneSeite) -> Option<Element<'a, Message>> {
+    let summen = o.seite.doc().get("summen")?.as_array()?;
+    let summen: Vec<&Map<String, Value>> = summen.iter().filter_map(Value::as_object).collect();
+    if summen.is_empty() {
+        return None;
+    }
+    let zelle = |t: String, breite: f32| text(t).size(12).width(Length::Fixed(breite));
+    let mut c = Column::new().spacing(4).push(
+        text(tr!("Summen", "Totals"))
+            .size(12)
+            .font(stil::SANS_HALBFETT)
+            .color(stil::GEDAEMPFT),
+    );
+    c = c.push(
+        row![
+            zelle(tr!("Zeitraum", "Period").into(), 70.0).style(stil::gedaempft),
+            zelle(tr!("Art", "Type").into(), 56.0).style(stil::gedaempft),
+            zelle(tr!("Angegeben", "Stated").into(), 64.0).style(stil::gedaempft),
+            zelle(tr!("Gezählt", "Counted").into(), 60.0).style(stil::gedaempft),
+        ]
+        .spacing(4),
+    );
+    for su in summen {
+        let ok = summe_stimmt(su);
+        let gezaehlt = format!(
+            "{} {}",
+            als_text(su.get("gezaehlt")),
+            if ok { "✓" } else { "≠" }
+        );
+        let zeile = su
+            .get("zeile")
+            .filter(|v| !v.is_null())
+            .map(|z| trf!("Zeile {}", "Line {}", als_text(Some(z))))
+            .unwrap_or_default();
+        c = c.push(
+            row![
+                zelle(als_text(su.get("bezug")), 70.0),
+                zelle(als_text(su.get("art")), 56.0),
+                zelle(als_text(su.get("angegeben")), 64.0),
+                zelle(gezaehlt, 60.0).color(if ok { stil::GRUEN } else { stil::ROT }),
+                text(zeile).size(12).style(stil::gedaempft),
+            ]
+            .spacing(4),
+        );
+    }
+    Some(c.into())
+}
+
 impl Zusatz for Eintraege {
     fn id(&self) -> ZusatzId {
         ZusatzId::Eintraege
@@ -650,16 +699,6 @@ impl Zusatz for Eintraege {
         )
     }
 
-    fn werkzeuge(&self, _k: &Kontext<'_>) -> Vec<Werkzeug> {
-        vec![Werkzeug {
-            pfad: symbole::EINTRAG_NEU,
-            name: tr!("Eintrag hinzufügen", "Add entry"),
-            hinweis: NEU_TIPP.t(),
-            workspaces: &[Workspace::Abschreiben, Workspace::Pruefen],
-            nachricht: Some(nachricht(Nachricht::Neu)),
-        }]
-    }
-
     fn uebernehmen<'a>(
         &'a self,
         k: &Kontext<'a>,
@@ -679,11 +718,20 @@ impl Zusatz for Eintraege {
 
     /// Reiter „Einträge“ der gewählten Zeile.
     fn inspektor<'a>(&'a self, k: &Kontext<'a>) -> Option<InspektorTab<'a>> {
-        let o = k.seite?;
-        let zi = gewaehlte_zeile(o)?;
+        let o = k.seite.filter(|_| k.workspace == Workspace::Eintragen)?;
+        let zi = gewaehlte_zeile(o);
         let mut c = Column::new().spacing(10).width(Length::Fill);
-        let gezeigt = self.gezeigt(o, zi);
-        if gezeigt.is_empty() {
+        let gezeigt = zi.map_or_else(Vec::new, |zi| self.gezeigt(o, zi));
+        if zi.is_none() {
+            c = c.push(
+                text(tr!(
+                    "Klick im Text in eine Zeile, dann stehen hier ihre Einträge.",
+                    "Click a line in the text to see its entries here."
+                ))
+                .size(13)
+                .style(stil::text2),
+            );
+        } else if gezeigt.is_empty() {
             c = c.push(
                 text(tr!(
                     "Kein Eintrag zu dieser Zeile",
@@ -707,74 +755,23 @@ impl Zusatz for Eintraege {
                 c = c.push(karte);
             }
         }
-        c = c.push(hinweis(
-            button(text(tr!("Eintrag hinzufügen", "Add entry")).size(12))
-                .padding([3, 8])
-                .style(stil::knopf)
-                .on_press(nachricht(Nachricht::Neu)),
-            NEU_TIPP.t(),
-        ));
+        if zi.is_some() {
+            c = c.push(hinweis(
+                button(text(tr!("Eintrag hinzufügen", "Add entry")).size(12))
+                    .padding([3, 8])
+                    .style(stil::knopf)
+                    .on_press(nachricht(Nachricht::Neu)),
+                NEU_TIPP.t(),
+            ));
+        }
+        if let Some(s) = summen(o) {
+            c = c.push(s);
+        }
         Some(InspektorTab {
             titel: tr!("Einträge", "Entries").into(),
             symbol: pfad::PERSON,
             inhalt: c.into(),
         })
-    }
-
-    /// Reiter „Seite“: Summen mit ✓ (stimmt) oder ≠ (weicht ab).
-    fn inspektor_abschnitt<'a>(
-        &'a self,
-        reiter: InspektorReiter,
-        k: &Kontext<'a>,
-    ) -> Option<Element<'a, Message>> {
-        if reiter != InspektorReiter::Seite {
-            return None;
-        }
-        let summen = k.seite?.seite.doc().get("summen")?.as_array()?;
-        let summen: Vec<&Map<String, Value>> = summen.iter().filter_map(Value::as_object).collect();
-        if summen.is_empty() {
-            return None;
-        }
-        let zelle = |t: String, breite: f32| text(t).size(12).width(Length::Fixed(breite));
-        let mut c = Column::new().spacing(4).push(
-            text(tr!("Summen", "Totals"))
-                .size(12)
-                .font(stil::SANS_HALBFETT)
-                .color(stil::GEDAEMPFT),
-        );
-        c = c.push(
-            row![
-                zelle(tr!("Zeitraum", "Period").into(), 70.0).style(stil::gedaempft),
-                zelle(tr!("Art", "Type").into(), 56.0).style(stil::gedaempft),
-                zelle(tr!("Angegeben", "Stated").into(), 64.0).style(stil::gedaempft),
-                zelle(tr!("Gezählt", "Counted").into(), 60.0).style(stil::gedaempft),
-            ]
-            .spacing(4),
-        );
-        for su in summen {
-            let ok = summe_stimmt(su);
-            let gezaehlt = format!(
-                "{} {}",
-                als_text(su.get("gezaehlt")),
-                if ok { "✓" } else { "≠" }
-            );
-            let zeile = su
-                .get("zeile")
-                .filter(|v| !v.is_null())
-                .map(|z| trf!("Zeile {}", "Line {}", als_text(Some(z))))
-                .unwrap_or_default();
-            c = c.push(
-                row![
-                    zelle(als_text(su.get("bezug")), 70.0),
-                    zelle(als_text(su.get("art")), 56.0),
-                    zelle(als_text(su.get("angegeben")), 64.0),
-                    zelle(gezaehlt, 60.0).color(if ok { stil::GRUEN } else { stil::ROT }),
-                    text(zeile).size(12).style(stil::gedaempft),
-                ]
-                .spacing(4),
-            );
-        }
-        Some(c.into())
     }
 
     /// Nach einer Korrektur `alt` → `neu` in der bearbeiteten Zeile (sie ist die gewählte,

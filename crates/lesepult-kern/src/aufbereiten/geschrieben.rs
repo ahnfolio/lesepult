@@ -100,6 +100,8 @@ pub struct GeschriebenerEintrag {
     /// Alle Angaben mit der Bedeutung „Gebäude“, wo sie auch stehen. `rolle` im Ort ist
     /// `<Feld>@<id der Listenzeile>`, bei der Person deren Platz und beim Eintrag nichts.
     pub gebaeude: Vec<(PersonOrt, Angabe)>,
+    /// Hat die KI darin geschrieben?
+    pub ki: Option<eintragsarten::VonKi>,
 }
 
 static WIEDERHOLUNG: LazyLock<Regex> =
@@ -543,6 +545,7 @@ fn eintrag_lesen(
         werte,
         listen,
         gebaeude,
+        ki: eintragsarten::ki_stand(roh),
     }
 }
 
